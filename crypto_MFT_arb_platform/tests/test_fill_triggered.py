@@ -16,9 +16,10 @@ from crypto_stat_arb.execution import (CanonicalOrderUpdate, DispatchPolicy, Exe
                                        StrategyDirectedRouter, VenueOrderStatus)
 from crypto_stat_arb.hedge_lifecycle import HedgePolicy, HedgeState as H
 from crypto_stat_arb.ledger import Ledger
-from crypto_stat_arb.models import OrderState, PlanState
+from crypto_stat_arb.models import OrderState, PlanState, Side
 from crypto_stat_arb.oms import OMS
 from crypto_stat_arb.orderbook import BookState
+from crypto_stat_arb.models import MarketEvent
 from crypto_stat_arb.plan_store import ParentPlanStore, VenueOrderSnapshot
 
 from test_oms import instrument_master, make_book, opportunity, risk
@@ -1105,6 +1106,257 @@ class ScheduledHedgeSlices(Base):
                             (HedgePolicy(schedule="slices", schedule_slices=3, schedule_horizon_s=1.0, schedule_round_trip_s=0.05, dust_carry="next_hedge"), "dust_carry next_hedge is not built")):
             with self.subTest(why=why), self.assertRaisesRegex(ValueError, why):
                 OMS(instrument_master(), risk(), Ledger(), router=R(instrument_master()), dispatch_policy=DispatchPolicy.FILL_TRIGGERED, hedge_policy=policy)
+
+
+class HedgeLegControllerOrder11Dec(Base):
+    """Optimal-execution order of 11 Dec (owner: "build the hedge-leg controller too"): execution.hedge.adaptive_schedule off | shadow | enforce, OFF by default. The maker sells 0.01 BTC on BYBIT;
+    the hedge BUYS on BINANCE (lot 0.001, minimum 0.001 / USD 5). The BINANCE asks are 0.004 @ 60000.00, 0.004 @ 60000.10, 1 @ 60000.20 (eta from the walk). Residual clock 5 s (the OMS default),
+    no breaker limit unless given, round trip 0.5 s: the hedge deadline is 4.5 s after the maker fill; one decision per second."""
+
+    SET = {"normal_horizon_s": 2.0, "eta0": 1.0, "sigma0": 1.0, "dt_s": 1.0, "round_trip_s": 0.5, "label": "test 11 Dec (hand-calculated)"}
+
+    def policy(self, mode="enforce", breaker=None, **extra):
+        return HedgePolicy(adaptive_schedule=mode, adaptive_settings={**self.SET, **extra}, adaptive_breaker_net_exposure_s=breaker)
+
+    def start(self, mode="enforce", mids=(60000.0,) * 7, shift="0", breaker=None, **extra):
+        self.build(policy=self.policy(mode, breaker, **extra) if mode != "off" else HedgePolicy())
+        sh = Decimal(shift)
+        b = split_book("BINANCE", str(Decimal("59999.90") + sh), str(Decimal("60000.00") + sh), "0.004")
+        b.apply(MarketEvent.from_dict({"event_type": "BOOK_DELTA", "venue": "BINANCE", "instrument_id": INSTR, "exchange_ts_ns": 2, "receive_ts_ns": 2, "sequence": 2,
+                                       "bids": [], "asks": [[str(Decimal("60000.10") + sh), "0.004"], [str(Decimal("60000.20") + sh), "1"]]}))
+        self.oms._books[("BINANCE", INSTR)] = b
+        if self.oms._adaptive_vol is not None:
+            for t, m in enumerate(mids):
+                self.oms._adaptive_vol.on_mid("BINANCE", float(t), m + float(sh))
+        self.fill("0.01", ExecutionEventType.FILLED, ts=10 * S)
+        self.seen = 10 * S + 1                                                    # the harness observes a report 1 ns after its event time (local receipt: the clock start)
+        return self
+
+    def run_out(self, until_s=6.0):
+        for k in range(1, int(until_s * 4) + 1):
+            self.oms.advance_time(self.seen + k * 250 * MS)
+
+    def qtys(self):
+        return [r.quantity for r in self.binance.submits]
+
+    def rows(self):
+        return [e for e in self.ledger.events if e["event_type"] == "HEDGE_ADAPTIVE"]
+
+    def test_off_by_default_and_off_is_byte_identical(self):
+        self.assertEqual((HedgePolicy().adaptive_schedule, HedgePolicy().adaptive_settings), ("off", None))
+        a = self.start("off")
+        self.run_out()
+        first = ([(r.quantity, r.price) for r in self.binance.submits], [{k: v for k, v in e.items()} for e in self.ledger.events])
+        self.assertFalse(self.oms.adaptive_on)
+        self.assertEqual((self.oms._adaptive_vol, self.oms._hedge_sched, self.rows()), (None, {}, []))
+        b = HedgeLegControllerOrder11Dec(methodName="test_off_by_default_and_off_is_byte_identical")
+        b.build(policy=HedgePolicy(adaptive_schedule="off"))                       # written off = absent
+        self.assertFalse(b.oms.adaptive_on)
+        self.assertEqual(self.qtys(), [Decimal("0.01")])
+        self.assertEqual(len(first[1]), len(self.ledger.events))
+
+    def test_enforce_hand_calculated_even_split_at_zero_urgency_and_finishes_by_the_deadline(self):
+        # sigma 0 (a flat mid): kappa 0, T* infinite, tau = the time left; each child = what is left x dt / time left, to the nearest lot.
+        # t=0: left 4.5 s, 0.01 x 1 / 4.5 = 0.00222 -> 0.002; t=1: 0.008 / 3.5 = 0.00229 -> 0.002; t=2: 0.006 / 2.5 = 0.0024 -> 0.002; t=3: 0.004 / 1.5 = 0.00267 -> 0.003;
+        # t=4: left 0.5 s < dt: the rest, 0.001. The last piece is sent 4.0 s after the maker fill, inside the 4.5 s deadline (5 s clock less the 0.5 s round trip).
+        self.start("enforce")
+        self.assertEqual(self.qtys(), [Decimal("0.002")])
+        self.assertEqual(self.oms._hedge_specs[self.plan.parent_id]["requested_qty"], Decimal("0.002"))      # what is left is not requested until it opens (as 9B)
+        self.run_out()
+        self.assertEqual(self.qtys(), [Decimal("0.002"), Decimal("0.002"), Decimal("0.002"), Decimal("0.003"), Decimal("0.001")])
+        self.assertEqual(sum(self.qtys()), Decimal("0.01"))
+        rows = self.rows()
+        self.assertEqual([r["send"] for r in rows], ["0.002", "0.002", "0.002", "0.003", "0.001"])
+        self.assertEqual([r["time_left_s"] for r in rows], [4.5, 3.5, 2.5, 1.5, 0.5])
+        self.assertTrue(all(r["kappa"] == 0.0 and r["T_star_s"] is None for r in rows))
+        self.assertEqual((rows[0]["deadline_s"], rows[0]["deadline_from"], rows[0]["clock_basis"], rows[0]["risk_basis"]), (4.5, {"residual_clock_s": 5.0}, "local_receipt", "outright"))
+        sends = [r.created_ts_ns for r in self.binance.submits]
+        self.assertLessEqual(max(sends) - self.seen, 4.5 * S)                    # every child sent by the deadline
+        self.assertEqual({c.opened_ts for c in self.chains}, {self.seen / 1e9})   # every child's residual clock starts at the maker fill
+        self.assertEqual((self.plan.state, self.plan.residual_base), (PlanState.CLOSED, 0))
+        self.assertEqual(self.oms.adaptive_stats["pieces_opened"], 5)
+
+    def test_children_never_exceed_the_cap(self):
+        self.start("enforce")
+        self.run_out()
+        cap = self.plan.opportunity.buy_price                                     # no touch_slack rule: the cap is the opportunity's price (the chain's cap, unchanged)
+        self.assertTrue(all(r.price <= cap for r in self.binance.submits))
+        self.assertTrue(all(r.time_in_force == "IOC" for r in self.binance.submits))
+
+    def test_a_shorter_breaker_limit_shortens_the_deadline(self):
+        self.start("enforce", breaker=2.0)                                       # deadline min(5, 2) - 0.5 = 1.5 s: t=0: 0.01 / 1.5 = 0.00667 -> 0.007; t=1: left 0.5 < dt: the rest 0.003
+        self.run_out()
+        self.assertEqual(self.qtys(), [Decimal("0.007"), Decimal("0.003")])
+        self.assertEqual(self.rows()[0]["deadline_from"], {"residual_clock_s": 5.0, "breaker_net_exposure_s": 2.0})
+
+    def test_high_urgency_is_one_immediate_capped_ioc_as_today(self):
+        # T* = sqrt(3 eta / (lambda sigma^2)) = T0 sqrt(3 eta sigma0^2 / (3 eta0 sigma^2)); with sigma0 tiny against the measured sigma, T* is far below one interval: one IOC, today's hedge.
+        self.start("enforce", mids=(60000.0, 60010.0, 60000.0, 60010.0, 60000.0, 60010.0, 60000.0), sigma0=1e-6)
+        self.assertEqual(self.qtys(), [Decimal("0.01")])
+        self.assertEqual(self.oms._hedge_sched, {})
+        self.assertEqual(self.oms.adaptive_stats["one_shot"], 1)
+
+    def test_shadow_records_beside_what_was_sent_and_changes_no_order(self):
+        off = HedgeLegControllerOrder11Dec(methodName="test_shadow_records_beside_what_was_sent_and_changes_no_order").start("off")
+        off.run_out()
+        self.start("shadow")
+        self.run_out()
+        self.assertEqual([(r.quantity, r.price, r.side) for r in self.binance.submits], [(r.quantity, r.price, r.side) for r in off.binance.submits])
+        strip = lambda evs: [{k: v for k, v in e.items() if k != "ledger_event_id"} for e in evs if e["event_type"] != "HEDGE_ADAPTIVE"]      # the row id counts every row
+        self.assertEqual(strip(self.ledger.events), strip(off.ledger.events))     # every other row identical: no order, no timer, no state moved
+        (row,) = self.rows()
+        self.assertEqual((row["mode"], row["send"], row["sent_fixed"], row["differs"]), ("shadow", "0.002", "0.01", True))
+        self.assertEqual(self.oms._hedge_sched, {})
+
+    def test_no_reaction_to_the_price_path(self):
+        # the same book shape and the same mid changes at a price 100 higher: sigma and eta are unchanged, so every child is the same.
+        mids = (60000.0, 60000.5, 60000.0, 60001.0, 60000.5, 60000.0, 60000.5)
+        a = HedgeLegControllerOrder11Dec(methodName="test_no_reaction_to_the_price_path").start("enforce", mids=mids, normal_horizon_s=3.0)
+        a.run_out()
+        self.start("enforce", mids=mids, shift="100", normal_horizon_s=3.0)
+        self.run_out()
+        key = lambda rows: [(r["send"], r["time_left_s"], round(r["sigma"], 12), round(r["eta_used"], 15)) for r in rows]
+        self.assertEqual(key(self.rows()), key(a.rows()))
+        self.assertEqual(self.qtys(), a.qtys())
+        self.assertGreater(len(self.qtys()), 1)
+
+    def test_a_missing_input_falls_back_to_the_whole_hedge_now(self):
+        self.start("enforce", mids=())                                           # no sigma yet (fewer than five 1 s changes): unknown is never zero
+        self.assertEqual(self.qtys(), [Decimal("0.01")])
+        (row,) = self.rows()
+        self.assertEqual(row["status"], "fallback")
+        self.assertIn("sigma", row["reason"])
+
+    def test_max_pieces_bounds_the_messages(self):
+        self.start("enforce", max_pieces=2)                                      # the second decision is the last message: it takes the rest
+        self.run_out()
+        self.assertEqual(self.qtys(), [Decimal("0.002"), Decimal("0.008")])
+
+    def test_an_escalated_chain_drops_what_is_left_into_the_unwind(self):
+        self.build(hedge=["ioc_nofill"], policy=self.policy())
+        b = self.oms._books[("BINANCE", INSTR)]
+        b.apply(MarketEvent.from_dict({"event_type": "BOOK_DELTA", "venue": "BINANCE", "instrument_id": INSTR, "exchange_ts_ns": 2, "receive_ts_ns": 2, "sequence": 2,
+                                       "bids": [], "asks": [["60000.10", "0.004"], ["60000.20", "1"]]}))
+        for t in range(7):
+            self.oms._adaptive_vol.on_mid("BINANCE", float(t), 60000.0)
+        self.fill("0.01", ExecutionEventType.FILLED, ts=1 * S)
+        self.oms.advance_time(1 * S + 10 * MS)
+        (cancel,) = [e for e in self.ledger.events if e["event_type"] == "HEDGE_SCHEDULE_CANCELLED"]
+        self.assertEqual(cancel["quantity"], str(Decimal("0.01") - self.qtys()[0]))
+        self.oms.advance_time(10 * S)
+        self.assertEqual(self.oms._hedge_sched, {})
+
+    def test_settings_are_checked_and_enforce_needs_fast(self):
+        from crypto_stat_arb.ems.config import ExecutionConfig, ExecutionConfigError
+        from crypto_stat_arb.ems.layer import hedge_policy_fields
+        from new_backtest.profiles import PROFILES_DIR, load_profile
+        for path in sorted(PROFILES_DIR.glob("*.yaml")):                          # absent in every profile
+            hedge = (load_profile(path.stem).get("execution") or {}).get("hedge") or {}
+            self.assertFalse({"adaptive_schedule", "adaptive_schedule_settings"} & set(hedge), path.stem)
+        ex = load_profile("perp_perp_maker_taker_v1_20")["execution"]
+        self.assertEqual(ExecutionConfig(**{**ex, "hedge": {**ex["hedge"], "adaptive_schedule": "off"}}).sha256(), ExecutionConfig(**ex).sha256())     # off written = absent
+        ok = ExecutionConfig(**{**ex, "hedge": {**ex["hedge"], "adaptive_schedule": "shadow", "adaptive_schedule_settings": self.SET}})
+        self.assertEqual(ok.hedge["adaptive_schedule"], "shadow")
+        for bad in ({"adaptive_schedule": "on", "adaptive_schedule_settings": self.SET}, {"adaptive_schedule": "shadow"}, {"adaptive_schedule_settings": self.SET},
+                    {"adaptive_schedule": "shadow", "adaptive_schedule_settings": {**self.SET, "risk_basis": "gap"}},
+                    {"adaptive_schedule": "shadow", "adaptive_schedule_settings": {**self.SET, "dt_s": 0}},
+                    {"adaptive_schedule": "shadow", "adaptive_schedule_settings": {**self.SET, "label": " "}},
+                    {"adaptive_schedule": "shadow", "adaptive_schedule_settings": {**self.SET, "lambda": 1.0}},
+                    {"adaptive_schedule": "shadow", "adaptive_schedule_settings": {**self.SET, "eta_source": "book_fit"}},
+                    {"adaptive_schedule": "shadow", "adaptive_schedule_settings": {k: v for k, v in self.SET.items() if k != "round_trip_s"}}):
+            with self.assertRaises(ExecutionConfigError, msg=str(bad)):
+                ExecutionConfig(**{**ex, "hedge": {**ex["hedge"], **bad}})
+        self.assertNotIn("adaptive_schedule", hedge_policy_fields({}, 2.0))
+        with self.assertRaises(ValueError):                                      # a caller that does not pass the breaker limit cannot run it (its deadline reads it)
+            hedge_policy_fields({"adaptive_schedule": "shadow", "adaptive_schedule_settings": self.SET}, 2.0)
+        got = hedge_policy_fields({"adaptive_schedule": "shadow", "adaptive_schedule_settings": self.SET}, 2.0, breaker_net_exposure_s=5.0)
+        self.assertEqual((got["adaptive_schedule"], got["adaptive_breaker_net_exposure_s"]), ("shadow", 5.0))
+        with self.assertRaises(ValueError):
+            self.build(policy=HedgePolicy(adaptive_schedule="enforce", adaptive_settings=self.SET, schedule="capped_chunks", schedule_chunk_qty=0.004, schedule_round_trip_s=0.05))
+        self.build(policy=HedgePolicy(adaptive_schedule="shadow", adaptive_settings=self.SET, schedule="capped_chunks", schedule_chunk_qty=0.004, schedule_round_trip_s=0.05))
+
+
+class OneLegParentChildOrder11Dec(Base):
+    """Optimal-execution order of 11 Dec (owner: "One-leg parent orders"): OMS.execute(quote_side=..., one_leg=True), the child of a one-leg parent in an arb (fill-triggered) OMS: one child on
+    BYBIT, no hedge spec, no hedge and no unwind; its fills are the parent's position. Absent (one_leg false): a side without pairing none is refused, as today."""
+
+    def one_leg(self, side=Side.BUY, cap=None, bybit=("ack",)):
+        from dataclasses import replace as _r
+        self.ledger = Ledger()
+        self.bybit = Venue("BYBIT", bybit, price="60060")
+        self.binance = Venue("BINANCE", ())
+        self.books = books()
+        self.oms = OMS(instrument_master(), risk(), self.ledger, router=StrategyDirectedRouter(instrument_master(), adapters={"BYBIT": self.bybit, "BINANCE": self.binance}),
+                       dispatch_policy=DispatchPolicy.FILL_TRIGGERED)
+        opp = _r(opportunity("0.01"), opportunity_id="one-leg-1", buy_venue="BYBIT", sell_venue="BYBIT", buy_price=Decimal("60060.00"), sell_price=Decimal("60060.00"))
+        self.plan = self.oms.execute(opp, self.books, maker_venue="BYBIT", quote_side=side, one_leg=True, **({"primary_ioc_cap": cap} if cap is not None else {}))
+        self.maker = self.plan.children[0]
+        self.n = 0
+        return self
+
+    def test_a_resting_child_fills_with_no_hedge_and_the_plan_closes(self):
+        self.one_leg()
+        self.assertEqual([(c.venue, c.side, c.post_only, c.time_in_force, c.order_role) for c in self.plan.children], [("BYBIT", Side.BUY, True, "GTC", "PRIMARY")])
+        self.assertNotIn(self.plan.parent_id, self.oms._hedge_specs)
+        self.assertIn(self.plan.parent_id, self.oms._one_leg_plans)
+        self.fill("0.01", ExecutionEventType.FILLED, ts=1 * S)
+        self.oms.advance_time(30 * S)
+        self.assertEqual((self.binance.submits, self.chains), ([], []))         # no hedge order, no hedge chain
+        self.assertEqual(self.plan.state, PlanState.CLOSED)
+        self.assertEqual(self.plan.terminal_outcome, "QUOTE_FILLED")
+        (closed,) = [e for e in self.ledger.events if e["event_type"] == "QUOTE_PLAN_CLOSED"]
+        self.assertTrue(closed["one_leg"])
+        self.assertEqual(self.oms.carried_residual_base(), 0)                   # its fill is the parent's position, never an arb residual
+        self.assertFalse([e for e in self.ledger.events if e["event_type"].startswith(("UNWIND", "HEDGE_"))])
+
+    def test_behind_child_is_a_primary_ioc_at_the_cap_never_reduce_only(self):
+        self.one_leg(cap=Decimal("60070.00"), bybit=(("fill", None),))
+        (c,) = self.plan.children
+        self.assertEqual((c.post_only, c.time_in_force, c.limit_price, c.reduce_only, c.order_role, c.state), (False, "IOC", Decimal("60070.00"), False, "PRIMARY", OrderState.FILLED))
+        self.assertEqual(self.bybit.submits[0].price, Decimal("60070.00"))
+        self.assertEqual(self.binance.submits, [])
+        self.assertEqual(self.plan.state, PlanState.CLOSED)
+
+    def test_without_one_leg_a_side_in_an_arb_oms_is_refused_as_today(self):
+        from dataclasses import replace as _r
+        self.build()
+        opp = _r(opportunity("0.01"), opportunity_id="x", buy_venue="BYBIT", sell_venue="BYBIT")
+        with self.assertRaisesRegex(ValueError, "pairing none"):
+            self.oms.execute(opp, self.books, maker_venue="BYBIT", quote_side=Side.BUY)
+        with self.assertRaises(ValueError):
+            self.oms.execute(opp, self.books, maker_venue="BYBIT", one_leg=True)                  # one_leg needs a side
+        with self.assertRaises(ValueError):
+            self.oms.execute(opp, self.books, maker_venue="BYBIT", quote_side=Side.BUY, one_leg=True, close_pair=True)
+
+    def test_end_of_run_mark_values_the_held_position_at_the_closing_books(self):
+        self.one_leg()
+        self.fill("0.01", ExecutionEventType.FILLED, ts=1 * S)
+        self.assertEqual(self.plan.state, PlanState.CLOSED)
+        before = self.plan.net_pnl
+        b = self.oms._books[("BYBIT", INSTR)]
+        self.oms._books[("BYBIT", INSTR)] = split_book("BYBIT", "60160.00", "60160.10", "1")     # the Bybit mid moves up 100 after the plan closed
+        self.assertEqual(self.oms.mark_one_leg_plans(), 1)
+        # residual 0.01 marked at the mean of the two venues' mids: (59999.95 + 60160.05) / 2 = 60080.00 (it was (59999.95 + 60060.05) / 2 = 60030.00): + 0.01 x 50 = + 0.50
+        self.assertEqual(self.plan.net_pnl - before, Decimal("0.50"))
+        self.oms._books[("BYBIT", INSTR)] = b
+        self.build()                                                             # an OMS without a one-leg plan: nothing re-marked
+        self.assertEqual(self.oms.mark_one_leg_plans(), 0)
+
+    def test_the_one_leg_marker_survives_a_restart(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = ParentPlanStore(Path(tmp) / "plans.sqlite")
+            self.ledger = Ledger()
+            self.bybit, self.binance, self.books = Venue("BYBIT", ("ack",), price="60060"), Venue("BINANCE", ()), books()
+            from dataclasses import replace as _r
+            oms = OMS(instrument_master(), risk(), self.ledger, router=StrategyDirectedRouter(instrument_master(), adapters={"BYBIT": self.bybit, "BINANCE": self.binance}),
+                      dispatch_policy=DispatchPolicy.FILL_TRIGGERED, plan_store=store)
+            plan = oms.execute(_r(opportunity("0.01"), opportunity_id="ol", buy_venue="BYBIT", sell_venue="BYBIT"), self.books, maker_venue="BYBIT", quote_side=Side.BUY, one_leg=True)
+            store.close()
+            store = ParentPlanStore(Path(tmp) / "plans.sqlite")                  # the process restarts: the constructor rebuilds the markers from the store
+            again = OMS(instrument_master(), risk(), Ledger(), router=StrategyDirectedRouter(instrument_master(), adapters={"BYBIT": self.bybit, "BINANCE": self.binance}),
+                        dispatch_policy=DispatchPolicy.FILL_TRIGGERED, plan_store=store)
+            self.assertIn(plan.parent_id, again._one_leg_plans)
+            self.assertIn(plan.parent_id, again._quote_plans)
 
 
 # ── D4 split hedge (owner 26 Nov "Yes, build D4"): three fake venues, no network. BYBIT rests the maker (sells 0.01 at 60060); the hedge BUYS on the split venues BINANCE (the cheaper touch, only

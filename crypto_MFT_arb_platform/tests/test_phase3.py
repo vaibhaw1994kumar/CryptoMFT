@@ -3975,6 +3975,120 @@ class SorPart7Fix(unittest.TestCase):
                 self.assertIsNone(sr.write_route_records(layer(mode), Path(tmp), events))
                 self.assertFalse((Path(tmp) / sr.ROUTE_RECORD_FILE).exists())
 
+    # ── Optimal-execution order of 11 Dec (owner: "One-leg parent orders"; sor.parent.one_leg, absent = today's refusal) ─────────────────────────────────────────────────────────────
+    def _one_leg_fake(self, mode="off", settings_extra=None):
+        """The S1 fake parent (buy 150, slices every 300 s) made one-leg: it executes on BYBIT, no hedge venue. BYBIT asks 10 @ 200.00, 100 @ 200.05, 1000 @ 200.10 (the side a buy child takes);
+        BYBIT mids fed to the 30 s tracker."""
+        sent, recs, fake, p, _s, _e = self._adaptive_fake("shadow" if mode == "off" else mode, settings_extra)
+        if mode == "off":
+            fake._sor_adaptive_vol = None
+            del fake._sor_algo["adaptive"], fake._sor_algo["adaptive_settings"]
+        fake._sor_algo.update(hedge_venue="", one_leg=True)
+        book = lambda bids, asks: SimpleNamespace(bids={D(k): D(v) for k, v in bids.items()}, asks={D(k): D(v) for k, v in asks.items()}, best_bid=D(max(bids, key=float)),
+                                                  best_ask=D(min(asks, key=float)), last_event_id="m")
+        fake.books = {("BYBIT", "SOL-USDT-PERP"): book({"199.9": "5"}, {"200.00": "10", "200.05": "100", "200.10": "1000"})}
+        if fake._sor_adaptive_vol is not None:
+            for i, m in enumerate([200.0, 200.1, 200.0, 200.2, 200.1, 200.0, 200.1]):
+                fake._sor_adaptive_vol.on_mid("BYBIT", float(i), m)
+        calls = []
+        fake._dispatch = lambda strat, opp, now, wall, primary_ioc_cap=None, one_leg_side=None: (calls.append(one_leg_side), sent.append((opp, primary_ioc_cap)))[0] or SimpleNamespace(
+            state=SimpleNamespace(value="WORKING"), terminal_outcome="", transitions=[])
+        return sent, recs, fake, p, calls
+
+    def test_one_leg_slice_rests_on_one_venue_with_no_hedge_leg(self):
+        from crypto_stat_arb.session import TradingSession
+        sent, recs, fake, p, calls = self._one_leg_fake()
+        TradingSession._sor_slice(fake, p, 1_000_000_000)                                 # slice 1: 50 due, on schedule: one post-only child
+        ((opp, cap),) = sent
+        self.assertEqual((opp.buy_venue, opp.sell_venue, opp.buy_price, opp.sell_price, opp.quantity, cap), ("BYBIT", "BYBIT", D("199.9"), D("199.9"), D("50.0"), None))
+        self.assertEqual(calls, [Side.BUY])
+        row = recs[-1][1]
+        self.assertEqual((row["one_leg"], row["hedge_venue"], row["tactic"], row["sent"]), (True, "", "PASSIVE", True))
+
+    def test_one_leg_slice_behind_takes_as_an_ioc_at_the_parent_cap(self):
+        from crypto_stat_arb.session import TradingSession
+        sent, recs, fake, p, calls = self._one_leg_fake()
+        TradingSession._sor_slice(fake, p, 700_000_000_000)                               # 150 due at 700 s, nothing filled: behind
+        ((opp, cap),) = sent
+        self.assertEqual((cap, opp.quantity, recs[-1][1]["tactic"], calls), (D("200.03"), D("150.0"), "IOC_CAPPED", [Side.BUY]))
+
+    def test_one_leg_adaptive_reads_the_execution_venue_outright(self):
+        from crypto_stat_arb.ems.venue_selector import book_eta
+        from crypto_stat_arb.session import TradingSession
+        sent, recs, fake, p, calls = self._one_leg_fake("shadow")
+        TradingSession._sor_slice(fake, p, 1_000_000_000)
+        ad = recs[-1][1]["adaptive"]
+        self.assertEqual((ad["status"], ad["risk_basis"]), ("ok", "outright"))
+        self.assertTrue(ad["sigma_source"].startswith("BYBIT mid"))
+        want = book_eta([(D("200.00"), D("10")), (D("200.05"), D("100")), (D("200.10"), D("1000"))], 50.0, 300.0)["eta"]      # the asks a buy child takes, best first
+        self.assertAlmostEqual(ad["eta_used"], want)
+        self.assertEqual(sent[0][0].quantity, D("50.0"))                                  # shadow: the fixed child is sent
+        sent, recs, fake, p, calls = self._one_leg_fake("enforce")                        # enforce (TEST profiles only at start): the controller's child
+        TradingSession._sor_slice(fake, p, 1_000_000_000)
+        ad = recs[-1][1]["adaptive"]
+        self.assertTrue(ad["enforced"])
+        self.assertEqual(sent[0][0].quantity, D(str(round(ad["child"], 1))))
+        self.assertEqual(calls, [Side.BUY])
+
+    def test_one_leg_parent_is_refused_when_the_switch_is_off_and_checked_when_on(self):
+        from crypto_stat_arb.execution import DispatchPolicy
+        from crypto_stat_arb.session import TradingSession
+        base = {"side": "buy", "target_usd": 1e5, "purpose": "hedge", "duration_s": 600, "lookback_s": 60, "cost_band_bps": 15}
+        algo = {"name": "twap", "slices": 4}
+        mk = lambda c: SimpleNamespace(intent_observer=object(), oms=SimpleNamespace(dispatch_policy=DispatchPolicy.FILL_TRIGGERED), _sor_parent_cfg=c)
+        with self.assertRaisesRegex(ValueError, "sor.parent.hedge_ratio must be -1.0: every increment is a hedged pair .* a one-leg parent is not built"):     # absent: today's refusal, word for word
+            TradingSession._sor_parent_setup(mk({**base, "hedge_ratio": 0.0, "algo": algo}), SimpleNamespace())
+        for bad in ({**base, "one_leg": True, "hedge_ratio": -1.0, "algo": algo}, {**base, "one_leg": True, "hedge_ratio": 0.0}, {**base, "one_leg": "yes", "hedge_ratio": 0.0, "algo": algo}):
+            with self.assertRaisesRegex(ValueError, "one_leg", msg=str(bad)):
+                TradingSession._sor_parent_setup(mk(bad), SimpleNamespace())
+
+    def test_one_leg_parent_admits_only_one_leg_children_and_a_hedged_parent_none(self):
+        obs = self._obs()
+        p = self._parent(obs, sor={"hedge_ratio": 0.0})
+        hedged = self._pkg("BUY", 10.0)
+        hedged.opportunity = SimpleNamespace(buy_venue="BINANCE", sell_venue="BYBIT")
+        one = self._pkg("BUY", 10.0)
+        one.parent_id, one.opportunity = "plan-one", SimpleNamespace(buy_venue="BYBIT", sell_venue="BYBIT")
+        self.assertIsNone(obs.admit(hedged, 2.0))                                         # no one-leg parent anywhere: as before
+        obs.one_leg_parents.add(p.intent_id)
+        self.assertTrue(obs.admit(hedged, 2.0).startswith("PARENT_ONE_LEG"))             # a strategy's hedged package is not an increment of a one-leg parent
+        self.assertIsNone(obs.admit(one, 2.0))
+        obs.one_leg_parents = {"another-parent"}
+        self.assertTrue(obs.admit(one, 2.0).startswith("PARENT_ONE_LEG"))                # a one-leg child joins a one-leg parent only
+
+    def test_one_leg_layer_admission_books_one_leg(self):
+        from crypto_stat_arb.ems.risk import RiskLimits
+        obs = self._obs("enforce", RiskLimits(venue_cap=1000.0, net_ceiling=160.0), {})
+        p = self._parent(obs, qty=150.0, sor={"hedge_ratio": 0.0, "reserve_at_admission": True, "hold_venues": {"maker": "BYBIT", "hedge": ""}})
+        legs = obs.layer._parent_hold_legs[p.intent_id]
+        self.assertEqual([(v, sd, r) for _k, v, sd, r in legs], [("BYBIT", "buy", 1.0)])  # the maker leg only: no hedge leg is held
+
+    # ── Optimal-execution order of 11 Dec: the hedge-leg controller in a recorded replay (the v1_5 fixture) ─────────────────────────────────────────────────────────────────────────
+    HEDGE_ADAPTIVE = {"normal_horizon_s": 2.0, "eta0": 0.001, "sigma0": 0.004, "dt_s": 0.5, "round_trip_s": 0.2, "label": "test 11 Dec, ASSUMED"}
+
+    def test_hedge_controller_shadow_changes_no_order_in_a_replay_and_enforce_is_for_test_profiles(self):
+        from unittest import mock
+        from crypto_stat_arb import config as core_config
+        with tempfile.TemporaryDirectory() as tmp:
+            off, _ = _shadow_run(Path(tmp) / "off")
+            sh, _ = _shadow_run(Path(tmp) / "shadow", hedge={"adaptive_schedule": "shadow", "adaptive_schedule_settings": self.HEDGE_ADAPTIVE})
+            key = lambda r: [(p.parent_id, [(c.venue, c.side, str(c.quantity), str(c.limit_price), c.state.value, str(c.filled_quantity)) for c in p.children])
+                             for p in r.session.oms.plans.values()]
+            self.assertEqual(key(sh), key(off))                                                           # shadow: every plan and order the same
+            rows = [e for e in sh.session.ledger.events if e["event_type"] == "HEDGE_ADAPTIVE"]
+            self.assertEqual(len(rows), len([e for e in off.session.ledger.events if e["event_type"] == "HEDGE_CHAIN_OPENED"]))      # one row per maker fill's hedge decision
+            self.assertTrue(rows and all(r["mode"] == "shadow" and "sent_fixed" in r for r in rows))
+            with self.assertRaisesRegex(ValueError, "TEST profile only"):
+                _shadow_run(Path(tmp) / "refused", hedge={"adaptive_schedule": "enforce", "adaptive_schedule_settings": self.HEDGE_ADAPTIVE})
+            with mock.patch.dict(core_config.PROFILE_LIFECYCLE, {"perp_perp_maker_taker_v1_5": "TEST"}):
+                en, _ = _shadow_run(Path(tmp) / "enforced", hedge={"adaptive_schedule": "enforce", "adaptive_schedule_settings": self.HEDGE_ADAPTIVE})
+            rows = [e for e in en.session.ledger.events if e["event_type"] == "HEDGE_ADAPTIVE"]
+            self.assertTrue(rows)
+            for r in rows:                                                                                # every decision inside the deadline; the last takes the rest
+                self.assertTrue(r["time_left_s"] is None or r["time_left_s"] > 0 or r["send"] == r["remaining"])
+            self.assertEqual(en.session.oms._hedge_sched, {})
+
+
 class SorV122Profile(unittest.TestCase):
     """SOR AND DESK ORDER (owner 5 Dec): "v1_21 + sor (Recommended)": v1_22 equals v1_21 except its name, description and the one sor block; no parent is written in the profile."""
 

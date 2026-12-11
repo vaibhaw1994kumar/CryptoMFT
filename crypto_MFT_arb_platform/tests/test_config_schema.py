@@ -91,3 +91,24 @@ class TestnetExampleConfig(unittest.TestCase):
         text = path.read_text()
         self.assertIsNone(re.search(r"[A-Za-z0-9]{32,}", text))
         self.assertNotIn("api_secret", text.lower())
+
+
+class OptexecKeys11Dec(unittest.TestCase):
+    """Optimal-execution order of 11 Dec: the three new keys. execution.hedge.adaptive_schedule and adaptive_schedule_settings are execution keys (checked by ems/config._SECTION_KEYS, refused
+    when misspelled); sor.parent.one_leg is a key of the sor.parent block (its values are checked by the session at start). None is set in any profile."""
+
+    def test_the_new_keys_are_known_and_typos_are_refused(self):
+        from crypto_stat_arb.ems.config import _SECTION_KEYS, ExecutionConfig, ExecutionConfigError
+        self.assertLessEqual({"adaptive_schedule", "adaptive_schedule_settings"}, _SECTION_KEYS["hedge"])
+        with self.assertRaises(ExecutionConfigError):
+            ExecutionConfig(hedge={"adaptive_shedule": "shadow"})
+        raw = shipped("research")
+        raw["sor"] = {"parent": {"one_leg": True, "hedge_ratio": 0.0}}
+        self.assertEqual(unknown_keys(raw), [])
+
+    def test_absent_in_every_profile(self):
+        import yaml
+        for path in sorted((ROOT / "profiles").glob("*.yaml")):
+            text = path.read_text()
+            for key in ("adaptive_schedule", "one_leg"):
+                self.assertNotIn(key, text, f"{path.name}: {key}")
