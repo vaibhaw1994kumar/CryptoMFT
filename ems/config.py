@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 from dataclasses import dataclass, field
 
 PAIRINGS = ("maker_taker", "maker_maker", "taker_taker", "none")      # "none" (owner 13 Nov, CR-MQ part 2): a market-making quote, one post-only child and no hedge leg; never an arb profile's pairing
@@ -51,7 +52,7 @@ RUNTIME_REFUSED_SCHEDULE = ("execution.hedge.schedule {}: only the session runti
 _SECTION_KEYS = {
     "primary": {"tactic", "placement", "deep_ticks", "max_age_s", "reprice", "price_rule"},
     "hedge": {"tactic", "cap", "cap_buffer_bps", "deadline_s", "attempts", "urgency_phi", "flicker_model", "slack_bps_floor", "cap_basis", "max_slip_bps", "vol_k", "latency_s",
-              "policy", "price_model", "flicker_set", "v0_bps", "max_attempts_cap", "min_p_at_cap", "policy_venues", "schedule", "dynamic_table", "depth_short_flag", "full_book_cost", "cost_estimate", "cost_table", "cost_table_max_age_days", "capital_rate_bps_per_day", "plan_choice", "plan", "ioc_policy", *SCHEDULE_KEYS},   # depth_short_flag: coordinator queue item 2 (owner 3 Dec, B02-1; OFF)
+              "policy", "price_model", "flicker_set", "v0_bps", "max_attempts_cap", "min_p_at_cap", "policy_venues", "schedule", "dynamic_table", "depth_short_flag", "full_book_cost", "cost_estimate", "cost_table", "cost_table_max_age_days", "capital_rate_bps_per_day", "plan_choice", "plan", "ioc_policy", "adaptive_schedule", "adaptive_schedule_settings", *SCHEDULE_KEYS},   # depth_short_flag: coordinator queue item 2 (owner 3 Dec, B02-1; OFF)
     "maker_maker": set(),        # hedge.q, maker_maker.escalate_after_s, unwind.window_s and unwind.fallback were declared here and read by nothing; no profile sets them: removed (Phase C, 8 Nov)
     "unwind": {"tactic", "child", "band_bps"},
 }
@@ -88,6 +89,8 @@ def _validate_split(routing: dict, hedge: dict) -> None:
         raise ExecutionConfigError("execution.routing.split.correlation_groups must be {venue: group} over the listed hedge venues")
     if hedge.get("schedule", "fast") != "fast":
         raise ExecutionConfigError("execution.routing.mode split with a hedge schedule (9B) is not built: one switch at a time")
+    if hedge.get("adaptive_schedule", "off") != "off":
+        raise ExecutionConfigError("execution.routing.mode split with execution.hedge.adaptive_schedule is not built (11 Dec): one switch at a time")
 
 
 def _validate_schedule(hedge: dict) -> None:
@@ -112,6 +115,47 @@ def _validate_schedule(hedge: dict) -> None:
         raise ExecutionConfigError("execution.hedge.schedule_chunk_qty must be > 0")
     if mode == "slices" and (not isinstance(hedge["schedule_slices"], int) or hedge["schedule_slices"] < 1):
         raise ExecutionConfigError("execution.hedge.schedule_slices must be a whole number >= 1")
+
+
+# Optimal-execution order of 11 Dec (owner: "build the hedge-leg controller too"; the note's scope of 8 Dec names the switch execution.hedge.adaptive_schedule): off (default, absent in every
+# profile) | shadow | enforce (TEST profiles only; the session refuses it elsewhere). The settings block is given with shadow or enforce, and only then. Hedge legs are outright risk (amendment a).
+HEDGE_ADAPTIVE_MODES = ("off", "shadow", "enforce")
+HEDGE_ADAPTIVE_REQUIRED = ("normal_horizon_s", "eta0", "sigma0", "dt_s", "round_trip_s", "label")
+HEDGE_ADAPTIVE_OPTIONAL = ("risk_basis", "kappa_tau_max", "change_band", "delta", "eta_source", "depth_form", "fixed_inputs", "max_pieces")
+
+
+def _validate_hedge_adaptive(hedge: dict) -> None:
+    """11 Dec: execution.hedge.adaptive_schedule and adaptive_schedule_settings. Required: normal_horizon_s (T0), eta0, sigma0 (lambda = 3 eta0 / (sigma0^2 T0^2), as the parent controller), dt_s (the
+    interval between two hedge decisions), round_trip_s (the last decision plus one round trip must fit inside the hedge deadline), label (who set them, when, from which days). Optional:
+    risk_basis (outright only: a hedge leg's risk), kappa_tau_max > 0, 0 <= change_band < 1, 0 < delta <= 1, eta_source book | book_fit (book_fit with depth_form {b, delta, band_bps, qd_max,
+    status OBSERVATIONAL, source}), fixed_inputs (true: sigma0 and eta0 in place of the measured ones), max_pieces (a whole number >= 1: the message budget of one hedge). Not with a hedge
+    split (D4) or the plan chooser's enforce_scope plan: one switch at a time."""
+    mode, st = hedge.get("adaptive_schedule", "off"), hedge.get("adaptive_schedule_settings")
+    if mode not in HEDGE_ADAPTIVE_MODES:
+        raise ExecutionConfigError(f"execution.hedge.adaptive_schedule must be one of {HEDGE_ADAPTIVE_MODES}, not {mode!r} (enforce: a TEST profile only)")
+    if (mode != "off") != (st is not None):
+        raise ExecutionConfigError("execution.hedge.adaptive_schedule_settings is given with adaptive_schedule shadow or enforce, and only then")
+    if st is None:
+        return
+    fin = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(float(v))
+    pos = lambda v: fin(v) and float(v) > 0
+    df = st.get("depth_form") if isinstance(st, dict) else None
+    if (not isinstance(st, dict) or not set(HEDGE_ADAPTIVE_REQUIRED) <= set(st) <= set(HEDGE_ADAPTIVE_REQUIRED + HEDGE_ADAPTIVE_OPTIONAL)
+            or not all(pos(st[k]) for k in ("normal_horizon_s", "eta0", "sigma0", "dt_s", "round_trip_s"))
+            or not isinstance(st["label"], str) or not st["label"].strip() or st.get("risk_basis", "outright") != "outright"
+            or ("kappa_tau_max" in st and not pos(st["kappa_tau_max"])) or not (fin(st.get("change_band", 0.0)) and 0.0 <= float(st.get("change_band", 0.0)) < 1.0)
+            or not (pos(st.get("delta", 1.0)) and float(st.get("delta", 1.0)) <= 1.0) or st.get("eta_source", "book") not in ("book", "book_fit")
+            or not isinstance(st.get("fixed_inputs", False), bool)
+            or ("max_pieces" in st and (isinstance(st["max_pieces"], bool) or not isinstance(st["max_pieces"], int) or st["max_pieces"] < 1))
+            or (st.get("eta_source", "book") == "book_fit") != (df is not None)
+            or (df is not None and (not isinstance(df, dict) or set(df) != {"b", "delta", "band_bps", "qd_max", "status", "source"} or not all(pos(df[k]) for k in ("b", "delta", "band_bps", "qd_max"))
+                                    or float(df["delta"]) > 1.0 or df["status"] != "OBSERVATIONAL" or not isinstance(df["source"], str) or not df["source"].strip()))):
+        raise ExecutionConfigError(f"execution.hedge.adaptive_schedule_settings must hold {HEDGE_ADAPTIVE_REQUIRED} (each number > 0; label: who set them, when, from which days) and may hold "
+                                   f"{HEDGE_ADAPTIVE_OPTIONAL} (risk_basis outright only; kappa_tau_max > 0; 0 <= change_band < 1; 0 < delta <= 1; eta_source book | book_fit, book_fit with "
+                                   "depth_form {b, delta, band_bps, qd_max, status: OBSERVATIONAL, source}; fixed_inputs true | false; max_pieces a whole number >= 1)")
+    plan = hedge.get("plan") if isinstance(hedge.get("plan"), dict) else {}
+    if hedge.get("plan_choice") == "enforce" and plan.get("enforce_scope", "cap") == "plan":
+        raise ExecutionConfigError("execution.hedge.adaptive_schedule with plan enforce_scope plan is not built: one switch at a time")
 
 
 @dataclass
@@ -175,6 +219,7 @@ class ExecutionConfig:
         if self.hedge.get("schedule", "fast") not in HEDGE_SCHEDULES:
             raise ExecutionConfigError(f"execution.hedge.schedule must be one of {HEDGE_SCHEDULES}, not {self.hedge.get('schedule')!r}")
         _validate_schedule(self.hedge)
+        _validate_hedge_adaptive(self.hedge)
         if "dynamic_table" in self.hedge:
             # Phase 3 C1 mechanism (owner 23 Nov batch): the FITTED table cap dynamic reads, named by path and sha256 (verified when a runtime loads it); only with cap dynamic
             t = self.hedge["dynamic_table"]
@@ -266,6 +311,8 @@ class ExecutionConfig:
         hedge = dict(self.hedge)
         if hedge.get("schedule") == "fast":
             del hedge["schedule"]                                   # fast written = absent: the hash does not move
+        if hedge.get("adaptive_schedule") == "off":
+            del hedge["adaptive_schedule"]                          # 11 Dec: off written = absent: the hash does not move
         out = {"pairing": self.pairing, "primary": dict(self.primary), "hedge": hedge, "maker_maker": dict(self.maker_maker),
                "unwind": dict(self.unwind), "price_cap_required": self.price_cap_required, "one_hedge_child": self.one_hedge_child,
                "risk_reservation": self.risk_reservation}

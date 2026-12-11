@@ -146,6 +146,14 @@ class HedgePolicy:
     # than the cap rule's. ioc: the IocRuntime (None = off).
     ioc_policy: str = "off"
     ioc: Any = None
+    # Optimal-execution order of 11 Dec (execution.hedge.adaptive_schedule; "off" in every profile): the hedge-leg controller. "shadow" = at each maker fill's hedge decision one HEDGE_ADAPTIVE row
+    # records the child venue_selector.adaptive_child would send (outright risk, eta from the hedge book, the 30 s sigma of the hedge mid, lambda from T0, eta0, sigma0) beside what was sent; nothing
+    # sent changes. "enforce" (TEST profiles only; the session refuses it elsewhere) = the hedge of each maker fill is sent as the controller's children, re-solved at every decision from what is
+    # left, each an ordinary capped IOC chain, the last at or before the hedge deadline (min of the residual clock, the breaker's net-exposure limit and the parent's hedge deadline, less one
+    # round trip). adaptive_settings: the profile's execution.hedge.adaptive_schedule_settings. adaptive_breaker_net_exposure_s: the breaker's limit as the session passes it (None = no breaker).
+    adaptive_schedule: str = "off"
+    adaptive_settings: Any = None
+    adaptive_breaker_net_exposure_s: float | None = None
 
 
 class IllegalHedgeTransition(ValueError):

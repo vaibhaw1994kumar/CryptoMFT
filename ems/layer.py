@@ -126,6 +126,12 @@ def hedge_policy_fields(hedge_cfg: dict, max_walk_bps: float, *, breaker_net_exp
                  "schedule_slices": None if hedge_cfg.get("schedule_slices") is None else int(hedge_cfg["schedule_slices"]),
                  "schedule_horizon_s": None if hedge_cfg.get("schedule_horizon_s") is None else float(hedge_cfg["schedule_horizon_s"]),
                  "schedule_kappa_h": float(hedge_cfg.get("schedule_kappa_h", 0.0))}
+    if hedge_cfg.get("adaptive_schedule", "off") != "off":          # 11 Dec: the hedge-leg controller (absent = the policy as before); like a schedule, it needs the breaker limit (its deadline reads it)
+        if breaker_net_exposure_s is _NOT_GIVEN:
+            raise ValueError(f"execution.hedge.adaptive_schedule {hedge_cfg['adaptive_schedule']}: only the session runtime's OMS runs the hedge-leg controller, and only when its caller passes "
+                             "the breaker's net-exposure limit (its deadline reads it)")
+        sched = {**sched, "adaptive_schedule": str(hedge_cfg["adaptive_schedule"]), "adaptive_settings": dict(hedge_cfg["adaptive_schedule_settings"]),
+                 "adaptive_breaker_net_exposure_s": None if breaker_net_exposure_s is None else float(breaker_net_exposure_s)}
     if hedge_cfg.get("cap") == "dynamic":                           # Phase 3 C1 mechanism: the fitted table is the explicit input
         if hedge_cfg.get("max_slip_bps") is None:
             raise ValueError("execution.hedge.cap dynamic needs execution.hedge.max_slip_bps (the absolute limit; from execution.budgets.hedge.max_slippage_bps)")
@@ -1244,6 +1250,7 @@ class IntentObserver:
         self._filled: dict[str, float] = {}
         self._closed: set[str] = set()
         self._admitted: set[str] = set()                # plans whose layer gate ran in admit()
+        self.one_leg_parents: set[str] = set()          # 11 Dec (sor.parent.one_leg): parent ids that are one-leg; their increments are one-leg children only (and a one-leg child joins only them)
         self.parent_mode = False                        # SOR AND DESK ORDER (owner 5 Dec) part 2: True = every package must be an increment of the open parent (none open yet: refused)
         self.parent_order = ""                          # SOR AND DESK ORDER (owner 5 Dec) part 2: the open parent order this session works ("" = none, every session today)
         self.child_caps: dict[str, float] = {}          # owner 5 Dec part 2/4: caps on one increment (base) the session keeps current (margin_room at the 50% plan); empty = none
@@ -1320,6 +1327,11 @@ class IntentObserver:
             return f"PARENT_EXPIRED: at {p.deadline_ts}"
         if rest.side.value.lower() != p.side:
             return "PARENT_OTHER_DIRECTION: the resting leg is on the other side of the parent"
+        if self.one_leg_parents:                                          # 11 Dec: a hedged package (a strategy's) would be hedged anyway: never an increment of a one-leg parent, and the reverse
+            one_leg_form = len(plan.children) == 1 and plan.opportunity.buy_venue == plan.opportunity.sell_venue
+            if one_leg_form != (self.parent_order in self.one_leg_parents):
+                return ("PARENT_ONE_LEG: a hedged package is not an increment of a one-leg parent" if one_leg_form is False
+                        else "PARENT_ONE_LEG: a one-leg child is an increment of a one-leg parent only")
         caps = {**self.child_caps, **({"child_ceiling": p.child_ceiling} if p.child_ceiling else {})}
         for name, cap in sorted(caps.items()):
             if float(rest.quantity) > cap + 1e-9:

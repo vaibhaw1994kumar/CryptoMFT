@@ -28,7 +28,7 @@ from .models import (
 from .orderbook import BookState, OrderBook
 from .ems.intent import ORDER_RISK_CLASSES, PURPOSE_REDUCES_RISK                 # Step 1c (7 Dec): the one "reduces risk" table of the purposes
 from .ems.layer import hedge_cap_dynamic, hedge_cap_on_grid, hedge_cap_size_aware, hedge_retry_decision, limit_on_grid      # the hedge cap and retry rules live once, in the execution layer (E0 step b)
-from .ems.venue_selector import HEDGE_POLICY_SCHEDULES, hedge_schedule, schedule_refusal      # 9B: the hedge schedule (pure) and its refusal live once, beside the split functions
+from .ems.venue_selector import HEDGE_POLICY_SCHEDULES, adaptive_child, book_eta, depth_form_eta, hedge_schedule, schedule_refusal      # 9B; 11 Dec: the hedge-leg controller (adaptive_child): the hedge schedule (pure) and its refusal live once, beside the split functions
 from .ems.venue_selector import TakerVenue, settle_split_hedge, split_hedge, split_taker          # D4: the split hedge's pieces and its one parent residual (pure); split_taker: the Step 3 full-book cost row
 from .hedge_lifecycle import HedgeLifecycle, HedgePolicy, HedgeState
 from .venue_semantics_perp import BINANCE as _MKT_BINANCE, BYBIT as _MKT_BYBIT, OKX as _MKT_OKX, classify_reject
@@ -390,7 +390,26 @@ class OMS:
         self.plan_scope = self.hedge_policy.plan_choice == "enforce" and (self.hedge_policy.plan or {}).get("enforce_scope", "cap") == "plan"
         if self.plan_scope and (self.split_on or self.sched_on):
             raise ValueError("execution.hedge.plan.enforce_scope plan with a hedge split (D4) or a hedge schedule (9B) is not built: one switch at a time")
-        self.sched_rows = self.sched_on or self.plan_scope          # the scheduled-row structures are read when either writes them (empty otherwise: as before)
+        # Optimal-execution order of 11 Dec (HedgePolicy.adaptive_schedule, "off" by default: everything below stays None / empty and no rule reads it). The hedge-leg controller: a 30 s volatility
+        # tracker of each venue's mid (strategies/edge.AdverseFeatures, fed by on_book_update), the last kappa inputs per plan (change band), counters. enforce writes rows in the scheduled-row list
+        # ([due_ns, remaining not yet requested, clock start ns, "adaptive", state, already requested]); shadow writes no row and no timer.
+        self.adaptive_on = self.hedge_policy.adaptive_schedule != "off"
+        self.adaptive_enforce = self.hedge_policy.adaptive_schedule == "enforce"
+        self._adaptive_vol = None
+        self._adaptive_prev: dict[str, dict] = {}
+        self.adaptive_stats: dict[str, int] = {"decisions": 0, "ok": 0, "fallback": 0, "pieces_opened": 0, "one_shot": 0}
+        if self.hedge_policy.adaptive_schedule not in ("off", "shadow", "enforce"):
+            raise ValueError(f"hedge adaptive_schedule must be off, shadow or enforce, got {self.hedge_policy.adaptive_schedule!r}")
+        if self.adaptive_on:
+            if not isinstance(self.hedge_policy.adaptive_settings, dict):
+                raise ValueError("hedge adaptive_schedule needs its settings (execution.hedge.adaptive_schedule_settings)")
+            if self.split_on or self.plan_scope:
+                raise ValueError("hedge adaptive_schedule with a hedge split (D4) or plan enforce_scope plan is not built (11 Dec): one switch at a time")
+            if self.adaptive_enforce and self.sched_on:
+                raise ValueError("hedge adaptive_schedule enforce replaces the fixed schedule (its fallback is fast): not with a 9B schedule; shadow records beside one")
+            from .strategies.edge import AdverseFeatures
+            self._adaptive_vol = AdverseFeatures(30.0)
+        self.sched_rows = self.sched_on or self.plan_scope or self.adaptive_enforce          # the scheduled-row structures are read when one of them writes them (empty otherwise: as before)
         self.plan_stats: dict[str, int] = {"dispatched": 0, "venue_pieces": 0, "chunks_scheduled": 0, "fixed_one_shot": 0, "below_lot": 0}
         self._split_handed: dict[str, set[str]] = {}
         self._split_unwind: set[str] = set()
@@ -448,6 +467,7 @@ class OMS:
         self._close_alloc: dict[str, list[list[Any]]] = {}               # closing plan -> [[pair id, reserved quantity], ...] in allocation order
         self._close_released: set[str] = set()
         self.close_stats: dict[str, int] = {"reserved": 0, "capped": 0, "nothing_closable": 0, "released": 0, "reduce_only_by_position": 0, "not_reduce_only_by_position": 0}
+        self._one_leg_plans: set[str] = set()                              # 11 Dec (sor.parent.one_leg): the children of a one-leg parent, a subset of _quote_plans (no hedge, no unwind; fills are the parent's position)
         self._quote_plans: set[str] = set()                                # CR-MQ part 2 (owner 13 Nov): plans that are a market-making quote (one post-only child, no hedge); marked at creation, rebuilt from the plan store
         self._hedge_specs: dict[str, dict[str, Any]] = {}                  # FILL_TRIGGERED: the declared hedge leg of a plan (no ChildOrder until a maker fill)
         self.hedge_chains: dict[str, dict[str, HedgeLifecycle]] = {}       # parent_id -> chain_id -> chain
@@ -1329,6 +1349,21 @@ class OMS:
         elif plan.residual_since_ts_ns is None and ts_ns is not None:
             m = self._maker_exec                                     # Step 1e: the venue's execution time of the fill that opened the residual, when this update carried one (else local receipt)
             plan.residual_since_ts_ns = m[2] if (m is not None and m[0] == plan.parent_id and m[1] == ts_ns) else ts_ns
+
+    def mark_one_leg_plans(self, ts_ns: int | None = None) -> int:
+        """11 Dec (sor.parent.one_leg; no plan of the kind = nothing done, the default): a one-leg parent's child keeps its fills as the parent's position after it closes (as a quote's inventory),
+        so its residual would stay marked at the mid of its close; equity marks the same position at the run's closing books. A breaker flatten of that position is a flatten plan that inherits
+        it (valued at the flatten's mid). At the end of a run with a one-leg plan the caller re-marks EVERY plan that carries a residual or an inherited base on the current books, so each held
+        or handed-over quantity is valued at one price, as equity values it (the plan-against-equity check then compares like with like). Returns the number re-marked; changes no order and no
+        decision; a run without a one-leg plan is untouched."""
+        if not self._one_leg_plans:
+            return 0
+        n = 0
+        for plan in self.plans.values():
+            if plan.inherited_base or plan.residual_mark_value or plan.residual_base or plan.parent_id in self._one_leg_plans:
+                self._recompute_plan_economics(plan, ts_ns)
+                n += 1
+        return n
 
     def _residual_mark_price(self, plan: ParentPlan) -> Decimal:
         """Mid across the instrument's valid books (falls back to the signal prices)."""
@@ -2331,7 +2366,8 @@ class OMS:
                 self._transition(plan, PlanState.FILLED, ts_ns)
         elif plan.state not in (PlanState.REJECTED, PlanState.TIMED_OUT):
             self._transition(plan, PlanState.REJECTED, ts_ns, "quote ended")
-        self.ledger.record("QUOTE_PLAN_CLOSED", ts_ns, parent_id=plan.parent_id, outcome=plan.terminal_outcome, filled_base=str(sum((o.filled_quantity for o in plan.children), Decimal("0"))))
+        self.ledger.record("QUOTE_PLAN_CLOSED", ts_ns, parent_id=plan.parent_id, outcome=plan.terminal_outcome, filled_base=str(sum((o.filled_quantity for o in plan.children), Decimal("0"))),
+                           **({"one_leg": True} if plan.parent_id in self._one_leg_plans else {}))
         return self._release_and_close(plan, ts_ns)
 
     def enforce_residual_limits(
@@ -2995,6 +3031,8 @@ class OMS:
         if self.hedge_policy.cost_estimate == "record" or (self.hedge_policy.plan or {}).get("risk_pricing"):    # Step 5c (8 Dec): once a second per venue, the regime sample the fit bucketed its decisions by (since batch 5 of the
             # 8 Dec gaps with the estimate on, table or not: its 1 s mid changes give the residual-risk sigma; 10 Dec: also when the plan score prices its risk terms)
             self._regime_sample(venue, book, now_ns)
+        if self._adaptive_vol is not None and book.bids and book.asks:      # 11 Dec (hedge-leg controller on): the 30 s sigma of each venue's mid, sampled once a second (record and controller input only)
+            self._adaptive_vol.on_mid(venue, now_ns / 1e9, float((max(book.bids) + min(book.asks)) / 2))
         produced = self.router.on_book_update(venue, book, now_ns)
         if produced:
             self.process_throttled_routes(now_ns)
@@ -3949,17 +3987,25 @@ class OMS:
         exit_cap: Decimal | None = None,
         close_pair: bool = False,
         primary_ioc_cap: Decimal | None = None,
+        one_leg: bool = False,
     ) -> ParentPlan:
         """Admit and dispatch one arb package. `quote_side` (owner 13 Nov, CR-MQ part 2; only through `execute_quote`) makes it a market-making QUOTE: one post-only GTC child on that side, no hedge spec, no
         eligibility alignment (there is one venue), one-leg risk reservation. None (every arb package) is the unchanged path.
         `primary_ioc_cap` (owner 5 Dec D4, SOR parent slice behind schedule; fill-triggered only): the primary leg is a taker LIMIT IOC at this cap instead of a resting post-only order. Its hedge is the
         unchanged fill-triggered hedge (registered on the same order, opened on any fill of it); an IOC that ends unfilled is terminal and the plan settles. None = the unchanged path."""
-        if primary_ioc_cap is not None and (quote_side is not None or close_pair or self.dispatch_policy != DispatchPolicy.FILL_TRIGGERED):
+        # 11 Dec (owner: "One-leg parent orders"; sor.parent.one_leg, absent = off): `one_leg` with `quote_side` = a child of a ONE-LEG parent: the quote path's one child, no hedge spec, no hedge and no
+        # unwind (its fills are the parent's position, as a quote's are inventory), allowed under the arb pairing for this child only; with `primary_ioc_cap` the child is a PRIMARY taker IOC at the
+        # parent's cap (behind schedule), never reduce-only. Absent (every other call): unchanged.
+        if one_leg and (quote_side is None or exit_cap is not None or close_pair):
+            raise ValueError("one_leg is a one-leg parent's child: a side, no exit cap, no closing pair")
+        if primary_ioc_cap is not None and ((quote_side is not None and not one_leg) or close_pair or self.dispatch_policy != DispatchPolicy.FILL_TRIGGERED):
             raise ValueError("primary_ioc_cap is for a fill-triggered arb package only (never a quote, an exit or a closing pair)")
         pairing = None
         if self.observer is not None:
             pairing = self.observer.pairing()
-        if (pairing == "none") != (quote_side is not None):                  # a quote runs only under pairing none, an arb package never does: one OMS is one or the other
+        if one_leg and pairing == "none":
+            raise ValueError("a one-leg parent's child is sent under the arb pairing only (pairing none quotes have their own inventory cap)")
+        if not one_leg and (pairing == "none") != (quote_side is not None):  # a quote runs only under pairing none, an arb package never does: one OMS is one or the other
             raise ValueError("a market-making quote needs the execution layer with pairing none, and an arb package is never sent under pairing none")
         self._books.update(books)
         parent_id = stable_id("parent", opportunity.opportunity_id)
@@ -4006,12 +4052,16 @@ class OMS:
         hedge_proto = None
         if quote_side is not None:
             children = [c for c in children if c.side == quote_side]
-            if exit_cap is None:
+            if one_leg and primary_ioc_cap is not None:                      # 11 Dec: a one-leg parent's child behind schedule: a taker IOC at the parent's cap
+                children[0].post_only, children[0].time_in_force, children[0].limit_price = False, "IOC", primary_ioc_cap
+            elif exit_cap is None:
                 children[0].post_only, children[0].time_in_force = True, "GTC"
             else:                                                            # an exit IOC for inventory (CR-MQ part 3): a reduce-only UNWIND child, IOC, priced at the strategy's cap (its worst price)
                 children[0].order_role, children[0].reduce_only, children[0].time_in_force, children[0].post_only = "UNWIND", True, "IOC", False
             plan = ParentPlan(parent_id, opportunity, children)
             self._quote_plans.add(parent_id)
+            if one_leg:
+                self._one_leg_plans.add(parent_id)
         elif fill_triggered:
             if close_pair and maker_venue is None:
                 raise ValueError("close_pair needs a maker venue")
@@ -4053,7 +4103,7 @@ class OMS:
             self.ledger.record("CLOSE_PAIR_QUOTE", now, parent_id=parent_id, order_id=maker_child.order_id, venue=maker_child.venue, side=maker_child.side.value, quantity=str(maker_child.quantity),
                                limit_price=str(maker_child.limit_price), position_before=str(self.ledger.positions.get((maker_child.venue, maker_child.instrument_id), Decimal("0"))))
         if quote_side is not None:
-            self._persist(plan, now, "QUOTE_PLAN", side=quote_side.value)         # the marker survives a restart (_recover_hedge_state rebuilds it)
+            self._persist(plan, now, "QUOTE_PLAN", side=quote_side.value, **({"one_leg": True} if one_leg else {}))         # the marker survives a restart (_recover_hedge_state rebuilds it)
         held = self._new_risk_hold(plan, opportunity, now) if exit_cap is None else None      # an exit reduces risk: no hold on new risk applies to it
         if held is not None:
             return held
@@ -4190,7 +4240,7 @@ class OMS:
         if fill_triggered:
             self._hedge_register(plan, hedge_proto, plan.children[0], opportunity, package_dispatch_ts)
         for leg_index, order in enumerate(list(plan.children)):
-            if self._dispatch_leg(plan, order, leg_index, opportunity, books, dispatch_base, now, maker_leg=(fill_triggered and primary_ioc_cap is None) or (quote_side is not None and exit_cap is None)):
+            if self._dispatch_leg(plan, order, leg_index, opportunity, books, dispatch_base, now, maker_leg=(fill_triggered and primary_ioc_cap is None) or (quote_side is not None and exit_cap is None and primary_ioc_cap is None)):
                 package_throttled = True
 
         package_completed_ts = self._next_execution_ts(now)
@@ -4507,6 +4557,8 @@ class OMS:
                     self._replacement_target[ev["payload"]["replacement_order_id"]] = Decimal(ev["payload"]["target"])
                 elif ev["event_type"] == "QUOTE_PLAN":
                     self._quote_plans.add(parent_id)
+                    if (ev.get("payload") or {}).get("one_leg"):
+                        self._one_leg_plans.add(parent_id)
                 elif ev["event_type"] == "CLOSE_RESERVED":                          # F05: written only with arb.close_reservation on
                     self._close_alloc[parent_id] = [[pid, Decimal(q)] for pid, q in ev["payload"]["allocations"]]
                     self._close_pair_plans.add(parent_id)
@@ -4842,7 +4894,7 @@ class OMS:
             return
         if self.plan_scope and self._hedge_plan_dispatch(plan, spec, maker, delta, ts_ns):
             return
-        if self.sched_on:
+        if self.sched_on or self.adaptive_on:                 # 11 Dec: the hedge-leg controller enters through the schedule path (its own branch there)
             self._hedge_schedule_start(plan, spec, maker, delta, ts_ns)
             return
         spec["requested_qty"] += delta
@@ -4854,8 +4906,35 @@ class OMS:
     # round trip cannot finish inside min(residual clock, breaker net-exposure limit) is refused and the fill is hedged fast. A chain that escalates, or a cancel-all, drops the pieces not yet sent: the plan's
     # residual then goes to the ordinary unwind.
     # ------------------------------------------------------------------------------------------------------------------
-    def _hedge_schedule_start(self, plan: ParentPlan, spec: dict[str, Any], maker: ChildOrder, delta: Decimal, ts_ns: int) -> None:
+    def _hedge_schedule_start(self, plan: ParentPlan, spec: dict[str, Any], maker: ChildOrder, delta: Decimal, ts_ns: int, dust_included: Decimal | None = None,
+                              requested: bool = False) -> None:
         hp = self.hedge_policy
+        if self.adaptive_on:
+            # Optimal-execution order of 11 Dec, the hedge-leg controller (one branch). The first decision is solved now (_hedge_adaptive_decide). shadow: recorded, then the fixed path runs as before
+            # (fast: one chain now; a 9B schedule: below). enforce: the controller's child opens now as an ordinary capped chain and the rest waits in one row, re-solved at its due time
+            # (_hedge_schedule_open_due) from what is left; a child that is the whole hedge (T* within one decision interval, a fallback, the deadline) is today's single chain.
+            # `requested`: dust carry has counted the quantity already (as 7e's rows).
+            m = self._maker_exec
+            start = m[2] if (m is not None and m[0] == plan.parent_id and m[1] == ts_ns) else ts_ns
+            state = {"start_ns": start, "clock_basis": "venue_execution_time" if start < ts_ns else "local_receipt", "decision": 0, "pieces": 0, "quantity": str(delta)}
+            rec = self._hedge_adaptive_decide(plan, spec, delta, ts_ns, state, sent_fixed=None if self.adaptive_enforce else (delta if not self.sched_on else None))
+            if self.adaptive_enforce and rec["send"] < delta:
+                child = rec["send"]
+                state["pieces"] += 1
+                self.adaptive_stats["pieces_opened"] += 1
+                if not requested:
+                    spec["requested_qty"] += child
+                self._hedge_open_chain(plan, spec, maker, child, ts_ns, dust_included=dust_included)
+                self._hedge_sched.setdefault(plan.parent_id, []).append([rec["next_ns"], delta - child, start, "adaptive", state, requested])
+                self._hedge_sched[plan.parent_id].sort(key=lambda r: r[0])
+                return
+            if self.adaptive_enforce or not self.sched_on:
+                if self.adaptive_enforce:
+                    self.adaptive_stats["one_shot"] += 1
+                if not requested:
+                    spec["requested_qty"] += delta
+                self._hedge_open_chain(plan, spec, maker, delta, ts_ns, dust_included=dust_included)
+                return
         inst = self.instruments.get(spec["venue"], spec["instrument_id"], ts_ns)
         step = inst.quantity_step
         price = spec.get("limit_price")
@@ -4895,6 +4974,19 @@ class OMS:
         while rows and rows[0][0] <= ts_ns:
             row = rows.pop(0)
             due_ns, qty, start_ns = row[:3]
+            if len(row) > 3 and row[3] == "adaptive":           # 11 Dec, the hedge-leg controller (one branch): re-solve from what is left, open the child, keep the rest in a new row
+                state, requested = row[4], row[5]
+                rec = self._hedge_adaptive_decide(plan, spec, qty, ts_ns, state)
+                child = rec["send"]
+                state["pieces"] += 1
+                self.adaptive_stats["pieces_opened"] += 1
+                if not requested:
+                    spec["requested_qty"] += child
+                self._hedge_open_chain(plan, spec, maker, child, ts_ns, opened_ts_ns=start_ns)
+                if child < qty:
+                    rows.append([rec["next_ns"], qty - child, start_ns, "adaptive", state, requested])
+                    rows.sort(key=lambda r: r[0])
+                continue
             self.sched_stats["pieces_opened"] += 1
             if not (len(row) > 5 and row[5]):
                 spec["requested_qty"] += qty
@@ -4912,6 +5004,87 @@ class OMS:
         self.sched_stats["pieces_cancelled"] += len(rows)
         self.ledger.record("HEDGE_SCHEDULE_CANCELLED", ts_ns if ts_ns is not None else rows[0][2], parent_id=plan.parent_id, pieces=len(rows),
                            quantity=str(sum((r[1] for r in rows), Decimal("0"))), reason=reason)
+
+    def _hedge_adaptive_decide(self, plan: ParentPlan, spec: dict[str, Any], remaining: Decimal, ts_ns: int, state: dict, sent_fixed: Decimal | None = None) -> dict:
+        """Optimal-execution order of 11 Dec, the hedge-leg controller: ONE decision of the hedge of a maker fill, re-solved from where it stands. Writes one HEDGE_ADAPTIVE row; returns it with
+        `send` (the quantity to open now, on the hedge venue's lot) and `next_ns` (the next decision when something is left). Reads no price level or path: the inputs are the 30 s sigma of the hedge
+        venue's mid (1 s changes; outright risk, amendment a), eta from the walk of the hedge side of the decision book (net of own unrefilled takes; venue_selector.book_eta; book_fit: N3a's
+        depth form only past the displayed book), lambda = 3 eta0 / (sigma0^2 T0^2) (the parent controller's formula), the quantity left and the time left.
+        The deadline is a limit, never a cost: time left = min(residual clock, the breaker's net-exposure limit, the parent's hedge deadline when the plan is a parent's) - round_trip_s, less the
+        time since the clock start (the maker's venue execution time when the fill carried one, else local receipt; the row says which). The controller only proposes: a decision at or past the
+        deadline, the last message of max_pieces, a rest below the venue's minimum, or any unknown input (status fallback: unknown is never zero) sends everything left now, which is today's
+        single capped hedge. Each child is an ordinary chain: its cap, retries, unwind and residual clock are unchanged."""
+        hp, st = self.hedge_policy, self.hedge_policy.adaptive_settings
+        venue, inst_id, pid = spec["venue"], spec["instrument_id"], plan.parent_id
+        inst = self.instruments.get(venue, inst_id, ts_ns)
+        step, price = inst.quantity_step, spec.get("limit_price")
+        min_qty = inst.min_quantity
+        if inst.min_notional and price and step > 0:
+            min_qty = max(min_qty, (inst.min_notional / Decimal(str(price)) / step).to_integral_value(rounding="ROUND_CEILING") * step)
+        dt = float(st["dt_s"])
+        limits = {}
+        if self.residual_policy.max_residual_age_ns is not None:
+            limits["residual_clock_s"] = self.residual_policy.max_residual_age_ns / 1e9
+        if hp.adaptive_breaker_net_exposure_s is not None:
+            limits["breaker_net_exposure_s"] = float(hp.adaptive_breaker_net_exposure_s)
+        if self.parent_of_plan and pid in self.parent_of_plan and self.residual_policy.parent_hedge_deadline_ns is not None:
+            limits["parent_hedge_deadline_s"] = self.residual_policy.parent_hedge_deadline_ns / 1e9
+        deadline_s = (min(limits.values()) - float(st["round_trip_s"])) if limits else None
+        left = None if deadline_s is None else deadline_s - (ts_ns - state["start_ns"]) / 1e9
+        x = float(remaining)
+        sigma = self._adaptive_vol.vol_abs(venue) if self._adaptive_vol is not None else None
+        sigma_src = f"{venue} mid, 1 s changes over 30 s"
+        book = self._decision_book(self._books.get((venue, inst_id)))
+        buy = spec["side"] == Side.BUY                                   # a BUY hedge takes asks (lowest first), a SELL hedge takes bids (highest first)
+        levels = sorted((book.asks if buy else book.bids).items(), key=lambda px: px[0] if buy else -px[0]) if (book is not None and book.bids and book.asks) else []
+        mid = float((max(book.bids) + min(book.asks)) / 2) if levels else None
+        eb = book_eta(levels, x, dt)
+        eta, eta_from, fe = eb.get("eta"), "book_walk", None
+        if st.get("eta_source") == "book_fit" and eb.get("status") == "short":
+            df = st["depth_form"]
+            fe = depth_form_eta(levels, x, dt, mid, b=float(df["b"]), delta=float(df["delta"]), band_bps=float(df["band_bps"]), qd_max=float(df["qd_max"]))
+            eta, eta_from = fe.get("eta"), "depth_form"
+        if st.get("fixed_inputs"):
+            sigma, eta, sigma_src = float(st["sigma0"]), float(st["eta0"]), f"sigma0 (fixed_inputs; measured {sigma_src}: {sigma})"
+        lam = 3.0 * float(st["eta0"]) / (float(st["sigma0"]) ** 2 * float(st["normal_horizon_s"]) ** 2)
+        r: dict = {}
+        if left is None or left <= 0:
+            why, child = "deadline: no time left before the hedge deadline (or no limit known): everything left now", remaining
+        elif st.get("max_pieces") and state["pieces"] + 1 >= int(st["max_pieces"]):
+            why, child = "max_pieces: the last message of this hedge takes everything left", remaining
+        else:
+            r = adaptive_child(x, left, dt, sigma, eta, lam, float(st.get("delta", 1.0)), kappa_tau_max=st.get("kappa_tau_max"), lot=float(step), min_child=float(min_qty),
+                               prev=self._adaptive_prev.get(pid), change_band=float(st.get("change_band", 0.0)))
+            if r["status"] != "ok":
+                why, child = "fallback: " + r.get("reason", "") + " (the fixed schedule, fast: everything left now)", remaining
+            else:
+                self._adaptive_prev[pid] = {"sigma": r["inputs"]["sigma"], "eta": r["inputs"]["eta"], "kappa": r["kappa"]}
+                child = (Decimal(str(r["child"])) / step).to_integral_value(rounding="ROUND_HALF_UP") * step if step > 0 else Decimal(str(r["child"]))
+                child = min(max(child, min(min_qty if min_qty > 0 else step, remaining)), remaining)
+                why = "controller"
+                if child < remaining and remaining - child < max(min_qty, step):
+                    why, child = "rest below the venue's minimum: everything left now", remaining
+        self.adaptive_stats["decisions"] += 1
+        self.adaptive_stats["ok" if r.get("status") == "ok" else "fallback"] += 1
+        next_ns = None
+        if child < remaining:
+            next_ns = ts_ns + int(round(dt * 1e9))
+            next_ns = min(next_ns, state["start_ns"] + int(deadline_s * 1e9))     # never past the deadline (cannot bind: a child below what is left means more than dt is left)
+        rec = {"parent_id": pid, "mode": hp.adaptive_schedule, "decision": state["decision"], "status": r.get("status", "rule"), "binding": why, "risk_basis": "outright",
+               "remaining": str(remaining), "send": str(child), "time_left_s": None if left is None else round(left, 6), "dt_s": dt, "deadline_s": deadline_s, "deadline_from": limits,
+               "round_trip_s": float(st["round_trip_s"]), "clock_basis": state["clock_basis"], "clock_start_ts_ns": state["start_ns"], "sigma": sigma, "sigma_source": sigma_src,
+               "eta_used": eta, "eta_from": eta_from, "eta_book": eb, **({"depth_form": fe} if fe is not None else {}), "lambda": lam,
+               "lambda_from": {k: st[k] for k in ("eta0", "sigma0", "normal_horizon_s", "label")}, "min_quantity": str(min_qty), "lot": str(step), "next_ns": next_ns}
+        if r.get("status") == "ok":
+            rec.update(child_asked=r["child"], kappa=r["kappa"], k_discrete=r["k_discrete"], T_star_s=None if math.isinf(r["T_star_s"]) else r["T_star_s"], tau_s=r["tau_s"],
+                       kappa_tau=r["kappa_tau"], notes=r["notes"])
+        elif r:
+            rec["reason"] = r.get("reason", "")
+        if sent_fixed is not None:                                         # shadow: what the fixed path sent beside what the controller would send
+            rec.update(sent_fixed=str(sent_fixed), differs=child != sent_fixed)
+        state["decision"] += 1
+        self.ledger.record("HEDGE_ADAPTIVE", ts_ns, **rec)
+        return {**rec, "send": child}
 
     def _hedge_plan_dispatch(self, plan: ParentPlan, spec: dict[str, Any], maker: ChildOrder, delta: Decimal, ts_ns: int, dust_included: Decimal | None = None) -> bool:
         """8 Dec audit gap 7e (plan.enforce_scope plan): run the plan chooser on the hedge of this maker fill and SEND its winner when it needs another venue or chunks. Returns False when the winner is
@@ -5517,6 +5690,9 @@ class OMS:
             self.ledger.record("HEDGE_DUST_CARRIED", ts_ns, parent_id=plan.parent_id, maker_order_id=maker.order_id, venue=spec["venue"], instrument_id=spec["instrument_id"], hedge_side=side.value,
                                signed_exposure=str(after), price=str(cap), balance_before=str(before), balance_after=str(after), reason="lot_remainder")
         if self.plan_scope and self._hedge_plan_dispatch(plan, spec, maker, send, ts_ns, dust_included=taken if taken else None):
+            return
+        if self.adaptive_on:                                         # 11 Dec: the hedge-leg controller; dust carry has already counted the quantity as requested
+            self._hedge_schedule_start(plan, spec, maker, send, ts_ns, dust_included=taken if taken else None, requested=True)
             return
         self._hedge_open_chain(plan, spec, maker, send, ts_ns, dust_included=taken if taken else None)
 

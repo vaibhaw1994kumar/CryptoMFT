@@ -193,7 +193,7 @@ def write_economic_artifacts(
             for venue, row in venues.items()
         },
         legacy_fees_by_venue={venue: Decimal(row["fees"]) for venue, row in venues.items()},
-        plan_net_pnl=plan_total(session.oms.plans.values(), "net_pnl"),
+        plan_net_pnl=(getattr(session.oms, "mark_one_leg_plans", lambda: 0)(), plan_total(session.oms.plans.values(), "net_pnl"))[1],     # 11 Dec: a one-leg parent's held position marked at the closing books (no-op without one)
         product_types={
             venue: session.cfg.instruments.get(venue, session.cfg.instrument_id).product_type
             for venue in session.cfg.venues

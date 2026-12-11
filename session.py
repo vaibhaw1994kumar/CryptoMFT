@@ -613,11 +613,11 @@ class TradingSession:
         # orders): any other profile is refused here, at start. With the plan chooser on, the OMS reads this session's hedge-role checks of each venue (7c: the risk checks decide which
         # venues a plan may use) through the same route inputs the route record uses.
         hp = self.oms.hedge_policy
-        if "enforce" in (getattr(hp, "plan_choice", "off"), getattr(hp, "ioc_policy", "off")):
+        if "enforce" in (getattr(hp, "plan_choice", "off"), getattr(hp, "ioc_policy", "off"), getattr(hp, "adaptive_schedule", "off")):     # 11 Dec: the hedge-leg controller too
             from .config import TEST, profile_lifecycle
             origin = str(getattr(cfg, "origin", ""))
             if profile_lifecycle(origin[len("profile:"):] if origin.startswith("profile:") else None) != TEST:
-                raise ValueError("execution.hedge.plan_choice / ioc_policy enforce is allowed in a TEST profile only (build instructions of 7 Dec, Step 7e); use shadow")
+                raise ValueError("execution.hedge.plan_choice / ioc_policy / adaptive_schedule enforce is allowed in a TEST profile only (build instructions of 7 Dec, Step 7e; 11 Dec); use shadow")
         if getattr(hp, "plan_choice", "off") != "off":
             from .ems.venue_selector import eligible
             self.oms.hedge_venue_reasons = lambda side, qty, now_ns: (lambda got: {s.venue: list(eligible(s, not_evaluable_passes=tuple(got["not_evaluable_passes"]))[1])
@@ -1130,9 +1130,9 @@ class TradingSession:
 
     def _dispatch(
         self, strategy: Any, opportunity: Opportunity, now: int,
-        wall_decision: int, event: MarketEvent | None = None, primary_ioc_cap: Decimal | None = None, rest_venue: str | None = None,
+        wall_decision: int, event: MarketEvent | None = None, primary_ioc_cap: Decimal | None = None, rest_venue: str | None = None, one_leg_side: Side | None = None,
     ):
-        plan = self._dispatch_checked(strategy, opportunity, now, wall_decision, event, primary_ioc_cap, rest_venue)
+        plan = self._dispatch_checked(strategy, opportunity, now, wall_decision, event, primary_ioc_cap, rest_venue, one_leg_side)
         if self._order_verdicts:
             self._order_verdict(opportunity, plan, now)
         return plan
@@ -1165,8 +1165,10 @@ class TradingSession:
 
     def _dispatch_checked(
         self, strategy: Any, opportunity: Opportunity, now: int,
-        wall_decision: int, event: MarketEvent | None = None, primary_ioc_cap: Decimal | None = None, rest_venue: str | None = None,
+        wall_decision: int, event: MarketEvent | None = None, primary_ioc_cap: Decimal | None = None, rest_venue: str | None = None, one_leg_side: Side | None = None,
     ):
+        """`one_leg_side` (11 Dec, sor.parent.one_leg; None = every other call, unchanged): a one-leg parent's child on `opportunity.buy_venue` (= sell_venue): the risk gate reads this side,
+        the route map is not asked (there is no pair), and the OMS sends it on its one-leg path (no hedge)."""
         self.opportunities += 1
         strategy_id = opportunity.strategy_id
         self.opportunities_by_strategy[strategy_id] = (
@@ -1198,10 +1200,10 @@ class TradingSession:
             maker_venue = rest_venue if rest_venue in (opportunity.buy_venue, opportunity.sell_venue) else next((v for v in self.maker_venues if v in (opportunity.buy_venue, opportunity.sell_venue)), None)   # rest_venue: the parent router's pick (owner 6 Dec R)
             if maker_venue is None:
                 raise ValueError(f"FILL_TRIGGERED needs a maker venue: none of maker_venues {self.maker_venues} is a venue of the opportunity ({opportunity.buy_venue}, {opportunity.sell_venue})")
-            if self._route_not_mapped(opportunity, maker_venue, now):
+            if one_leg_side is None and self._route_not_mapped(opportunity, maker_venue, now):
                 self._dispatch_stop = "route_not_mapped"
                 return None
-        if self.risk_gate_mode != "off" and not self._risk_gate_allows(opportunity, maker_venue, now):
+        if self.risk_gate_mode != "off" and not self._risk_gate_allows(opportunity, maker_venue, now, **({"side": one_leg_side.value.lower()} if one_leg_side is not None else {})):
             return None                                  # _risk_gate_allows named the stop
         if maker_venue is not None and not self.oms.router.quote_has_room(maker_venue, opportunity.instrument_id, now):
             self.quotes_skipped_rate_limit += 1          # owner 12 Nov (the 2f finding): the quote share of the rate-limit window is used up: this quote is SKIPPED (no plan, nothing queued, nothing retried); hedges, unwinds, flattens and cancels keep the whole window
@@ -1219,7 +1221,8 @@ class TradingSession:
         plan = (self.oms.execute(opportunity, self.books, dispatch_ts_ns=dispatch_ts, maker_venue=maker_venue, close_pair=True)
                 if close_ids and opportunity.opportunity_id in close_ids and maker_venue is not None          # Order 3 B: a closing quote: reduce-only quote and hedge (every other call is the unchanged one)
                 else self.oms.execute(opportunity, self.books, dispatch_ts_ns=dispatch_ts, maker_venue=maker_venue,
-                                      **({"primary_ioc_cap": primary_ioc_cap} if primary_ioc_cap is not None else {})))      # D4 (owner 5 Dec): only a SOR slice behind schedule passes a cap
+                                      **({"primary_ioc_cap": primary_ioc_cap} if primary_ioc_cap is not None else {}),
+                                      **({"quote_side": one_leg_side, "one_leg": True} if one_leg_side is not None else {})))      # 11 Dec: a one-leg parent's child      # D4 (owner 5 Dec): only a SOR slice behind schedule passes a cap
         if hasattr(strategy, "on_plan_closed"):
             self._tracked_plans[plan.parent_id] = strategy
         wall_routed = self.wall_ns()
@@ -2544,11 +2547,11 @@ class TradingSession:
         cap = float(self.oms.risk.limits.max_position_base)      # the profile config puts the net ceiling plus the fill headroom here
         return GateLimits(net_ceiling=cap, fill_headroom=0.0, venue_cap=cap, band_bps=float(self.oms.residual_policy.unwind_price_slippage_bps))
 
-    def _risk_gate_allows(self, opportunity: Opportunity, maker_venue: str | None, now_ns: int) -> bool:
+    def _risk_gate_allows(self, opportunity: Opportunity, maker_venue: str | None, now_ns: int, side: str | None = None) -> bool:
         """The pre-send gate for the new-risk (maker) leg of an opportunity. `count`: evaluate and log what it would refuse, send anyway; `enforce`: refuse. (The hedge children are the OMS's and the
-        execution layer's: they reach the same rule through `gate_child`, wired in E0 step (c).)"""
+        execution layer's: they reach the same rule through `gate_child`, wired in E0 step (c).) `side` (11 Dec, a one-leg child: both venues of the record are the same): the child's side."""
         venue = maker_venue or opportunity.buy_venue
-        buy = venue == opportunity.buy_venue
+        buy = (side == "buy") if side is not None else venue == opportunity.buy_venue
         price = opportunity.buy_price if buy else opportunity.sell_price
         child = GateChild("PRIMARY", "PASSIVE", venue, "buy" if buy else "sell", float(opportunity.quantity), opportunity.opportunity_id, limit_price=float(price))
         decision = self.gate_child(child)
@@ -2633,7 +2636,13 @@ class TradingSession:
         missing = {"side", "target_usd", "purpose", "duration_s", "lookback_s", "cost_band_bps"} - set(self._sor_parent_cfg)
         if missing:
             raise ValueError(f"sor.parent needs {sorted(missing)}")
-        if float(self._sor_parent_cfg.get("hedge_ratio", -1.0)) != -1.0:     # owner 6 Dec (rethink): every increment is a hedged pair (one for one); a one-leg parent is not built
+        one_leg = self._sor_parent_cfg.get("one_leg", False)            # 11 Dec (owner: "One-leg parent orders"; absent = false = today's refusal below, unchanged)
+        if not isinstance(one_leg, bool):
+            raise ValueError("sor.parent.one_leg must be true or false (true: the parent buys or sells an outright quantity on one venue, no hedge leg; hedge_ratio 0 and an algo)")
+        if one_leg:
+            if float(self._sor_parent_cfg.get("hedge_ratio", -1.0)) != 0.0 or self._sor_parent_cfg.get("algo") is None:
+                raise ValueError("sor.parent.one_leg needs hedge_ratio 0 and sor.parent.algo (twap or vwap): the parent sends its own one-leg slices (a strategy's package is a hedged pair)")
+        elif float(self._sor_parent_cfg.get("hedge_ratio", -1.0)) != -1.0:     # owner 6 Dec (rethink): every increment is a hedged pair (one for one); a one-leg parent is not built
             raise ValueError("sor.parent.hedge_ratio must be -1.0: every increment is a hedged pair (the OMS hedges each fill one for one); a one-leg parent is not built")
         amend = self._sor_parent_cfg.get("amend")                   # Step 1g (7 Dec; absent = off): one change of the parent's target, at_s seconds after it opened (ExecutionLayer.retarget)
         if amend is not None and not (isinstance(amend, dict) and {"at_s", "target_usd"} <= set(amend) <= {"at_s", "target_usd", "increase"}
@@ -2664,13 +2673,15 @@ class TradingSession:
                 if not shares or len(shares) != int(86400 // bs) or sum(float(x) for x in shares) <= 0:
                     raise ValueError("sor.parent.algo vwap needs profile_shares: one share per bucket of the UTC day (venue_selector.volume_profile over EARLIER days), bucket_s dividing the day")
             mv = str(algo.get("maker_venue", "") or next((v for v in self.maker_venues if v in (self._sor_parent_cfg.get("venues") or cfg.venues)), "")).upper()
-            hv = self._route_map.get(mv) or (next((v for v in cfg.venues if v != mv), "") if len(cfg.venues) == 2 else "")
-            if mv not in cfg.venues or not hv:
+            hv = "" if one_leg else (self._route_map.get(mv) or (next((v for v in cfg.venues if v != mv), "") if len(cfg.venues) == 2 else ""))
+            if mv not in cfg.venues or not (hv or one_leg):
                 raise ValueError(f"sor.parent.algo needs a maker venue of the session with a hedge venue (route map or the fixed pair), got {mv!r} -> {hv!r}")
-            self._sor_algo = {**dict(algo), "maker_venue": mv, "hedge_venue": hv}
+            self._sor_algo = {**dict(algo), "maker_venue": mv, "hedge_venue": hv, **({"one_leg": True} if one_leg else {})}     # one_leg: the maker venue is the execution venue, no hedge venue
             router = algo.get("router")                             # owner 6 Dec ("build R"): absent / fixed = the fixed pair above; per_slice = the router picks each slice's route(s)
             if router not in (None, "fixed", "per_slice"):
                 raise ValueError(f"sor.parent.algo.router must be fixed or per_slice, got {router!r}")
+            if one_leg and router == "per_slice":
+                raise ValueError("sor.parent.one_leg with algo.router per_slice is refused: the router's routes are pairs (rest venue, hedge venue)")
             if router == "per_slice":
                 if self._dynamic_role:
                     raise ValueError("sor.parent.algo.router per_slice is refused under execution.routing.mode dynamic_role (one decider per slice)")
@@ -2716,6 +2727,8 @@ class TradingSession:
                     raise ValueError("sor.parent.algo.passive_seek must be {mode: shadow, fill_prob: 0..1 (UNVALIDATED), wait_cost_bps, favour_bps, deadline_s: >= 0}; "
                                      "shadow is the only mode (the Step 11 gate needs own fills)")
             TradingSession._sor_adaptive_check(self, cfg, algo, interval)
+            if one_leg and algo.get("adaptive", "off") != "off" and algo["adaptive_settings"]["risk_basis"] != "outright":
+                raise ValueError("sor.parent.one_leg: the adaptive controller's risk_basis must be outright (amendment a: a one-leg order carries outright risk; there is no gap)")
             if rules == "parent":                                   # a parent's child follows the parent (Ariel 4.2 / 7.1 / 9; desk 9): no arb reprice or edge withdrawal, one slice of resting life
                 self.oms.parent_child_lifetime_ns = int(round(float(age) * 1e9))
         desk = self._sor_parent_cfg.get("child_caps")               # Step 1a (owner 7 Dec): the desk's three market caps at dispatch; both numbers are the desk's, no default
@@ -2867,6 +2880,8 @@ class TradingSession:
                     obs.resume_increment(pid, p, c, now / 1e9)
                     increments += 1
         obs.parent_order = pid
+        if (getattr(self, "_sor_algo", None) or {}).get("one_leg"):
+            obs.one_leg_parents.add(pid)                               # 11 Dec: a resumed one-leg parent stays one-leg
         obs.schedule = [tuple(x) for x in payload.get("schedule") or ()]
         obs.schedule_t0, obs.live_cap = float(payload.get("schedule_t0", 0.0)), payload.get("live_cap")
         self._sor_parent_id, self._sor_parent_state, self._sor_amended = pid, st, bool(payload.get("amended"))
@@ -2956,9 +2971,12 @@ class TradingSession:
                 return
             self._sor_parent_id = self.intent_observer.parent_order = it.intent_id
             self._sor_parent_state = "open"
+            one_leg = bool(self._sor_algo and self._sor_algo.get("one_leg"))
+            if one_leg:
+                self.intent_observer.one_leg_parents.add(it.intent_id)     # 11 Dec: its increments are one-leg children only
             arrival = {v: str((b.best_bid + b.best_ask) / 2) for v in venues for (bv, _i), b in self.books.items() if bv == v and b.bids and b.asks}
             self.ledger.record("PARENT_OPENED", now, parent_order=it.intent_id, purpose=it.purpose, side=side, qty=str(it.qty), target_usd=str(c["target_usd"]),
-                               expiry_ns=int(it.deadline_ts * 1e9), arrival_mids=arrival, **{k: str(v) for k, v in start.items()})   # S3 (8 Dec, record only): each venue's mid at the open, the benchmark
+                               expiry_ns=int(it.deadline_ts * 1e9), arrival_mids=arrival, **{k: str(v) for k, v in start.items()}, **({"one_leg": True} if one_leg else {}))   # S3 (8 Dec, record only): each venue's mid at the open, the benchmark
             if self._sor_algo:                                          # part 7 fix: the schedule, fixed at the start (twap jitter seeded; vwap shares from EARLIER days, sliced by time of day)
                 from .ems.venue_selector import hedge_schedule
                 a, h = self._sor_algo, float(c["duration_s"])
@@ -2981,7 +2999,7 @@ class TradingSession:
                 self.intent_observer.schedule, self.intent_observer.schedule_t0 = sched, now / 1e9
                 self.ledger.record("PARENT_SCHEDULE", now, parent_order=it.intent_id, algo=a["name"], slices=len(sched), maker_venue=a["maker_venue"], hedge_venue=a["hedge_venue"],
                                    jitter_seed=seed if a["name"] == "twap" else None, behind_ioc=a.get("behind_ioc", True), child_rules=a.get("child_rules", "parent"),
-                                   child_max_age_s=a.get("child_max_age_s"),
+                                   child_max_age_s=a.get("child_max_age_s"), **({"one_leg": True} if a.get("one_leg") else {}),
                                    first=[[round(o, 3), q] for o, q in sched[:3]], last=[[round(o, 3), q] for o, q in sched[-1:]], total=sum(q for _o, q in sched))
         elif self._sor_parent_state == "open":
             it = layer.intents[self._sor_parent_id]
@@ -3100,7 +3118,8 @@ class TradingSession:
             return
         self._sor_parent_state = "expired"
         self.ledger.record("PARENT_EXPIRED" if not it.terminal else "PARENT_ENDED", now, final_states_confirmed=not live, live_orders=live,
-                           waited_s=round(waited, 3), **{k: (str(v) if not isinstance(v, str) else v) for k, v in self.intent_observer.layer.parent_status(pid).items()})
+                           waited_s=round(waited, 3), **{k: (str(v) if not isinstance(v, str) else v) for k, v in self.intent_observer.layer.parent_status(pid).items()},
+                           **({"one_leg": True} if (getattr(self, "_sor_algo", None) or {}).get("one_leg") else {}))      # 11 Dec: the remainder of a one-leg parent is its unfilled outright quantity (no hedge residual)
 
     def _sor_slice(self, it, now: int) -> None:
         """Part 7 fix (Ariel 7.1 / 7.2): at each slice time, ONE increment of what is due less what is filled and working, clipped to the child caps (and, vwap, the bucket's live-volume room).
@@ -3183,6 +3202,10 @@ class TradingSession:
 
             def depth_cap(rv, hv):                                         # what one child would take inside its price cap: the hedge leg always; a behind child (an IOC) on the rest venue too
                 hb, rb = self.books.get((hv, inst)), self.books.get((rv, inst))
+                if a.get("one_leg"):                                       # 11 Dec: no hedge leg; only a behind child (an IOC) takes, on the execution venue inside the parent's cap
+                    if u != "behind" or rb is None or not (rb.bids and rb.asks) or it.worst_price is None:
+                        return None
+                    return float(rb.available(Side.BUY if buy else Side.SELL, Decimal(str(it.worst_price))))
                 if hb is None or not (hb.bids and hb.asks) or (u == "behind" and (rb is None or not (rb.bids and rb.asks))):
                     return None
                 limit = hb.best_bid * Decimal(str(1.0 - band)) if buy else hb.best_ask * Decimal(str(1.0 + band))
@@ -3233,9 +3256,13 @@ class TradingSession:
         if per_slice:
             return TradingSession._sor_route_children(self, it, now, u, size, k, rec)
         mv, hv = a["maker_venue"], a["hedge_venue"]
+        one_leg = bool(a.get("one_leg"))
         mb, hb = self.books.get((mv, self.cfg.instrument_id)), self.books.get((hv, self.cfg.instrument_id))
+        if one_leg:                                                       # 11 Dec: one venue, one book
+            hb = mb
+            rec["one_leg"] = True
         if mb is None or hb is None or not (mb.bids and mb.asks and hb.bids and hb.asks):
-            self.ledger.record("PARENT_SLICE", now, sent=False, why="no two-sided book on the maker or hedge venue", **rec)
+            self.ledger.record("PARENT_SLICE", now, sent=False, why="no two-sided book on the maker or hedge venue" if not one_leg else "no two-sided book on the execution venue", **rec)
             return
         fingerprint = ""
         if self.oms.eligibility_policy is not None:                        # the same two-book alignment a strategy signal carries (the OMS checks it again at send)
@@ -3262,7 +3289,11 @@ class TradingSession:
             tactic = "IOC_CAPPED"
         else:
             tactic = "PASSIVE_BEHIND_IOC_OFF"                             # behind_ioc off: behind still rests post-only (the IOC is built; switched off). Before 6 Dec: PASSIVE_IOC_CAPPED_NOT_BUILT
-        plan = self._dispatch(SimpleNamespace(strategy_id="sor_parent", maker_venue_of=lambda _oid: mv), opp, now, self.wall_ns(), primary_ioc_cap=cap)
+        if one_leg:                                                       # 11 Dec: one venue on both sides of the record; the child's side is passed (the OMS's quote path, no hedge)
+            opp = dataclass_replace(opp, buy_venue=mv, sell_venue=mv, buy_price=mb.best_bid if buy else mb.best_ask, sell_price=mb.best_bid if buy else mb.best_ask,
+                          source_event_ids=(mb.last_event_id or "", mb.last_event_id or ""))
+        plan = self._dispatch(SimpleNamespace(strategy_id="sor_parent", maker_venue_of=lambda _oid: mv), opp, now, self.wall_ns(), primary_ioc_cap=cap,
+                              **({"one_leg_side": Side.BUY if buy else Side.SELL} if one_leg else {}))
         refused = TradingSession._plan_refusal(self, plan)                   # owner 5 Dec: the stop that refused this slice (the _dispatch stop, or the OMS / layer rejection of its plan)
         self.ledger.record("PARENT_SLICE", now, sent=plan is not None, tactic=tactic, maker_venue=mv, hedge_venue=hv,
                            plan_state=plan.state.value if plan is not None else "", **({"ioc_cap": str(cap)} if cap is not None else {}), **({"refused_by": refused} if refused else {}), **rec)
@@ -3279,6 +3310,9 @@ class TradingSession:
         a = self._sor_algo
         st, inst, now_s, buy = a["adaptive_settings"], self.cfg.instrument_id, now / 1e9, it.side == "buy"
         mv, hv = a["maker_venue"], a["hedge_venue"]
+        one_leg = bool(a.get("one_leg"))
+        if one_leg:                                                      # 11 Dec: a one-leg parent: outright risk of the execution venue's mid, eta from the side its own child takes
+            hv = mv
         hvs = sorted({h for _r, h in a["routes"]}) if a.get("routes") else [hv]
         dt = float(st.get("dt_s") or self._sor_adaptive_dt)
         remaining, left = max(0.0, float(it.qty) - float(it.filled_qty)), it.deadline_ts - now_s
@@ -3291,9 +3325,10 @@ class TradingSession:
         for v in hvs:                                                    # the hedge leg of a buy parent sells into bids; of a sell parent buys from asks
             b = self.oms._decision_book(self.books.get((v, inst)))
             if b is not None and b.bids and b.asks:
-                for p, x in (b.bids if buy else b.asks).items():
+                for p, x in (((b.asks if buy else b.bids) if one_leg else (b.bids if buy else b.asks))).items():     # one-leg: a buy child takes asks
                     merged[p] = merged.get(p, Decimal("0")) + x
-        levels = sorted(merged.items(), key=lambda px: -px[0] if buy else px[0])
+        bids_side = (not buy) if one_leg else buy                        # the side walked is bids (best = highest) or asks (best = lowest)
+        levels = sorted(merged.items(), key=lambda px: -px[0] if bids_side else px[0])
         q = max(float(fixed_size), lot)
         arrival = a.get("arrival_depth")                                 # N4c (10 Dec): the displayed book scaled to the depth expected at arrival (N3e); absent = today
         eb = book_eta(levels, q, dt, ratio=float(arrival["ratio"])) if arrival else book_eta(levels, q, dt)
