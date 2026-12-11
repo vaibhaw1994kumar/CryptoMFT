@@ -102,7 +102,7 @@ The new tests are hand-calculated where possible: 25 tests in three files.
 - **Enforce, hand-calculated** (sigma 0, so kappa 0; deadline 5 s clock less 0.5 s round trip = 4.5 s). Each child is what is left x dt / time left, on the lot:
   - 0.01/4.5 -> 0.002; 0.008/3.5 -> 0.002; 0.006/2.5 -> 0.002; 0.004/1.5 -> 0.003; then the rest, 0.001.
   - Sent at +0..+4 s, all by the deadline. Every child's residual clock starts at the maker fill. The plan closes with residual 0.
-- **Cap.** Every child's price is at or below the chain's cap. Every child is an IOC.
+- **Cap.** On a static book every child's price is at or below the chain's cap, and every child is an IOC. Each child is an ordinary chain whose cap is re-taken from the touch at its send (the existing 9B chunk and retry rule; owner question 4).
 - **Breaker limit.** A breaker limit of 2 s shortens the deadline to 1.5 s: children 0.007, then 0.003.
 - **High urgency.** sigma0 tiny against the measured sigma puts T* under one interval: one IOC of 0.01, as today.
 - **Shadow.** The same orders as off, and every non-HEDGE_ADAPTIVE ledger row identical (row ids aside). One row: send 0.002, sent_fixed 0.01, differs True. No scheduled row.
@@ -127,6 +127,13 @@ The new tests are hand-calculated where possible: 25 tests in three files.
 - Increments: a hedged package is refused by a one-leg parent, and a one-leg child by a parent that is not one-leg (PARENT_ONE_LEG). Nothing changes when no one-leg parent exists.
 - A one-leg admission hold books the maker leg only.
 - Replay (the v1_5 recorded fixture): shadow gives the same plans and orders as off, with one HEDGE_ADAPTIVE row per hedge chain. Enforce on the non-TEST profile is refused ("TEST profile only"). Enforce in a TEST profile (patched lifecycle) ends with no scheduled row left.
+
+`tests/test_core_hedge_scenarios.py::HedgeDustCarry::test_adaptive_shadow_with_dust_carry_changes_no_order_and_enforce_counts_the_dust_once` (follow-up, 1 test, also run by its two DustBound subclasses), with dust carry on as in v1_20 and v1_22:
+- A carried 0.04, then a fill whose hedge takes it in (own 0.26 + 0.04 = 0.30).
+- Shadow: the same submits and the same other rows as off. The row reads send 0.067 beside sent_fixed 0.30.
+- Enforce: split into more than one child, the first 0.067. Total 0.30, so the dust is counted once. Dust balance, residual and net all 0.
+- Hand calculation: fixed_inputs give kappa = sqrt(3)/T0 and T* = 60 s; with 4.5 s left, 0.30 x 1/4.5 = 0.067.
+- Follow-up core fix: a dust-inclusive hedge (`requested=True`) stays one chain in shadow even beside a 9B schedule. The 9B schedule already refuses dust carry, so the case cannot happen today; the guard keeps shadow from ever changing it.
 
 `tests/test_config_schema.py::OptexecKeys11Dec` (2 tests): the new keys are known and a misspelling is refused; `adaptive_schedule` and `one_leg` appear in no profile file.
 
@@ -155,6 +162,7 @@ Settings:
 | one_leg | 22 (Bybit buy 12, Bybit sell 10) | 0 Binance orders. The breaker's 5 s net-exposure clock trips once and flattens 10 times (each one-leg fill sold back). Filled 21.5 of 249.3, expired. Gate PASS. P&L -1.3921 USD |
 | one_leg_breaker_wide (diagnostic: `breaker.net_exposure_s` 100000) | 1 | after 2.0 SOL `VENUE_CAP_NOTHING_LEFT` binds (the venue cap overrules); gate PASS |
 | one_leg_room (diagnostic: + Step 8b's imbalance 8000 and capital) | 56 (Bybit buy only) | 146.3 of 249.3 filled with no hedge order. Then the **daily loss stop** latched the kill switch and the remaining 53 children were rejected ("strategy kill switch active"). The parent expired with remainder 103.0. Gate PASS. P&L -21.22 USD (an outright 146 SOL position marked down) |
+| one_leg_complete (diagnostic: one_leg_room + `oms.session_limits.daily_loss_stop_usdt_per_sol_of_clip` -100000) | 6 (Bybit buy only: 5 post-only, 1 IOC) | **PARENT_ENDED: 249.3 of 249.3 filled** (remainder 5.7e-14, float noise in the parent's sum), 0 Binance orders, no hedge row. Gate PASS. P&L -43.36 USD (fees -1.54; an outright 249 SOL position marked at the run's closing mid) |
 | one_leg_adaptive (S1 shadow, outright) | 22 | 17 slice records, all `ok` / `outright`, sigma from the BYBIT mid; orders as one_leg |
 | v1_20 + adaptive_schedule enforce | none | refused at start: "... adaptive_schedule enforce is allowed in a TEST profile only ...". v1_20 + shadow starts (1 min, rc 0) |
 
@@ -173,8 +181,9 @@ The first attempt (no parent, no ledger rows; and a USD 3,000 parent refused as 
 
 ## 7. Commits and push
 
-- Core (`consolidate-new-backtest`): 509f61b. Files: ems/config.py, ems/layer.py, hedge_lifecycle.py, oms.py, runner.py, session.py.
-- Outer (`integration-2026-11-01`): see the report. Files: the three test files, new_backtest/profiles.py, docs/sdk_surface.md, docs/sdk_capabilities.md, and this folder's results, wrapper, summary and gate files. The smoke output folders stay local.
+- Core (`consolidate-new-backtest`): 509f61b. Files: ems/config.py, ems/layer.py, hedge_lifecycle.py, oms.py, runner.py, session.py. Follow-up c3c7f51: the dust guard in oms.py. After it, the v1_18 3 h identity was rerun (26/26, `gates/compare_v118_off_3h_fix.json`) and G0 was rerun (PASS, `gates/g0_hashes_fix.txt`).
+- Outer (`integration-2026-11-01`): f725f60. Files: the three test files, new_backtest/profiles.py, docs/sdk_surface.md, docs/sdk_capabilities.md, and this folder's results, wrapper, summary and gate files. Follow-up: the dust test, the `one_leg_complete` arm, and this section.
+- Pushed: core 509f61b and outer f725f60, 0 ahead in both. The smoke output folders stay local.
 
 ## 8. Not done, and questions for the owner
 

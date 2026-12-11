@@ -11,3 +11,4 @@ one_leg_adaptive: orders 22 (by venue/side {'BYBIT BUY': 12, 'BYBIT SELL': 10}, 
 hedge_shadow vs hedge_off: orders identical True ; fills identical except the ledger row id True
 hedge_enforce vs hedge_off: orders identical True ; fills identical except the ledger row id True
 hedge_shadow_t60 vs hedge_off: orders identical True ; fills identical except the ledger row id True
+one_leg_complete: orders 6 (by venue/side {'BYBIT BUY': 6}); gate PASS; equity P&L -43.3553 USD (fees -1.5378); PARENT_ENDED filled 249.3 of 249.3 SOL; breaker trips 0

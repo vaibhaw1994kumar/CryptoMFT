@@ -1297,6 +1297,36 @@ class HedgeDustCarry(Scenario):
         self.assertEqual(self.plan.residual_base, Decimal("0"))
         self.assertEqual(len(self.events_of("HEDGE_DUST_CLEARED")), 1)
 
+    ADAPTIVE = {"normal_horizon_s": 60.0, "eta0": 1.0, "sigma0": 1.0, "dt_s": 1.0, "round_trip_s": 0.5, "fixed_inputs": True, "label": "test 11 Dec (ASSUMED)"}   # the one-level book gives no eta
+
+    def _adaptive_dust_run(self, mode):
+        """Optimal-execution order of 11 Dec: the hedge-leg controller with dust carry on (as v1_20 / v1_22): a carried 0.04, then a fill whose hedge takes it in (own 0.26 + 0.04 = 0.30).
+        fixed_inputs: kappa = sqrt(3) / T0, T* = 60 s, tau = the 4.5 s left: the first child 0.30 x 1 / 4.5 = 0.067."""
+        pol = self.dust_policy() if mode == "off" else self.dust_policy(adaptive_schedule=mode, adaptive_settings=self.ADAPTIVE, adaptive_breaker_net_exposure_s=None)
+        self.build(hedge=[("fill", None)] * 12, qty="1.0", policy=pol)
+        if self.oms._adaptive_vol is not None:
+            for t in range(7):
+                self.oms._adaptive_vol.on_mid("BINANCE", float(t), 99.0 + (0.01 if t % 2 else 0.0))
+        self.maker_fill("0.04", 5 * S)
+        self.maker_fill("0.30", 6 * S)
+        for t in range(7, 20):
+            self.oms.advance_time(t * S, self.books)
+        return ([(r.quantity, r.price, r.side) for r in self.binance.submits],
+                [{k: v for k, v in e.items() if k != "ledger_event_id"} for e in self.ledger.events if e["event_type"] != "HEDGE_ADAPTIVE"],
+                [e for e in self.ledger.events if e["event_type"] == "HEDGE_ADAPTIVE"])
+
+    def test_adaptive_shadow_with_dust_carry_changes_no_order_and_enforce_counts_the_dust_once(self):
+        off_sends, off_rows, _ = self._adaptive_dust_run("off")
+        sh_sends, sh_rows, sh_ad = self._adaptive_dust_run("shadow")
+        self.assertEqual(sh_sends, off_sends)
+        self.assertEqual(sh_rows, off_rows)                                        # every other row identical (row ids aside)
+        self.assertEqual([(Decimal(r["sent_fixed"]), Decimal(r["send"])) for r in sh_ad], [(Decimal("0.30"), Decimal("0.067"))])   # the dust-inclusive hedge, recorded beside what was sent
+        _, _, en_ad = self._adaptive_dust_run("enforce")
+        self.assertGreater(len(en_ad), 1)                                           # the controller split the dust-inclusive hedge
+        self.assertEqual(Decimal(en_ad[0]["send"]), Decimal("0.067"))
+        self.assertEqual(sum((r.quantity for r in self.binance.submits), Decimal("0")), Decimal("0.30"))     # the dust counted once: own 0.26 + carried 0.04
+        self.assertEqual((self.oms.dust_balance_total(), self.plan.residual_base, self.net_exposure()), (Decimal("0"), Decimal("0"), Decimal("0")))
+
     def test_dust_in_the_opposite_direction_reduces_the_next_hedge(self):
         self.build(qty="1.0", policy=self.dust_policy(), hedge=[("fill", None)])
         self.maker_fill("0.04", 5 * S)                                           # long 0.04 carried (a SELL hedge is owed)

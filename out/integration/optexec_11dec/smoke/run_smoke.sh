@@ -5,7 +5,7 @@
 #   hedge_* arms: a hedged parent (hedge_ratio -1, Bybit maker, Binance hedge), whose children's hedges go through the OMS hedge path; one_leg* arms: a one-leg parent on Bybit.
 # The run goes through the committed observer wrapper out/integration/sor_desk_5dec/tokyo_part9/run_obs_ems.py (batch_backtest session unchanged; it appends the PARENT_*, PLAN_CLOSED and
 #   OBS_KEEP_EXTRA ledger rows to routing_events.jsonl).
-# Usage: run_smoke.sh ARM   ARM = hedge_off | hedge_shadow | hedge_enforce | hedge_shadow_t60 | hedge_enforce_t60 | one_leg | one_leg_breaker_wide (diagnostic) | one_leg_room (diagnostic) | one_leg_adaptive
+# Usage: run_smoke.sh ARM   ARM = hedge_off | hedge_shadow | hedge_enforce | hedge_shadow_t60 | hedge_enforce_t60 | one_leg | one_leg_breaker_wide (diagnostic) | one_leg_room (diagnostic) | one_leg_complete (diagnostic) | one_leg_adaptive
 # Run from Newproject/ (the script runs from crypto_MFT_arb_platform/: Newproject/new_backtest/ is an older copy that would shadow the module).
 ARM=$1; cd crypto_MFT_arb_platform || exit 2; OUT=../out/integration/optexec_11dec/smoke; F=../out/integration/sor_desk_5dec/funding_29oct
 HA='{"normal_horizon_s":2.0,"eta0":0.0009567,"sigma0":0.0041384,"dt_s":0.5,"round_trip_s":0.1,"label":"ASSUMED 11 Dec 2026 (eta0 / sigma0: 29 Oct w1 S1 shadow medians; T0 2 s, dt 0.5 s, round trip 0.1 s not fitted)"}'
@@ -21,6 +21,7 @@ case $ARM in
   one_leg) X+=(--set "sor.parent={$PARENT,\"algo\":{$TWAP}}" --case optexec11_$ARM) ;;
   one_leg_breaker_wide) X+=(--set "sor.parent={$PARENT,\"algo\":{$TWAP}}" --set breaker.net_exposure_s=100000 --case optexec11_$ARM) ;;     # DIAGNOSTIC: the breaker's net-exposure clock out of the way
   one_leg_room) X+=(--set "sor.parent={$PARENT,\"algo\":{$TWAP}}" --set breaker.net_exposure_s=100000 --set arb.max_venue_imbalance_base=8000 --set margin.venues.bybit.initial_capital=300000 --set margin.venues.binance.initial_capital=400000 --case optexec11_$ARM) ;;     # DIAGNOSTIC: + Step 8b's room (imbalance, capital)
+  one_leg_complete) X+=(--set "sor.parent={$PARENT,\"algo\":{$TWAP}}" --set breaker.net_exposure_s=100000 --set arb.max_venue_imbalance_base=8000 --set margin.venues.bybit.initial_capital=300000 --set margin.venues.binance.initial_capital=400000 --set oms.session_limits.daily_loss_stop_usdt_per_sol_of_clip=-100000 --case optexec11_$ARM) ;;     # DIAGNOSTIC: one_leg_room + the daily loss stop out of the way
   one_leg_adaptive) X+=(--set "sor.parent={$PARENT,\"algo\":{$TWAP,\"adaptive\":\"shadow\",\"adaptive_settings\":{\"risk_basis\":\"outright\",\"normal_horizon_s\":600,\"eta0\":0.0009567,\"sigma0\":0.0041384,\"label\":\"ASSUMED 11 Dec 2026\"}}}" --case optexec11_$ARM) ;;
   *) echo "unknown arm"; exit 2 ;;
 esac
