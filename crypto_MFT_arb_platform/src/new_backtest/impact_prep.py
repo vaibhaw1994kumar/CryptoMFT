@@ -213,9 +213,13 @@ def prep_capture(session_dir, out_npz=None, validity=False, profile_name="perp_p
     replay = SessionReplay(cfg, profile, ticks=dated_ticks(day), recorded=True)
     views = replay.views
     S = {v: Sampler(validity) for v in ("bybit", "binance")}
-    n = 0
+    fed = set(replay.names.values())
+    n = skipped = 0
     for ev in iter_recorded_events(Path(session_dir)):
         if isinstance(ev, DerivativeTicker):
+            continue
+        if ev.venue not in fed:                                       # N6 (11 Dec): a three-venue recording's OKX events; skipped before the samplers tick (a two-venue recording has none)
+            skipped += 1
             continue
         ts = ev.receive_ts_ns / 1e9
         for fv, smp in S.items():
@@ -243,6 +247,8 @@ def prep_capture(session_dir, out_npz=None, validity=False, profile_name="perp_p
         n += 1
         if n % 1_000_000 == 0:
             log(n, "events", round(time.time() - t0), "s")
+    if skipped:
+        log("skipped_other_venue", skipped)
     res = {v: S[v].arrays() for v in S}
     if out_npz is not None:
         _save_new(out_npz, res)
@@ -533,14 +539,21 @@ def replay_arrival_delays(cost_chain_path, max_s=None):
 # The pattern is ems/ioc_policy.solve (backward induction over attempts left); this is the Nevmyvaka, Feng and Kearns (2006) table over (decision points left, quantity left, spread bucket,
 # take-cost bucket), with the venue's fees charged and an order delay applied. Resting fills come from the RECORDED prints only, never from simulated fills.
 
-def book_tape(session_dir, venue="bybit", *, day="2026-10-29", n_levels=10, every_s=1.0, log=print):
+def book_tape(session_dir, venue="bybit", *, day="2026-10-29", n_levels=10, every_s=1.0, log=print, capture_npz=None):
     """S4: one venue's book once every `every_s` s (the best `n_levels` a side, only when the book is valid: validity_code without the depth bit) and every print, from a recorded session,
     through prep_capture's one walk (its observer). Returns numpy arrays: t (receive time, s), bid_px, bid_qty, ask_px, ask_qty [n x n_levels] (NaN / 0 past the book's depth) and the prints
-    pt, pp, pq, ps (ps = the aggressor: +1 buy, -1 sell). The book is the one standing before the event at that time (the observer runs before the event is applied). Read only."""
+    pt, pp, pq, ps (ps = the aggressor: +1 buy, -1 sell). The book is the one standing before the event at that time (the observer runs before the event is applied). Read only.
+    N6 (11 Dec): also epoch_t, the receive times at which the venue's book or trade stream changed its connection_epoch (a reconnect; for censoring), and, with `capture_npz`, the same walk
+    writes prep_capture's 100 ms validity grid there (a NEW file), so one walk of a day gives both the S4 tape and the N3 grid."""
     from crypto_stat_arb.models import TradeEvent
-    snap, prints, last = [], [], [None]
+    snap, prints, last, epochs, epoch_t = [], [], [None], {}, []
 
     def observer(ev, ts, fv, views):
+        if fv == venue:
+            key, ep = isinstance(ev, TradeEvent), getattr(ev, "connection_epoch", 0)
+            if key in epochs and epochs[key] != ep:
+                epoch_t.append(ts)
+            epochs[key] = ep
         if fv == venue and isinstance(ev, TradeEvent) and ev.aggressor_side in ("BUY", "SELL"):
             p, q = float(ev.price), float(ev.quantity)
             if p > 0 and q > 0:
@@ -552,7 +565,7 @@ def book_tape(session_dir, venue="bybit", *, day="2026-10-29", n_levels=10, ever
             if b and a and validity_code(v, ts, depth=False) == 0:
                 last[0] = k
                 snap.append((ts, b, a))
-    prep_capture(session_dir, None, False, day=day, log=log, observer=observer)
+    prep_capture(session_dir, capture_npz, capture_npz is not None, day=day, log=log, observer=observer)
     n = len(snap)
     out = {"t": np.array([s[0] for s in snap]), **{k: np.full((n, n_levels), np.nan if k.endswith("px") else 0.0) for k in ("bid_px", "bid_qty", "ask_px", "ask_qty")}}
     for i, (_, b, a) in enumerate(snap):
@@ -560,7 +573,7 @@ def book_tape(session_dir, venue="bybit", *, day="2026-10-29", n_levels=10, ever
             for j, (p, q) in enumerate(lv[:n_levels]):
                 out[f"{side}_px"][i, j], out[f"{side}_qty"][i, j] = float(p), float(q)
     pr = np.array(prints) if prints else np.zeros((0, 4))
-    out.update(pt=pr[:, 0], pp=pr[:, 1], pq=pr[:, 2], ps=pr[:, 3])
+    out.update(pt=pr[:, 0], pp=pr[:, 1], pq=pr[:, 2], ps=pr[:, 3], epoch_t=np.array(epoch_t, float))
     return out
 
 
@@ -620,10 +633,11 @@ def s4_period(tape, t, dt, inv, offset_ticks, *, tick, delay_s, side="buy", take
     own_px, own_q = (tape["bid_px"][i], tape["bid_qty"][i]) if sgn > 0 else (tape["ask_px"][i], tape["ask_qty"][i])
     if take_all:
         got, cash = _walk(opp_px, opp_q, inv, None, sgn)
+        short = max(0.0, inv - got)
         if got < inv - 1e-12:                                          # deeper than the levels read: the rest at the last level read (counted by the caller as depth short)
             last = opp_px[~np.isnan(opp_px)][-1]
             cash, got = cash + (inv - got) * last, inv
-        return {"taker": got, "taker_cash": cash, "maker": 0.0, "maker_cash": 0.0, "arrival_index": i, "limit": None}
+        return {"taker": got, "taker_cash": cash, "maker": 0.0, "maker_cash": 0.0, "arrival_index": i, "limit": None, "depth_short": short}
     limit = round(own_px[0] + sgn * offset_ticks * tick, 10)
     got, cash = _walk(opp_px, opp_q, inv, limit, sgn)
     rest = inv - got
@@ -639,9 +653,11 @@ def s4_period(tape, t, dt, inv, offset_ticks, *, tick, delay_s, side="buy", take
     return {"taker": got, "taker_cash": cash, "maker": maker, "maker_cash": maker * limit, "arrival_index": i, "limit": limit}
 
 
-def _s4_buckets(tape, t, inv, tick, side, cost_cuts):
+def _s4_buckets(tape, t, inv, tick, side, cost_cuts, cost_unit="bps"):
     """The two market buckets of an S4 state at decision time t: spread (1 tick or wider) and the cost of taking `inv` now (walking the opposite levels) against the median of the fit day
-    at that quantity level (cost_cuts: {inventory level: median bps}; None while the cuts are being measured). Returns (spread_bucket, cost_bucket, take_cost_bps) or None (no book)."""
+    at that quantity level (cost_cuts: {inventory level: median}; None while the cuts are being measured). Returns (spread_bucket, cost_bucket, take_cost_bps) or None (no book).
+    N6 (11 Dec): cost_unit "ticks" gives the take cost in ticks from the mid instead of bps (one tick is about 1.0 bps at 99 USD and 1.5 bps at 66 USD, so a bps cut pooled over days at
+    different price levels buckets the price level, not the cost)."""
     i = _tape_at(tape, t)
     if i is None:
         return None
@@ -652,12 +668,48 @@ def _s4_buckets(tape, t, inv, tick, side, cost_cuts):
     got, cash = _walk(px, q, inv, None, sgn)
     if got < inv - 1e-12:
         cash, got = cash + (inv - got) * px[~np.isnan(px)][-1], inv
-    cost = sgn * (cash / got - mid) / mid * 1e4 if got > 0 else 0.0
+    if cost_unit == "ticks":
+        cost = sgn * (cash / got - mid) / tick if got > 0 else 0.0
+    else:
+        cost = sgn * (cash / got - mid) / mid * 1e4 if got > 0 else 0.0
     sb = "1tick" if (ask - bid) < 1.5 * tick else "wide"
     return sb, cost, mid
 
 
-def s4_learnt_table(tape, *, qty, horizon_s, steps, inv_levels, actions, tick, delay_s, maker_bps, taker_bps, side="buy", episode_step_s=600.0, log=print):
+def _s4_episodes(tapes, horizon_s, dt, episode_step_s, censor_gap_s=None, embargo=None):
+    """S4 / N6 (11 Dec): the episodes (tape index, start) of one or several tapes (one tape per recording, so an episode never spans two), one every episode_step_s from each tape's first
+    book second up to its last less the horizon and one step (as S4 always did). Written once, used by the fit and by the evaluation.
+    censor_gap_s (None = off): an episode whose window [t0, t0 + horizon + dt] holds a gap between book seconds longer than censor_gap_s, or a change of the stream's connection epoch
+    (tape["epoch_t"]), is CENSORED: left out of every arm and counted. In a recording outage no print is unknown, not "not filled".
+    embargo ({tape index: seconds}, None = off): episodes starting within that many seconds of the tape's first book second are dropped, counted. Returns (episodes, counts)."""
+    eps, counts = [], {"episodes": 0}
+    if censor_gap_s is not None:
+        counts.update(censored_book_gap=0, censored_reconnect=0)
+    if embargo:
+        counts["embargoed"] = 0
+    for ti, tp in enumerate(tapes):
+        t = tp["t"]
+        ep_t = np.asarray(tp.get("epoch_t", np.zeros(0)), float)
+        for t0 in np.arange(t[0], t[-1] - horizon_s - dt, episode_step_s):
+            counts["episodes"] += 1
+            if embargo and t0 < t[0] + float(embargo.get(ti, 0.0)):
+                counts["embargoed"] += 1
+                continue
+            if censor_gap_s is not None:
+                end = t0 + horizon_s + dt
+                lo, hi = int(np.searchsorted(t, t0, side="right")) - 1, int(np.searchsorted(t, end, side="right"))
+                if lo < 0 or float(np.max(np.diff(np.r_[t[lo:hi], end]))) > censor_gap_s:
+                    counts["censored_book_gap"] += 1
+                    continue
+                if ((ep_t >= t0) & (ep_t <= end)).any():
+                    counts["censored_reconnect"] += 1
+                    continue
+            eps.append((ti, float(t0)))
+    return eps, counts
+
+
+def s4_learnt_table(tape, *, qty, horizon_s, steps, inv_levels, actions, tick, delay_s, maker_bps, taker_bps, side="buy", episode_step_s=600.0, log=print,
+                    shrink_k=0.0, censor_gap_s=None, cost_unit="bps", embargo=None):
     """S4: the table by backward induction on one fit day (Nevmyvaka, Feng and Kearns 2006, with the venue's fees and an order delay). An episode starts every episode_step_s; it has
     `steps` decision points dt = horizon_s / steps apart; inventory is in `inv_levels` units of qty / inv_levels; after the last decision the rest is taken across the book (end of horizon).
     State (steps left, units left, spread bucket, take-cost bucket); action an offset in ticks from our own touch for ALL that is left. Cost: bps of qty x mid, fees in, + = a cost.
@@ -666,33 +718,39 @@ def s4_learnt_table(tape, *, qty, horizon_s, steps, inv_levels, actions, tick, d
     the next state's value V is then a value against the next decision's own mid, comparable across episodes. (Fix of 8 Dec: the first version priced each decision against the
     episode's arrival mid and added V averaged over other episodes, which dropped the adverse move on the units left: resting looked cheap in the table and was not.)
     Q(state, action) = the mean over the episodes that visit the state of (this decision's cost + the move on the units left + V of the next state, V = min over actions of Q, or
-    the end take). Returns the table document (every state with its best action, its mean, its count and every action's mean) and the take-cost cuts."""
+    the end take). Returns the table document (every state with its best action, its mean, its count and every action's mean) and the take-cost cuts.
+    N6 (11 Dec; each off at its default, the 8 Dec arithmetic then unchanged): `tape` may be a LIST of tapes, one per recording (several fit days; an episode never spans two);
+    `shrink_k` > 0: at each backward step, before V is taken, each (state, action) mean is shrunk toward its parent (steps left, units left, action; pooled over the two market buckets):
+    (n x cell + k x parent) / (n + k); `censor_gap_s` and `embargo`: _s4_episodes; `cost_unit` "ticks": the take-cost bucket in ticks (_s4_buckets)."""
+    tapes = list(tape) if isinstance(tape, (list, tuple)) else [tape]
     unit, dt = qty / inv_levels, horizon_s / steps
-    t0s = np.arange(tape["t"][0], tape["t"][-1] - horizon_s - dt, episode_step_s)
+    eps, ecounts = _s4_episodes(tapes, horizon_s, dt, episode_step_s, censor_gap_s, embargo)
     mids = {}
     cuts_samples = {i: [] for i in range(1, inv_levels + 1)}
-    for e, t0 in enumerate(t0s):                                       # pass 1: the arrival mid of each episode and the fit day's take-cost medians per inventory level
-        b = _s4_buckets(tape, t0, qty, tick, side, None)
+    for e, (ti, t0) in enumerate(eps):                                 # pass 1: the arrival mid of each episode and the fit days' take-cost medians per inventory level
+        b = _s4_buckets(tapes[ti], t0, qty, tick, side, None, cost_unit)
         if b is None:
             continue
         mids[e] = b[2]
         for k in range(steps):
             for i in range(1, inv_levels + 1):
-                bb = _s4_buckets(tape, t0 + k * dt, i * unit, tick, side, None)
+                bb = _s4_buckets(tapes[ti], t0 + k * dt, i * unit, tick, side, None, cost_unit)
                 if bb is not None:
                     cuts_samples[i].append(bb[1])
     cuts = {i: float(np.median(v)) if v else 0.0 for i, v in cuts_samples.items()}
     sgn = 1 if side == "buy" else -1
 
     def state_of(e, k, i):
-        b = _s4_buckets(tape, t0s[e] + k * dt, i * unit, tick, side, cuts)
+        ti, t0 = eps[e]
+        b = _s4_buckets(tapes[ti], t0 + k * dt, i * unit, tick, side, cuts, cost_unit)
         return None if b is None else (steps - k, i, b[0], "high" if b[1] > cuts[i] else "low")
 
     mid_cache = {}
 
     def mid_at(e, k):                                                  # the mid at decision k of episode e (k = steps: the end of the horizon)
         if (e, k) not in mid_cache:
-            b = _s4_buckets(tape, t0s[e] + k * dt, unit, tick, side, None)
+            ti, t0 = eps[e]
+            b = _s4_buckets(tapes[ti], t0 + k * dt, unit, tick, side, None)
             mid_cache[(e, k)] = None if b is None else b[2]
         return mid_cache[(e, k)]
 
@@ -704,20 +762,26 @@ def s4_learnt_table(tape, *, qty, horizon_s, steps, inv_levels, actions, tick, d
         if i == 0:
             return 0.0
         m = mid_at(e, k)
-        r = s4_period(tape, t0s[e] + k * dt, dt, i * unit, 0, tick=tick, delay_s=delay_s, side=side, take_all=True)
+        ti, t0 = eps[e]
+        r = s4_period(tapes[ti], t0 + k * dt, dt, i * unit, 0, tick=tick, delay_s=delay_s, side=side, take_all=True)
         return None if r is None or m is None else cost_bps(r, m)
 
-    Q, V, counts = {}, {}, {"episodes": len(t0s), "episodes_with_a_book": len(mids), "next_state_missing": 0, "no_book_at_a_decision": 0}
+    counts = {"episodes": ecounts["episodes"], "episodes_with_a_book": len(mids), "next_state_missing": 0, "no_book_at_a_decision": 0}
+    counts.update({k: v for k, v in ecounts.items() if k != "episodes"})
+    if len(tapes) > 1:
+        counts["episodes_per_tape"] = [sum(1 for e in mids if eps[e][0] == ti) for ti in range(len(tapes))]
+    Q, V, raw = {}, {}, {}
     for k in reversed(range(steps)):
         acc = {}
         for e in mids:
+            ti, t0 = eps[e]
             for i in range(1, inv_levels + 1):
                 st = state_of(e, k, i)
                 if st is None:
                     counts["no_book_at_a_decision"] += 1
                     continue
                 for a in actions:
-                    r = s4_period(tape, t0s[e] + k * dt, dt, i * unit, a, tick=tick, delay_s=delay_s, side=side)
+                    r = s4_period(tapes[ti], t0 + k * dt, dt, i * unit, a, tick=tick, delay_s=delay_s, side=side)
                     if r is None:
                         continue
                     filled = r["taker"] + r["maker"]
@@ -739,40 +803,103 @@ def s4_learnt_table(tape, *, qty, horizon_s, steps, inv_levels, actions, tick, d
                     if nxt is None:
                         continue
                     acc.setdefault((st, a), []).append(now + move + (nxt * m1 / m0 if j > 0 else 0.0))
+        parent = {}
+        if shrink_k > 0:
+            for (st, a), v in acc.items():
+                parent.setdefault((st[0], st[1], a), []).extend(v)
+            parent = {key: float(np.mean(v)) for key, v in parent.items()}
         for (st, a), v in acc.items():
-            Q[(st, a)] = (float(np.mean(v)), len(v))
+            mean, n = float(np.mean(v)), len(v)
+            raw[(st, a)] = mean
+            Q[(st, a)] = ((n * mean + shrink_k * parent[(st[0], st[1], a)]) / (n + shrink_k), n) if shrink_k > 0 else (mean, n)
         for st in {s for s, _ in acc}:
             best = min((Q[(st, a)][0], a) for a in actions if (st, a) in Q)
             V[st] = best[0]
         log(f"S4 fit: step {k} done, {len(acc)} state-actions")
     rows = []
     for st in sorted(V, key=lambda s: (-s[0], -s[1], s[2], s[3])):
-        per = {str(a): {"mean_bps": round(Q[(st, a)][0], 4), "n": Q[(st, a)][1]} for a in actions if (st, a) in Q}
+        per = {str(a): {"mean_bps": round(Q[(st, a)][0], 4), "n": Q[(st, a)][1], **({"raw_mean_bps": round(raw[(st, a)], 4)} if shrink_k > 0 else {})} for a in actions if (st, a) in Q}
         best = min(per.items(), key=lambda kv: kv[1]["mean_bps"])
         rows.append({"steps_left": st[0], "units_left": st[1], "spread": st[2], "take_cost": st[3], "action_ticks": int(best[0]), "value_bps": best[1]["mean_bps"],
                      "n": best[1]["n"], "actions": per})
-    return {"rows": rows, "take_cost_cuts_bps": cuts, "counts": counts}
+    out = {"rows": rows, f"take_cost_cuts_{cost_unit}": cuts, "counts": counts}
+    if cost_unit != "bps":
+        out["take_cost_unit"] = cost_unit
+    if shrink_k > 0:
+        out["shrinkage"] = {"k": shrink_k, "parent": "(steps left, units left, action), pooled over the spread and take-cost buckets at that step", "formula": "(n x cell + k x parent) / (n + k)"}
+    return out
 
 
-def s4_evaluate(tape, table, *, qty, horizon_s, steps, inv_levels, tick, delay_s, maker_bps, taker_bps, side="buy", episode_step_s=600.0, constant_actions=(), fallback_action=0):
+def _s4_formula_sigma_eta(tape, t, q, dt, side="buy"):
+    """N6 (11 Dec): the formula controller's two live inputs at decision time t, built as session._sor_adaptive builds them for a one-leg parent: sigma = the core AdverseFeatures.vol_abs of
+    the venue's mid, 1 s changes over the 30 s before t (price units per square root of a second; None until 5 changes); eta = the core venue_selector.book_eta on the side the child takes
+    (the asks for a buy), at the fixed child size q and the step dt. Returns (sigma, eta, mid), None where unknown (unknown is never zero)."""
+    from crypto_stat_arb.ems.venue_selector import book_eta
+    from crypto_stat_arb.strategies.edge import AdverseFeatures
+    i = _tape_at(tape, t)
+    if i is None:
+        return None, None, None
+    af = AdverseFeatures(30.0)
+    for j in range(int(np.searchsorted(tape["t"], t - 31.0, side="left")), i + 1):
+        af.on_mid("venue", float(tape["t"][j]), float((tape["bid_px"][j][0] + tape["ask_px"][j][0]) / 2))
+    px, qq = (tape["ask_px"][i], tape["ask_qty"][i]) if side == "buy" else (tape["bid_px"][i], tape["bid_qty"][i])
+    eb = book_eta([(float(p), float(x)) for p, x in zip(px, qq) if p == p and x > 0], q, dt)
+    return af.vol_abs("venue"), eb.get("eta"), float((tape["bid_px"][i][0] + tape["ask_px"][i][0]) / 2)
+
+
+def s4_formula_inputs(tapes, *, qty, horizon_s, steps, side="buy", episode_step_s=600.0, censor_gap_s=None, embargo=None, T0_s):
+    """N6 (11 Dec): the formula's eta0 and sigma0 as session._sor_adaptive's settings define them (the medians of the fit days, never typed in): the medians of sigma and eta
+    (_s4_formula_sigma_eta) over every decision of every fit episode, with the fixed child size qty / steps. lambda = 3 eta0 / (sigma0^2 T0^2) (S1, amendment c); T0 is the caller's."""
+    dt = horizon_s / steps
+    tapes = list(tapes)
+    eps, _ = _s4_episodes(tapes, horizon_s, dt, episode_step_s, censor_gap_s, embargo)
+    sig, eta = [], []
+    for ti, t0 in eps:
+        for k in range(steps):
+            s, e, _m = _s4_formula_sigma_eta(tapes[ti], t0 + k * dt, qty / steps, dt, side)
+            if s is not None:
+                sig.append(s)
+            if e is not None:
+                eta.append(e)
+    sigma0, eta0 = float(np.median(sig)), float(np.median(eta))
+    lam = 3.0 * eta0 / (sigma0 ** 2 * float(T0_s) ** 2) if sigma0 > 0 and T0_s > 0 else None          # sigma0 0: lambda not identified (every decision then falls back, counted)
+    return {"sigma0": sigma0, "eta0": eta0, "T0_s": float(T0_s), "lambda": lam, "n_sigma": len(sig), "n_eta": len(eta),
+            "basis": "medians over every decision of the fit episodes (S1 amendment c); sigma: AdverseFeatures.vol_abs of the venue mid; eta: book_eta at qty / steps; T0 ASSUMED"}
+
+
+def s4_evaluate(tape, table, *, qty, horizon_s, steps, inv_levels, tick, delay_s, maker_bps, taker_bps, side="buy", episode_step_s=600.0, constant_actions=(), fallback_action=0,
+                censor_gap_s=None, embargo_s=0.0, formula=None, counts_out=None):
     """S4: run policies forward on a tape (the held-out day, or the fit day for the in-sample row), one episode every episode_step_s, on the same simulator as the fit (s4_period).
     Policies: "table" (the learnt action of the nearest state; a state the table lacks takes fallback_action, counted), "sweep" (take all at the first decision), "twap_offline" (at each
     decision rest the schedule's due quantity at our touch, offset 0, for dt; the rest is taken at the end: the offline cousin of the replay's TWAP, without its behind IOC), and
     "const_<a>" (offset a for all that is left at every decision). The quantity is not rounded to units here; the state looks up the nearest unit. Per episode: cost bps of qty x arrival
-    mid, fees in (+ = a cost), the fee part, the maker share, and the share taken at the end. Returns {policy: [episode rows]}, with each episode's start time."""
+    mid, fees in (+ = a cost), the fee part, the maker share, and the share taken at the end. Returns {policy: [episode rows]}, with each episode's start time.
+    N6 (11 Dec; each off at its default): `censor_gap_s` / `embargo_s` (_s4_episodes: the same episodes are left out of every policy, counted into `counts_out`); `formula`
+    ({"eta0", "sigma0", "T0_s", "lot", "min_notional", "delta"}): the policy "formula", the core venue_selector.adaptive_child run offline at each decision with sigma and eta from
+    _s4_formula_sigma_eta and lambda = 3 eta0 / (sigma0^2 T0^2); its child rests at our touch for dt as twap_offline's does, the rest is taken at the end; a fallback (an input missing)
+    rests twap's due quantity, counted per episode. Each row also carries depth_short_base: the end take's quantity beyond the levels read (priced at the last level read)."""
     unit, dt = qty / inv_levels, horizon_s / steps
     sgn = 1 if side == "buy" else -1
     best = {(r["steps_left"], r["units_left"], r["spread"], r["take_cost"]): r["action_ticks"] for r in table["rows"]}
-    cuts = {int(k): v for k, v in table["take_cost_cuts_bps"].items()}
-    t0s = np.arange(tape["t"][0], tape["t"][-1] - horizon_s - dt, episode_step_s)
-    out = {p: [] for p in ("table", "sweep", "twap_offline", *[f"const_{a}" for a in constant_actions])}
-    for t0 in t0s:
+    cost_unit = table.get("take_cost_unit", "bps")
+    cuts = {int(k): v for k, v in table[f"take_cost_cuts_{cost_unit}"].items()}
+    eps, ecounts = _s4_episodes([tape], horizon_s, dt, episode_step_s, censor_gap_s, {0: embargo_s} if embargo_s else None)
+    if counts_out is not None:
+        counts_out.update(ecounts)
+    lam = None
+    if formula:
+        from crypto_stat_arb.ems.venue_selector import adaptive_child
+        if float(formula["sigma0"]) > 0 and float(formula["T0_s"]) > 0:
+            lam = 3.0 * float(formula["eta0"]) / (float(formula["sigma0"]) ** 2 * float(formula["T0_s"]) ** 2)
+    out = {p: [] for p in ("table", "sweep", "twap_offline", *(("formula",) if formula else ()), *[f"const_{a}" for a in constant_actions])}
+    zero = {"taker": 0, "taker_cash": 0, "maker": 0, "maker_cash": 0}
+    for _ti, t0 in eps:
         b0 = _s4_buckets(tape, t0, qty, tick, side, None)
         if b0 is None:
             continue
         mid0 = b0[2]
         for pol in out:
-            left, cash, fee, maker, end_base, missing = qty, 0.0, 0.0, 0.0, 0.0, 0
+            left, cash, fee, maker, end_base, missing, fallbacks, short = qty, 0.0, 0.0, 0.0, 0.0, 0, 0, 0.0
             ok = True
             for k in range(steps):
                 if left <= 1e-9:
@@ -780,13 +907,24 @@ def s4_evaluate(tape, table, *, qty, horizon_s, steps, inv_levels, tick, delay_s
                 t = t0 + k * dt
                 if pol == "sweep":
                     r = s4_period(tape, t, dt, left, 0, tick=tick, delay_s=delay_s, side=side, take_all=True)
-                elif pol == "twap_offline":
+                    short += r["depth_short"] if r else 0.0
+                elif pol in ("twap_offline", "formula"):
                     due = max(0.0, qty * (k + 1) / steps - (qty - left))
-                    r = s4_period(tape, t, dt, min(due, left), 0, tick=tick, delay_s=delay_s, side=side) if due > 1e-9 else {"taker": 0, "taker_cash": 0, "maker": 0, "maker_cash": 0}
+                    if pol == "formula":
+                        s, e, m = _s4_formula_sigma_eta(tape, t, qty / steps, dt, side)
+                        min_child = float(formula["lot"])
+                        if m:
+                            min_child = max(min_child, np.ceil(float(formula["min_notional"]) / m / float(formula["lot"]) - 1e-9) * float(formula["lot"]))
+                        fc = adaptive_child(left, horizon_s - k * dt, dt, s, e, lam, float(formula.get("delta", 1.0)), lot=float(formula["lot"]), min_child=min_child)
+                        if fc["status"] == "ok":
+                            due = fc["child"]
+                        else:
+                            fallbacks += 1
+                    r = s4_period(tape, t, dt, min(due, left), 0, tick=tick, delay_s=delay_s, side=side) if due > 1e-9 else zero
                 else:
                     if pol == "table":
                         i = max(1, min(inv_levels, int(round(left / unit))))
-                        bb = _s4_buckets(tape, t, i * unit, tick, side, cuts)
+                        bb = _s4_buckets(tape, t, i * unit, tick, side, cuts, cost_unit)
                         st = None if bb is None else (steps - k, i, bb[0], "high" if bb[1] > cuts[i] else "low")
                         a = best.get(st)
                         if a is None:
@@ -809,12 +947,155 @@ def s4_evaluate(tape, table, *, qty, horizon_s, steps, inv_levels, tick, delay_s
                 else:
                     cash += r["taker_cash"]
                     fee += r["taker_cash"] * taker_bps / 1e4
+                    short += r["depth_short"]
                     end_base, left = left, 0.0
             if not ok:
                 continue
-            out[pol].append({"t0": float(t0), "cost_bps": (sgn * (cash - qty * mid0) + fee) / (qty * mid0) * 1e4, "fee_bps": fee / (qty * mid0) * 1e4,
-                             "maker_share": maker / qty, "end_take_share": end_base / qty, "states_missing": missing})
+            row = {"t0": float(t0), "cost_bps": (sgn * (cash - qty * mid0) + fee) / (qty * mid0) * 1e4, "fee_bps": fee / (qty * mid0) * 1e4,
+                   "maker_share": maker / qty, "end_take_share": end_base / qty, "states_missing": missing}
+            if formula or censor_gap_s is not None:                    # N6 rows only: the 8 Dec rows keep their keys
+                row.update(depth_short_base=short, formula_fallbacks=fallbacks)
+            out[pol].append(row)
     return out
+
+
+def s4_block_boot(diffs, starts, n=10000, seed=7, block_s=3600.0, days=None):
+    """Percentile bootstrap of the mean difference, resampling whole blocks of episode starts (overlapping episodes are not independent). Descriptive only. Moved on 11 Dec (N6) from a
+    closure of the learnt-table CLI, unchanged at its defaults (hour blocks). N6: `block_s` (2 h for a one-hour horizon); `days` (one key per difference): a two-stage bootstrap, the days
+    resampled with replacement, then each drawn day's blocks; the number of independent days is reported."""
+    import random
+    if days is None:
+        blocks = {}
+        for d, s in zip(diffs, starts):
+            blocks.setdefault(int(s // block_s), []).append(d)
+        bl = list(blocks.values())
+        if len(bl) < 2:
+            return None
+        rnd = random.Random(seed)
+        means = sorted(float(np.mean([x for b in (rnd.choice(bl) for _ in bl) for x in b])) for _ in range(n))
+        what = "hour" if block_s == 3600.0 else f"{block_s:g} s block"
+        return {"blocks": len(bl), "mean": float(np.mean(diffs)), "ci95": [means[int(0.025 * n)], means[int(0.975 * n) - 1]],
+                "includes_zero": means[int(0.025 * n)] <= 0.0 <= means[int(0.975 * n) - 1], "method": f"block bootstrap by {what} of the episode start, {n} resamples, seed {seed}"}
+    per = {}
+    for d, s, day in zip(diffs, starts, days):
+        per.setdefault(day, {}).setdefault(int(s // block_s), []).append(d)
+    dl = [list(v.values()) for _, v in sorted(per.items())]
+    rnd = random.Random(seed)
+    means = []
+    for _ in range(n):
+        xs = []
+        for bl in (rnd.choice(dl) for _ in dl):
+            for b in (rnd.choice(bl) for _ in bl):
+                xs.extend(b)
+        means.append(float(np.mean(xs)))
+    means.sort()
+    return {"independent_days": len(dl), "blocks": sum(len(b) for b in dl), "mean": float(np.mean(diffs)), "ci95": [means[int(0.025 * n)], means[int(0.975 * n) - 1]],
+            "includes_zero": means[int(0.025 * n)] <= 0.0 <= means[int(0.975 * n) - 1],
+            "method": f"two-stage bootstrap: days with replacement, then {block_s:g} s blocks of episode start within each day; {n} resamples, seed {seed}; "
+                      f"{len(dl)} independent days, so descriptive only"}
+
+
+N6_LABEL = ("N6 LEARNT TABLE ON SEVERAL DAYS, RESEARCH ONLY (not a live policy, read by nothing; no core switch): simulated resting fills from recorded public prints, fill rule "
+            "unvalidated; EXPLORATORY")
+
+
+def n6_save_tape(tape, out_npz, meta_extra=None):
+    """N6 (11 Dec): write a book_tape as a NEW npz, with a NEW <out_npz>.json beside it: book seconds, prints, first and last book time (UTC), the venue stream's connection-epoch
+    changes and every gap between book seconds over 5 s (the recording's outages, for the results file). Returns the meta."""
+    import json
+    out_npz = Path(out_npz)
+    with open(out_npz, "xb") as f:
+        np.savez_compressed(f, **tape)
+    t = tape["t"]
+    g = np.diff(t)
+    big = np.flatnonzero(g > 5.0)
+    utc = lambda x: datetime.fromtimestamp(float(x), timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+    meta = {"book_seconds": int(len(t)), "prints": int(len(tape["pt"])), "first_book_utc": utc(t[0]) if len(t) else None, "last_book_utc": utc(t[-1]) if len(t) else None,
+            "hours_spanned": float((t[-1] - t[0]) / 3600) if len(t) else 0.0, "epoch_changes": int(len(tape["epoch_t"])), "epoch_change_utc": [utc(x) for x in tape["epoch_t"][:50]],
+            "gaps_over_5s": {"count": int(len(big)), "total_s": float(g[big].sum()), "largest": [{"from_utc": utc(t[i]), "seconds": round(float(g[i]), 1)} for i in big[np.argsort(-g[big])][:15]]},
+            **(meta_extra or {})}
+    with open(str(out_npz) + ".json", "x") as f:
+        json.dump(meta, f, indent=1)
+    return meta
+
+
+def n6_load_tape(npz_path):
+    z = np.load(npz_path, allow_pickle=False)
+    return {k: z[k] for k in z.files}
+
+
+def _n6_summary(rows, qty):
+    c = np.array([r["cost_bps"] for r in rows], float)
+    if not len(c):
+        return {"episodes": 0}
+    return {"episodes": int(len(c)), "shortfall_mean_bps": float(c.mean()), "cost_per_completed_unit_bps": float(c.mean()), "completion": 1.0,
+            "p50_bps": float(np.percentile(c, 50)), "p95_bps": float(np.percentile(c, 95)), "fee_bps": float(np.mean([r["fee_bps"] for r in rows])),
+            "maker_share": float(np.mean([r["maker_share"] for r in rows])), "end_take_share": float(np.mean([r["end_take_share"] for r in rows])),
+            "depth_short_episodes": int(sum(1 for r in rows if r.get("depth_short_base", 0.0) > 1e-9)), "depth_short_base_total": float(sum(r.get("depth_short_base", 0.0) for r in rows)),
+            "episodes_with_a_missing_state": int(sum(1 for r in rows if r["states_missing"])), "formula_fallback_decisions": int(sum(r.get("formula_fallbacks", 0) for r in rows))}
+
+
+def n6_run(fit, held, *, configs, actions, qty, horizon_s, tick, delay_s, maker_bps, taker_bps, side="buy", episode_step_s=600.0, shrink_k=20.0, censor_gap_s=5.0,
+           cost_unit="ticks", block_s=7200.0, embargo=None, T0_s=3600.0, lot=0.1, min_notional=5.0, reps=10000, seed=7, log=print):
+    """N6 (11 Dec): the S4 table fitted on several FIT tapes ({day: tape}) and evaluated on each HELD-OUT tape against twap_offline, the formula (adaptive_child offline, its eta0 and sigma0
+    from the fit days: s4_formula_inputs) and the best constant (chosen on the fit days), with the pre-registered measures and intervals (out/integration/optexec_11dec/N6_PREREGISTRATION.md).
+    configs: [(steps, inv_levels)], the first is the primary one the decision reads. Returns the result document."""
+    embargo = embargo or {}
+    fit_days, held_days = sorted(fit), sorted(held)
+    common = dict(qty=qty, horizon_s=horizon_s, tick=tick, delay_s=delay_s, maker_bps=maker_bps, taker_bps=taker_bps, side=side, episode_step_s=episode_step_s)
+    doc = {"label": N6_LABEL, "fit_days": fit_days, "held_out_days": held_days, "configs": [], "primary": list(configs[0])}
+    for steps, inv in configs:
+        log(f"N6 config steps {steps} levels {inv}: fit on {fit_days}")
+        table = s4_learnt_table([fit[d] for d in fit_days], steps=steps, inv_levels=inv, actions=actions, shrink_k=shrink_k, censor_gap_s=censor_gap_s, cost_unit=cost_unit, log=log, **common)
+        fin = s4_formula_inputs([fit[d] for d in fit_days], qty=qty, horizon_s=horizon_s, steps=steps, side=side, episode_step_s=episode_step_s, censor_gap_s=censor_gap_s, T0_s=T0_s)
+        formula = {"eta0": fin["eta0"], "sigma0": fin["sigma0"], "T0_s": T0_s, "lot": lot, "min_notional": min_notional, "delta": 1.0}
+        ev, evc = {}, {}
+        for d in fit_days + held_days:
+            cnt = {}
+            tp = fit[d] if d in fit else held[d]
+            ev[d] = s4_evaluate(tp, table, steps=steps, inv_levels=inv, constant_actions=actions, censor_gap_s=censor_gap_s, embargo_s=float(embargo.get(d, 0.0)), formula=formula,
+                                counts_out=cnt, **common)
+            evc[d] = cnt
+            log(f"N6 steps {steps} levels {inv} day {d}: mean bps", {p: round(float(np.mean([r['cost_bps'] for r in v])), 3) for p, v in ev[d].items() if v})
+        pooled_fit = {p: [r for d in fit_days for r in ev[d][p]] for p in ev[fit_days[0]]}
+        consts = {p: float(np.mean([r["cost_bps"] for r in v])) for p, v in pooled_fit.items() if p.startswith("const_") and v}
+        best_const = min(consts, key=consts.get)
+        arms = ("twap_offline", "formula", best_const, "sweep")
+        cmp_ = {}
+        for d in held_days:
+            idx = {p: {r["t0"]: r["cost_bps"] for r in ev[d][p]} for p in ev[d]}
+            cmp_[d] = {}
+            for arm in arms:
+                pairs = [(c - idx[arm][t0], t0) for t0, c in idx["table"].items() if t0 in idx[arm]]
+                cmp_[d][f"table_minus_{arm}"] = s4_block_boot([x for x, _ in pairs], [s for _, s in pairs], n=reps, seed=seed, block_s=block_s) if pairs else None
+        pooled = {}
+        for arm in arms:
+            dd, ss, ky = [], [], []
+            for d in held_days:
+                idx_t = {r["t0"]: r["cost_bps"] for r in ev[d]["table"]}
+                for r in ev[d][arm]:
+                    if r["t0"] in idx_t:
+                        dd.append(idx_t[r["t0"]] - r["cost_bps"]); ss.append(r["t0"]); ky.append(d)
+            pooled[f"table_minus_{arm}"] = s4_block_boot(dd, ss, n=reps, seed=seed, block_s=block_s, days=ky) if dd else None
+        summ = {d: {p: _n6_summary(v, qty) for p, v in ev[d].items()} for d in fit_days + held_days}
+        verdict = {}
+        for d in held_days:
+            for arm in ("twap_offline", "formula"):
+                b = cmp_[d][f"table_minus_{arm}"]
+                ts_, as_ = summ[d]["table"], summ[d][arm]
+                verdict[f"{d}/{arm}"] = {"mean_below_0": bool(b and b["mean"] < 0), "upper_95_below_0": bool(b and b["ci95"][1] < 0),
+                                         "guard_p95_not_worse": bool(ts_["episodes"] and ts_["p95_bps"] <= as_["p95_bps"]),
+                                         "guard_completion_not_worse": bool(ts_["episodes"] and ts_["completion"] >= as_["completion"])}
+                verdict[f"{d}/{arm}"]["pass"] = all(verdict[f"{d}/{arm}"].values())
+        met = bool(verdict) and all(v["pass"] for v in verdict.values()) and len(held_days) >= 2
+        doc["configs"].append({"steps": steps, "inv_levels": inv, "primary": (steps, inv) == tuple(configs[0]), "table": table, "formula_inputs": fin, "formula_settings": formula,
+                               "episode_counts": evc, "summary": summ, "best_constant_on_fit_days": {"policy": best_const, "fit_mean_bps": consts},
+                               "held_out_comparisons": cmp_, "held_out_pooled": pooled, "decision_checks": verdict, "n6_condition_met": met})
+    prim = doc["configs"][0]
+    doc["n6_condition_met"] = prim["n6_condition_met"]
+    doc["decision_rule"] = ("MET only if, on EACH held-out day, against BOTH twap_offline and the formula: mean(table - arm) < 0, the upper end of its 95% interval < 0, table p95 <= arm p95 "
+                            "and table completion >= arm completion; read on the primary configuration. Not built either way in this order.")
+    return doc
 
 
 def _save_new(out_npz, res):
@@ -858,10 +1139,54 @@ def main(argv=None):
     lt.add_argument("--maker-bps", type=float, required=True); lt.add_argument("--taker-bps", type=float, required=True); lt.add_argument("--fees-basis", required=True)
     lt.add_argument("--delay-s", type=float, required=True); lt.add_argument("--delay-basis", required=True)
     lt.add_argument("--episode-step-s", type=float, default=600.0)
+    nt = sp.add_parser("n6-tape", help="N6 (11 Dec): one walk of one recorded day: the S4 book tape (npz + json meta: hours, gaps, reconnects) and, with --capture-npz, the N3 100 ms grid")
+    nt.add_argument("session_dir"); nt.add_argument("out_npz"); nt.add_argument("--day", required=True); nt.add_argument("--venue", default="bybit"); nt.add_argument("--capture-npz")
+    n6 = sp.add_parser("n6", help="N6 (11 Dec): the S4 table fitted on several fit days, evaluated on each held-out day against twap, the formula and the best constant (research only)")
+    n6.add_argument("out_json"); n6.add_argument("--fit", action="append", required=True, help="DAY=TAPE_NPZ; repeat"); n6.add_argument("--held-out", action="append", required=True, help="DAY=TAPE_NPZ; repeat")
+    n6.add_argument("--embargo", action="append", default=[], help="DAY=SECONDS: held-out episodes starting that soon after the day's first book second are dropped")
+    n6.add_argument("--venue", default="bybit"); n6.add_argument("--side", default="buy"); n6.add_argument("--qty", type=float, required=True); n6.add_argument("--horizon-s", type=float, required=True)
+    n6.add_argument("--steps", type=int, action="append", required=True, help="the first --steps with the first --inv-levels is the PRIMARY configuration")
+    n6.add_argument("--inv-levels", type=int, action="append", required=True); n6.add_argument("--action", type=int, action="append", required=True)
+    n6.add_argument("--maker-bps", type=float, required=True); n6.add_argument("--taker-bps", type=float, required=True); n6.add_argument("--fees-basis", required=True)
+    n6.add_argument("--delay-s", type=float, required=True); n6.add_argument("--delay-basis", required=True); n6.add_argument("--episode-step-s", type=float, default=600.0)
+    n6.add_argument("--shrink-k", type=float, required=True); n6.add_argument("--censor-gap-s", type=float, required=True); n6.add_argument("--cost-unit", choices=("bps", "ticks"), required=True)
+    n6.add_argument("--block-s", type=float, required=True); n6.add_argument("--t0-s", type=float, required=True); n6.add_argument("--t0-basis", required=True)
+    n6.add_argument("--reps", type=int, default=10000)
     args = ap.parse_args(argv)
+    if args.mode == "n6-tape":
+        tape = book_tape(args.session_dir, args.venue, day=args.day, capture_npz=args.capture_npz)
+        meta = n6_save_tape(tape, args.out_npz, {"day": args.day, "venue": args.venue, "recording": Path(args.session_dir).name, "capture_npz": args.capture_npz})
+        print("saved", args.out_npz, meta)
+        return
+    if args.mode == "n6":
+        import hashlib
+        import json
+        from new_backtest.session_replay import dated_ticks, published_rules
+        if Path(args.out_json).exists():
+            ap.error(f"{args.out_json} exists: a result is never replaced")
+        fit = {d: n6_load_tape(p) for d, p in (x.split("=", 1) for x in args.fit)}
+        held = {d: n6_load_tape(p) for d, p in (x.split("=", 1) for x in args.held_out)}
+        ticks = {float(dated_ticks(d)[args.venue]) for d in list(fit) + list(held)}
+        if len(ticks) != 1:
+            ap.error(f"the days have different ticks: {ticks}")
+        rules = published_rules()["venues"][args.venue]
+        configs = [(args.steps[0], args.inv_levels[0])] + [(s, i) for s in args.steps for i in args.inv_levels if (s, i) != (args.steps[0], args.inv_levels[0])]
+        doc = n6_run(fit, held, configs=configs, actions=args.action, qty=args.qty, horizon_s=args.horizon_s, tick=ticks.pop(), delay_s=args.delay_s, maker_bps=args.maker_bps,
+                     taker_bps=args.taker_bps, side=args.side, episode_step_s=args.episode_step_s, shrink_k=args.shrink_k, censor_gap_s=args.censor_gap_s, cost_unit=args.cost_unit,
+                     block_s=args.block_s, embargo={d: float(s) for d, s in (x.split("=", 1) for x in args.embargo)}, T0_s=args.t0_s, lot=float(rules["quantity_step"]),
+                     min_notional=float(rules["min_notional"]), reps=args.reps)
+        doc.update(venue=args.venue, side=args.side, qty_base=args.qty, horizon_s=args.horizon_s, actions_ticks=args.action, fees_bps={"maker": args.maker_bps, "taker": args.taker_bps},
+                   fees_basis=args.fees_basis, delay_s=args.delay_s, delay_basis=args.delay_basis, shrink_k=args.shrink_k, shrink_basis="ASSUMED (pre-registered 11 Dec)",
+                   censor_gap_s=args.censor_gap_s, take_cost_unit=args.cost_unit, block_s=args.block_s, T0_s=args.t0_s, T0_basis=args.t0_basis,
+                   lot_and_min_notional={"lot": rules["quantity_step"], "min_notional": rules["min_notional"], "basis": "published_rules(): current, not historical"},
+                   fill_rule=s4_period.__doc__.split("Resting fills", 1)[1].split("`take_all`")[0].strip(),
+                   inputs={x.split("=", 1)[0]: {"tape": Path(x.split("=", 1)[1]).name, "sha256": hashlib.sha256(Path(x.split("=", 1)[1]).read_bytes()).hexdigest()} for x in args.fit + args.held_out})
+        with open(args.out_json, "x") as f:
+            json.dump(doc, f, indent=1, default=float)
+        print("saved", args.out_json, "N6 condition met:", doc["n6_condition_met"])
+        return
     if args.mode == "learnt-table":
         import json
-        import random
         from new_backtest.session_replay import dated_ticks
         if Path(args.out_json).exists():
             ap.error(f"{args.out_json} exists: a result is never replaced")
@@ -871,18 +1196,7 @@ def main(argv=None):
         tapes = {"fit": book_tape(args.fit_session, args.venue, day=args.fit_day), "held_out": book_tape(args.eval_session, args.venue, day=args.eval_day)}
         common = dict(qty=args.qty, horizon_s=args.horizon_s, tick=tick, delay_s=args.delay_s, maker_bps=args.maker_bps, taker_bps=args.taker_bps, side=args.side, episode_step_s=args.episode_step_s)
 
-        def block_boot(diffs, starts, n=10000, seed=7):
-            """Percentile bootstrap of the mean difference, resampling whole hours of episode starts (overlapping episodes are not independent). Descriptive only."""
-            blocks = {}
-            for d, s in zip(diffs, starts):
-                blocks.setdefault(int(s // 3600), []).append(d)
-            bl = list(blocks.values())
-            if len(bl) < 2:
-                return None
-            rnd = random.Random(seed)
-            means = sorted(float(np.mean([x for b in (rnd.choice(bl) for _ in bl) for x in b])) for _ in range(n))
-            return {"blocks": len(bl), "mean": float(np.mean(diffs)), "ci95": [means[int(0.025 * n)], means[int(0.975 * n) - 1]],
-                    "includes_zero": means[int(0.025 * n)] <= 0.0 <= means[int(0.975 * n) - 1], "method": f"block bootstrap by hour of the episode start, {n} resamples, seed {seed}"}
+        block_boot = s4_block_boot                                       # moved to module level on 11 Dec (N6), same defaults
 
         def summ(rows):
             c = [r["cost_bps"] for r in rows]

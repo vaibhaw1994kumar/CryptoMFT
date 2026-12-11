@@ -1952,6 +1952,17 @@ def _n3_regime_buckets(rows, per_sec, cuts):
     return out
 
 
+def _n3_sweeps(win, hours, name):
+    """N3 g: the large public Binance sweeps of one day's grid (taker orders: same exchange time and side, CORE_BITS-valid start, Q >= the smallest class) as the rows
+    sweep_refill_samples reads (t_pre, t_last, sign, limit) and their info rows (ts, te, sign, px_worst, Q, xts, D5 at the start). Moved out of n3_walks on 11 Dec (N6 order, the N3
+    held-out check) so the held-out walk does not write it twice; the same code."""
+    r = runs_of(win, hours, "binance", "bybit", 0.1, name, mode="order", min_size=min(lo for lo, _ in N3_SWEEP_CLASSES.values()), require_valid=CORE_BITS)
+    sweeps = np.c_[np.minimum(r["ts"], r["xts"]) - 0.1, r["te"], r["sign"], r["px_worst"]]
+    sweep_info = np.c_[r["ts"], r["te"], r["sign"], r["px_worst"], r["Q"], r["xts"], np.where(r["sign"] > 0, win["binance"]["dask"][gi(win["binance"]["t"], r["ts"]), KIDX[5.0]],
+                                                                                                 win["binance"]["dbid"][gi(win["binance"]["t"], r["ts"]), KIDX[5.0]])]
+    return sweeps, sweep_info
+
+
 def n3_walks(out_dir, grid_dir, recordings: dict, cost_chain, delays_max_s=0.1, log=print):
     """N3 walks (the only part that reads a recording; one day at a time, the FIT day first, so SELECT is bucketed by the FIT day's regime cuts). Per day, two walks through
     impact_prep.prep_capture's observer: arrival_samples (rows, regimes, depth caps, survival) at the replay's measured delays up to delays_max_s, then sweep_refill_samples at the large
@@ -1963,11 +1974,8 @@ def n3_walks(out_dir, grid_dir, recordings: dict, cost_chain, delays_max_s=0.1, 
     for day in sorted(recordings):
         name = f"capture_{day}"
         win, hours = _n3_win(grid_dir, name)
-        r = runs_of(win, hours, "binance", "bybit", 0.1, name, mode="order", min_size=min(lo for lo, _ in N3_SWEEP_CLASSES.values()), require_valid=CORE_BITS)
-        sweeps = np.c_[np.minimum(r["ts"], r["xts"]) - 0.1, r["te"], r["sign"], r["px_worst"]]
-        sweep_info = np.c_[r["ts"], r["te"], r["sign"], r["px_worst"], r["Q"], r["xts"], np.where(r["sign"] > 0, win["binance"]["dask"][gi(win["binance"]["t"], r["ts"]), KIDX[5.0]],
-                                                                                                     win["binance"]["dbid"][gi(win["binance"]["t"], r["ts"]), KIDX[5.0]])]
-        del win, r
+        sweeps, sweep_info = _n3_sweeps(win, hours, name)
+        del win
         rows = []
         samples, counts = arrival_samples(recordings[day], list(N3_SIZES), delays, day=day, log=log, rows=rows, regimes=True, regime_cuts=fit_cuts, depth_caps_bps=N3_CAPS_BPS, survival=True)
         del samples
@@ -2270,6 +2278,142 @@ def n3_tables(out_dir, grid_dir, cost_chain, reps=REPS, seed=SEED, log=print):
     return files
 
 
+N3_HOLDOUT_H = (0.1, 1.0, 10.0)                  # the three delay-drift horizons the order names (FIT 0.23 / 0.83 / 1.00 bps)
+
+
+def _n3_refill_classes(sweep_info, refill, rng_seed, reps):
+    """N3 g per sweep class, as n3_tables computes it (take = min(Q, D_pre), 600 s blocks of the sweep start, refill_tau)."""
+    Q, dpre = sweep_info[:, 4], refill[:, 0]
+    take = np.minimum(Q, dpre)
+    bl = np.floor((sweep_info[:, 0] - sweep_info[:, 0].min()) / BLOCK_S).astype(int) if len(sweep_info) else np.zeros(0, int)
+    out = {"sweeps_found": int(len(sweep_info)), "pre_valid": int(np.isfinite(dpre).sum())}
+    for cname, (lo, hi) in N3_SWEEP_CLASSES.items():
+        m = (Q >= lo) & (Q < hi)
+        out[cname] = {"sweeps": int(m.sum()), **refill_tau(dpre[m], refill[m, 1:], take[m], N3_REFILL_H, bl[m], np.random.default_rng(rng_seed), reps)}
+    return out
+
+
+def n3_holdout(out_path, grid_dir, days, *, fit_curve=None, parts=("a", "b", "c"), recordings=None, reps=REPS, seed=SEED, log=print):
+    """N3 held-out check (11 Dec, N6 order): the quantities N3 fitted on 29 Oct, computed on each held-out day with the same functions and settings as n3_tables:
+    a: the Binance a = 0 depth form (runs dt 0.1 s, k 10 bps, every validity bit; fit_power, bootstrap_power) and, with fit_curve {"a", "b", "delta", "null_bps"} (FIT's curve and
+       FIT's mean peak), the FIT curve scored on the day by MAE against that null (_mae_row, as compare_forms scores SELECT);
+    b: the Binance mid move after a Bybit print at our quote ("after", print_moves) at N3_HOLDOUT_H, move_cell;
+    c: the gap AR(1) by bin (cross_venue_close(gap_decay=True), the same bins);
+    g: own refill after large public Binance sweeps (_n3_sweeps on the grid, then sweep_refill_samples, a second walk of the recording: `recordings` {day: session_dir}).
+    Writes a NEW JSON. Read only on its inputs."""
+    grid_dir = Path(grid_dir)
+    doc = {"label": N3_LABEL, "role": "HELD OUT (the N3 FIT day is 29 Oct; 30 Oct was SELECTION)", "parts": list(parts), "reps": reps, "seed": seed, "block_s": BLOCK_S, "by_day": {}, "inputs": {}}
+    for d in days:
+        name = f"capture_{d}"
+        path = grid_dir / f"data_{name}.npz"
+        doc["inputs"][path.name] = sha256_file(path)
+        out = {}
+        win, hours = _n3_win(grid_dir, name)
+        out["grid_points"] = {v: int(len(win[v]["t"])) for v in win}
+        out["valid_all_bits"] = {v: int((win[v]["vcode"] == 0).sum()) for v in win}
+        if "a" in parts:
+            log("a", d)
+            r = _n3_trim(runs_of(win, hours, "binance", "bybit", 0.1, name, require_valid=True))
+            rr = _rows8([r], 10.0)
+            x = _mask_rows(rr, np.isfinite(rr["D"]) & (rr["D"] > 0))
+            a = {"n": int(len(x["y"])), "power_depth_a0": fit_power(x["Q"], x["D"], x["y"]), "power_depth_a0_bootstrap": bootstrap_power(x["Q"], x["D"], x["y"], x["blocks"], reps=reps, seed=seed),
+                 "median_D10_SOL": float(np.median(x["D"]))}
+            if fit_curve:
+                e_null = np.abs(x["y"] - float(fit_curve["null_bps"]))
+                a["fit_curve_scored"], _ = _mae_row(pred_a({k: float(fit_curve[k]) for k in ("a", "b", "delta")}, x["Q"], x["D"]), x["y"], e_null, x["blocks"], np.random.default_rng(seed), reps)
+                a["fit_curve_scored"].update(null={"value_bps": float(fit_curve["null_bps"]), "mae": float(e_null.mean())}, curve=fit_curve)
+            out["a_binance_depth_form"] = a
+            del r, rr, x
+        if "b" in parts:
+            log("b", d)
+            pm = print_moves(win)
+            rng = np.random.default_rng(seed)
+            out["b_after_print"] = {"decisions": int(len(pm["t0"])), **{f"{h:g}s": move_cell(pm["after"][h], pm["blocks"], rng, reps) for h in N3_HOLDOUT_H}}
+            del pm
+        sweeps = info = None
+        if "g" in parts:
+            sweeps, info = _n3_sweeps(win, hours, name)
+        del win
+        if "c" in parts:
+            log("c", d)
+            cvg = cross_venue_close({name: str(path)}, reps=CV_REPS, deltas=(0.1, 1.0, 5.0, 30.0, 60.0), gap_decay=True)
+            out["c_gap_decay"] = {b: row["gap_decay"] for b, row in cvg["windows"][name].items() if isinstance(row, dict) and "gap_decay" in row}
+            del cvg
+        if "g" in parts:
+            from new_backtest.impact_prep import sweep_refill_samples
+            log("g", d, len(sweeps), "sweeps")
+            refill = sweep_refill_samples(recordings[d], sweeps, N3_REFILL_H, day=d, log=log)
+            out["g_own_refill"] = _n3_refill_classes(info, refill, seed, reps)
+        doc["by_day"][d] = out
+    write_new_json(out_path, doc)
+    return doc
+
+
+N3_HOLDOUT_RULE = ("per quantity and day: HOLDS if the held-out point estimate lies inside the FIT 95% interval; CONSISTENT if not, but the two 95% intervals overlap; FAILS otherwise. "
+                   "Refill HOLDS if the held-out status is again NOT IDENTIFIED. A fit holds overall only if it holds on every held-out day (pre-registered 11 Dec).")
+
+
+def _n3_classify(fit_v, fit_ci, v, ci):
+    if v is None or fit_ci is None:
+        return "NOT IDENTIFIED"
+    if fit_ci[0] <= v <= fit_ci[1]:
+        return "HOLDS"
+    if ci is not None and ci[0] <= fit_ci[1] and fit_ci[0] <= ci[1]:
+        return "CONSISTENT"
+    return "FAILS"
+
+
+def n3_holdout_verdict(n3_dir, holdout_jsons, out_path=None):
+    """N3 held-out check: the FIT numbers of the 10 Dec tables (n3a, n3b, n3c, n3g in n3_dir) against the held-out numbers of n3_holdout (one or more JSONs), by N3_HOLDOUT_RULE."""
+    n3_dir = Path(n3_dir)
+    A, B = json.loads((n3_dir / "n3a_binance_depth_form.json").read_text()), json.loads((n3_dir / "n3b_waiting_delay_drift.json").read_text())
+    C, G = json.loads((n3_dir / "n3c_gap_decay.json").read_text()), json.loads((n3_dir / "n3g_own_refill.json").read_text())
+    fit = {"a_b": (A["fit_FIT"]["power_depth_a0"]["b"], A["fit_FIT"]["power_depth_a0_bootstrap"]["ci95"]["b"]),
+           "a_delta": (A["fit_FIT"]["power_depth_a0"]["delta"], A["fit_FIT"]["power_depth_a0_bootstrap"]["ci95"]["delta"])}
+    for h in N3_HOLDOUT_H:
+        c = B["grid_100ms_and_up"]["by_day"]["2026-10-29"]["after"]["cells_by_horizon"][f"{h:g}s"]["all"]
+        fit[f"b_after_{h:g}s"] = (c["mean_bps"], c["mean_ci95"])
+    g = C["by_day"]["capture_2026-10-29"]["1s"]["gap_decay"]
+    fit["c_half_life_1s"] = (g["half_life_s"], g["half_life_ci95_s"])
+    fit["g_refill_Q_ge_100"] = G["by_day"]["2026-10-29"]["Q_ge_100"]["status"]
+    rows, overall = {}, {}
+    for hj in holdout_jsons:
+        H = json.loads(Path(hj).read_text())
+        for d, o in H["by_day"].items():
+            r = rows.setdefault(d, {})
+            if "a_binance_depth_form" in o:
+                a = o["a_binance_depth_form"]
+                for k, key in (("a_b", "b"), ("a_delta", "delta")):
+                    r[k] = {"fit": fit[k][0], "fit_ci95": fit[k][1], "held_out": a["power_depth_a0"][key], "held_out_ci95": a["power_depth_a0_bootstrap"]["ci95"][key],
+                            "verdict": _n3_classify(fit[k][0], fit[k][1], a["power_depth_a0"][key], a["power_depth_a0_bootstrap"]["ci95"][key])}
+                if "fit_curve_scored" in a:
+                    s = a["fit_curve_scored"]
+                    r["a_fit_curve_on_held_out"] = {"mae": s["mae"], "null_mae": s["null"]["mae"], "minus_null_ci95": s["minus_null_ci95"], "beats_null": s["beats_null"]}
+            if "b_after_print" in o:
+                for h in N3_HOLDOUT_H:
+                    c, k = o["b_after_print"][f"{h:g}s"], f"b_after_{h:g}s"
+                    r[k] = {"fit": fit[k][0], "fit_ci95": fit[k][1], "held_out": c.get("mean_bps"), "held_out_ci95": c.get("mean_ci95"), "n": c["n"],
+                            "verdict": _n3_classify(fit[k][0], fit[k][1], c.get("mean_bps"), c.get("mean_ci95"))}
+            if "c_gap_decay" in o:
+                g = o["c_gap_decay"]["1s"]
+                r["c_half_life_1s"] = {"fit": fit["c_half_life_1s"][0], "fit_ci95": fit["c_half_life_1s"][1], "held_out": g["half_life_s"], "held_out_ci95": g["half_life_ci95_s"],
+                                       "share_draws_without_a_half_life": g["share_draws_without_a_half_life"],
+                                       "verdict": _n3_classify(fit["c_half_life_1s"][0], fit["c_half_life_1s"][1], g["half_life_s"], g["half_life_ci95_s"])}
+            if "g_own_refill" in o:
+                st = o["g_own_refill"]["Q_ge_100"].get("status", "")
+                r["g_refill_Q_ge_100"] = {"fit": fit["g_refill_Q_ge_100"], "held_out": st, "verdict": "HOLDS" if st.startswith("NOT IDENTIFIED") else "FAILS"}
+    for d, r in rows.items():
+        for k, v in r.items():
+            if "verdict" in v:
+                overall.setdefault(k, []).append(v["verdict"])
+    doc = {"label": N3_LABEL, "rule": N3_HOLDOUT_RULE, "fit_day": "2026-10-29", "by_day": rows,
+           "overall": {k: ("HOLDS" if all(x == "HOLDS" for x in v) else "FAILS" if "FAILS" in v else "CONSISTENT" if all(x in ("HOLDS", "CONSISTENT") for x in v) else "MIXED") + f" ({len(v)} days)"
+                       for k, v in overall.items()}}
+    if out_path:
+        write_new_json(out_path, doc)
+    return doc
+
+
 # ---------------------------------------------------------------------------------------------------------------------------------------------------
 # File helpers
 # ---------------------------------------------------------------------------------------------------------------------------------------------------
@@ -2334,7 +2478,18 @@ def main(argv=None):
     n.add_argument("--cost-chain", required=True, help="the replay's session_cost_chain.jsonl: its measured decision-to-arrival delays (SIMULATOR) and the record-only appendix of table b")
     n.add_argument("--recording", action="append", default=[], help="DAY=SESSION_DIR (walks); repeat")
     n.add_argument("--delays-max-s", type=float, default=0.1); n.add_argument("--reps", type=int, default=REPS)
+    nh = sp.add_parser("n3-holdout", help="N3 held-out check (11 Dec): the N3 quantities on held-out days, same functions and settings")
+    nh.add_argument("out_json"); nh.add_argument("grid_dir"); nh.add_argument("--day", action="append", required=True); nh.add_argument("--parts", default="abc")
+    nh.add_argument("--recording", action="append", default=[], help="DAY=SESSION_DIR (part g)"); nh.add_argument("--reps", type=int, default=REPS)
+    nh.add_argument("--fit-curve", help="a, b, delta and null_bps of the FIT a = 0 curve, comma-separated (n3a fit_FIT.power_depth_a0 and select_scoring.null)")
+    nv = sp.add_parser("n3-holdout-verdict", help="N3 held-out check: FIT (10 Dec tables) against the held-out JSONs, by the pre-registered rule")
+    nv.add_argument("out_json"); nv.add_argument("n3_dir"); nv.add_argument("holdout_json", nargs="+")
     args = ap.parse_args(argv)
+    if args.cmd == "n3-holdout":
+        fc = dict(zip(("a", "b", "delta", "null_bps"), (float(x) for x in args.fit_curve.split(",")))) if args.fit_curve else None
+        n3_holdout(args.out_json, args.grid_dir, args.day, fit_curve=fc, parts=tuple(args.parts), recordings=dict(x.split("=", 1) for x in args.recording), reps=args.reps)
+    if args.cmd == "n3-holdout-verdict":
+        print(json.dumps(n3_holdout_verdict(args.n3_dir, args.holdout_json, args.out_json)["overall"], indent=1))
     if args.cmd == "n3":
         if args.stage == "walks":
             n3_walks(args.out_dir, args.grid_dir, dict(x.split("=", 1) for x in args.recording), args.cost_chain, delays_max_s=args.delays_max_s)

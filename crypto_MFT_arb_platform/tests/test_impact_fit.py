@@ -1287,5 +1287,167 @@ class N3TableFunctions(unittest.TestCase):
         self.assertGreaterEqual(r2["ci95"]["delta"][1], fp["delta"])
         self.assertNotIn("draws", r2)
 
+
+class N6MultiDay11Dec(unittest.TestCase):
+    """N6 (11 Dec): the S4 table on several days: the three-venue walk, several tapes, shrinkage, censoring, the take cost in ticks, the formula arm, the moved bootstrap, the run.
+    Hand-calculated on synthetic tapes (mechanics only, no profit figure)."""
+
+    def setUp(self):
+        from new_backtest import impact_prep as P
+        self.P = P
+        self.base = S4LearntTable8Dec("tape")
+
+    def kw(self, **x):
+        return dict(dict(qty=4.0, horizon_s=400.0, steps=4, inv_levels=4, tick=0.01, delay_s=0.005, maker_bps=0.0, taker_bps=3.0, episode_step_s=500.0), **x)
+
+    def test_prep_capture_skips_a_venue_the_replay_does_not_feed_and_is_otherwise_unchanged(self):
+        """Two Bybit snapshots and a Binance snapshot, with and without an OKX print between them: the grids are equal and the OKX event is never seen by the observer."""
+        from unittest import mock
+        from crypto_stat_arb.models import MarketEvent, TradeEvent
+        from new_backtest import session_replay as SR
+
+        def snap(venue, ts, bid, ask):
+            return MarketEvent.from_dict({"event_type": "BOOK_SNAPSHOT", "venue": venue, "instrument_id": "SOLUSDT", "exchange_ts_ns": int(ts * 1e9), "receive_ts_ns": int(ts * 1e9),
+                                          "sequence": 1, "bids": [[str(bid), "5"]], "asks": [[str(ask), "5"]]})
+        okx = TradeEvent(event_id="o", venue="OKX", instrument_id="SOL-USDT-SWAP", trade_id="t", exchange_ts_ns=int(1.55e9), source_ts_ns=int(1.55e9), receive_ts_ns=int(1.55e9),
+                         price=Decimal("100"), quantity=Decimal("1"), aggressor_side="BUY")
+        base = [snap("BYBIT", 1.0, 99.99, 100.0), snap("BINANCE", 1.01, 99.98, 100.01), snap("BYBIT", 2.0, 99.98, 99.99), snap("BYBIT", 3.0, 99.97, 99.98)]
+        seen = []
+        out = {}
+        for name, evs in (("two", base), ("three", base[:2] + [okx] + base[2:])):
+            with mock.patch.object(SR, "iter_recorded_events", lambda _d, evs=evs: iter(evs)):
+                out[name] = self.P.prep_capture("rec", None, True, day="2026-12-03", log=lambda *a: None, observer=lambda ev, *a: seen.append(ev.venue))
+        for v in out["two"]:
+            for k in out["two"][v]:
+                np.testing.assert_array_equal(out["two"][v][k], out["three"][v][k])
+        self.assertNotIn("OKX", seen)
+
+    def test_one_tape_in_a_list_is_the_8_dec_table_and_two_tapes_pool_their_episodes(self):
+        P, tp = self.base.tape()
+        kw = self.kw(actions=(0, 1), log=lambda *a: None)
+        a, b = P.s4_learnt_table(tp, **kw), P.s4_learnt_table([tp], **kw)
+        self.assertEqual(a, b)
+        two = P.s4_learnt_table([tp, tp], **kw)
+        self.assertEqual(two["counts"]["episodes"], 2 * a["counts"]["episodes"])
+        self.assertEqual(two["counts"]["episodes_per_tape"], [a["counts"]["episodes_with_a_book"]] * 2)
+        self.assertEqual([(r["action_ticks"], r["value_bps"]) for r in two["rows"]], [(r["action_ticks"], r["value_bps"]) for r in a["rows"]])   # the same day twice: the same means
+        self.assertEqual([r["n"] for r in two["rows"]], [2 * r["n"] for r in a["rows"]])
+
+    def test_shrinkage_pulls_each_cell_to_its_parent_by_n_over_n_plus_k(self):
+        """Each shrunk mean = (n x raw + k x parent) / (n + k), parent = the n-weighted raw mean of the same (steps left, units left, action) over the market buckets; k 0 = no shrinkage."""
+        P, tp = self.base.tape()
+        tp["bid_px"][::3, 0] = 99.98                                   # every third second the spread is two ticks: two spread buckets
+        kw = self.kw(actions=(0, 1), log=lambda *a: None)
+        k = 7.0
+        sh, plain = P.s4_learnt_table(tp, shrink_k=k, **kw), P.s4_learnt_table(tp, **kw)
+        self.assertNotIn("raw_mean_bps", json.dumps(plain))
+        groups = {}
+        for r in sh["rows"]:
+            for a, c in r["actions"].items():
+                groups.setdefault((r["steps_left"], r["units_left"], a), []).append(c)
+        checked = 0
+        for cells in groups.values():
+            par = sum(c["n"] * c["raw_mean_bps"] for c in cells) / sum(c["n"] for c in cells)
+            for c in cells:
+                self.assertAlmostEqual(c["mean_bps"], (c["n"] * c["raw_mean_bps"] + k * par) / (c["n"] + k), delta=2e-4)
+                checked += 1
+        self.assertGreater(checked, 4)
+        self.assertTrue(any(len(c) > 1 for c in groups.values()))
+
+    def test_an_episode_over_a_book_gap_or_a_reconnect_is_censored_in_every_arm(self):
+        """Tape 0..3999 s, episodes every 500 s, horizon 400 + one step 100: windows [0, 500], [500, 1000], ... A 20 s hole at 1200-1220 s censors the episode at 1000 s; a connection
+        epoch change at 2600 s censors the one at 2500 s; an embargo of 400 s drops the one at 0."""
+        P, tp = self.base.tape()
+        keep = (tp["t"] < 1200) | (tp["t"] >= 1220)
+        tp = {**{k: tp[k][keep] for k in ("t", "bid_px", "bid_qty", "ask_px", "ask_qty")}, **{k: tp[k] for k in ("pt", "pp", "pq", "ps")}, "epoch_t": np.array([2600.0])}
+        eps, c = P._s4_episodes([tp], 400.0, 100.0, 500.0, censor_gap_s=5.0, embargo={0: 400.0})
+        self.assertEqual(c, {"episodes": 7, "censored_book_gap": 1, "censored_reconnect": 1, "embargoed": 1})
+        self.assertEqual([t0 for _, t0 in eps], [500.0, 1500.0, 2000.0, 3000.0])
+        tab = P.s4_learnt_table(tp, actions=(0, 1), log=lambda *a: None, censor_gap_s=5.0, **self.kw())
+        cnt = {}
+        ev = P.s4_evaluate(tp, tab, constant_actions=(0,), censor_gap_s=5.0, embargo_s=400.0, counts_out=cnt, **self.kw())
+        self.assertEqual(cnt["censored_book_gap"], 1)
+        for rows in ev.values():
+            self.assertEqual([r["t0"] for r in rows], [500.0, 1500.0, 2000.0, 3000.0])
+            self.assertTrue(all("depth_short_base" in r for r in rows))
+        self.assertEqual(tab["counts"]["censored_book_gap"], 1)
+
+    def test_the_take_cost_in_ticks(self):
+        """Asks 5 at 100.00, 5 at 100.01, 5 at 100.02; bid 99.99, mid 99.995. Taking 7: 5 x 100.00 + 2 x 100.01 = 700.02, VWAP 100.002857: 0.7857 ticks (0.7857 bps x 100.0 / 99.995 in bps)."""
+        P, tp = self.base.tape()
+        sb, c, mid = P._s4_buckets(tp, 100.0, 7.0, 0.01, "buy", None, "ticks")
+        self.assertAlmostEqual(c, (700.02 / 7 - 99.995) / 0.01, places=9)
+        self.assertAlmostEqual(c, 0.785714, places=5)
+        _, cb, _ = P._s4_buckets(tp, 100.0, 7.0, 0.01, "buy", None)
+        self.assertAlmostEqual(cb, (700.02 / 7 - 99.995) / 99.995 * 1e4, places=9)
+        tab = P.s4_learnt_table(tp, actions=(0, 1), log=lambda *a: None, cost_unit="ticks", **self.kw())
+        self.assertIn("take_cost_cuts_ticks", tab)
+        self.assertEqual(tab["take_cost_unit"], "ticks")
+        ev = P.s4_evaluate(tp, tab, **self.kw())
+        self.assertTrue(ev["table"])
+
+    def test_the_formula_arm_is_twap_on_a_flat_book_and_falls_back_without_history(self):
+        """A flat mid: sigma 0, so adaptive_child's urgency is 0 and the child is the even split of what is left over the time left (x dt / tau), 1 SOL a step; prints fill every
+        resting step, so the formula equals twap_offline exactly. The episode at the tape's first second has no 30 s history at its first decision: sigma unknown, a fallback (twap's due)."""
+        P, tp = self.base.tape(sell_every=5)
+        tab = P.s4_learnt_table(tp, actions=(0, 1), log=lambda *a: None, **self.kw())
+        f = {"eta0": 1e-4, "sigma0": 1e-3, "T0_s": 400.0, "lot": 0.1, "min_notional": 5.0}
+        ev = P.s4_evaluate(tp, tab, formula=f, **self.kw())
+        self.assertEqual([r["cost_bps"] for r in ev["formula"]], [r["cost_bps"] for r in ev["twap_offline"]])
+        self.assertEqual(ev["formula"][0]["formula_fallbacks"], 1)
+        self.assertEqual(sum(r["formula_fallbacks"] for r in ev["formula"][1:]), 0)
+        self.assertTrue(all(r["end_take_share"] == 0.0 for r in ev["formula"]))
+        fin = P.s4_formula_inputs([tp], qty=4.0, horizon_s=400.0, steps=4, episode_step_s=500.0, T0_s=400.0)
+        self.assertEqual((fin["sigma0"], fin["lambda"]), (0.0, None))           # a flat mid: lambda not identified, never a division by zero
+        self.assertGreater(fin["eta0"], 0.0)
+
+    def test_the_moved_bootstrap_is_the_old_closure_and_the_two_stage_counts_days(self):
+        import random
+        rng = np.random.default_rng(3)
+        d, s = list(rng.normal(size=60)), list(np.arange(60) * 600.0)
+
+        def old(diffs, starts, n=10000, seed=7):                        # the 8 Dec closure, verbatim
+            blocks = {}
+            for x, st in zip(diffs, starts):
+                blocks.setdefault(int(st // 3600), []).append(x)
+            bl = list(blocks.values())
+            rnd = random.Random(seed)
+            means = sorted(float(np.mean([x for b in (rnd.choice(bl) for _ in bl) for x in b])) for _ in range(n))
+            return {"blocks": len(bl), "mean": float(np.mean(diffs)), "ci95": [means[int(0.025 * n)], means[int(0.975 * n) - 1]],
+                    "includes_zero": means[int(0.025 * n)] <= 0.0 <= means[int(0.975 * n) - 1], "method": f"block bootstrap by hour of the episode start, {n} resamples, seed {seed}"}
+        self.assertEqual(self.P.s4_block_boot(d, s, n=2000), old(d, s, n=2000))
+        two = self.P.s4_block_boot(d, s, n=500, block_s=7200.0, days=["a"] * 30 + ["b"] * 30)
+        self.assertEqual(two["independent_days"], 2)
+        self.assertEqual(two["blocks"], 3 + 3)                          # 30 episodes x 600 s = 5 h: blocks 0, 1, 2 of 2 h in each day (starts 18,000-35,400 s: blocks 2, 3, 4)
+        self.assertIn("descriptive only", two["method"])
+
+    def test_the_run_reads_the_primary_configuration_and_the_rule_needs_two_days(self):
+        P, tp = self.base.tape()
+        doc = P.n6_run({"f1": tp, "f2": tp}, {"h1": tp, "h2": tp}, configs=[(4, 4), (2, 4)], actions=(0, 1), qty=4.0, horizon_s=400.0, tick=0.01, delay_s=0.005, maker_bps=0.0,
+                       taker_bps=3.0, episode_step_s=500.0, shrink_k=5.0, censor_gap_s=5.0, cost_unit="ticks", block_s=1000.0, T0_s=400.0, reps=200, log=lambda *a: None)
+        self.assertEqual(doc["primary"], [4, 4])
+        self.assertEqual([c["primary"] for c in doc["configs"]], [True, False])
+        c = doc["configs"][0]
+        self.assertEqual(set(c["decision_checks"]), {"h1/twap_offline", "h1/formula", "h2/twap_offline", "h2/formula"})
+        self.assertEqual(doc["n6_condition_met"], all(v["pass"] for v in c["decision_checks"].values()))
+        self.assertTrue(c["best_constant_on_fit_days"]["policy"].startswith("const_"))
+        self.assertEqual(c["held_out_pooled"]["table_minus_twap_offline"]["independent_days"], 2)
+        self.assertEqual(c["summary"]["h1"]["table"]["completion"], 1.0)
+        json.dumps(doc, default=float)
+
+
+
+class N3Holdout11Dec(unittest.TestCase):
+    """N3 held-out check (11 Dec): the pre-registered rule, by hand."""
+
+    def test_the_rule(self):
+        from new_backtest.impact_fit import _n3_classify
+        self.assertEqual(_n3_classify(1.0, [0.8, 1.2], 1.1, [0.5, 2.0]), "HOLDS")            # the point inside the FIT interval
+        self.assertEqual(_n3_classify(1.0, [0.8, 1.2], 1.5, [1.1, 1.9]), "CONSISTENT")       # outside, but the intervals overlap
+        self.assertEqual(_n3_classify(1.0, [0.8, 1.2], 1.5, [1.3, 1.9]), "FAILS")
+        self.assertEqual(_n3_classify(1.0, [0.8, 1.2], 1.5, None), "FAILS")
+        self.assertEqual(_n3_classify(1.0, [0.8, 1.2], None, None), "NOT IDENTIFIED")
+
+
 if __name__ == "__main__":
     unittest.main()

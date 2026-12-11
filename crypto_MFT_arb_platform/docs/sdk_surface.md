@@ -1069,6 +1069,8 @@ Book walk and full-book cost, the hedge-cost estimate, impact levels; impact and
 | `refill_tau` | `(d_pre, d_after, take, horizons, blocks, rng, reps=2000, fit_h=(0.5, 1.0, 2.0, 3.5, 5.0, 10.0, 20.0, 30.0))` | `new_backtest.impact_fit.refill_tau` | RESEARCH | none (not on a session path) |
 | `n3_walks` | `(out_dir, grid_dir, recordings: 'dict', cost_chain, delays_max_s=0.1, log=<built-in function print>)` | `new_backtest.impact_fit.n3_walks` | RESEARCH | none (not on a session path) |
 | `n3_tables` | `(out_dir, grid_dir, cost_chain, reps=2000, seed=1, log=<built-in function print>)` | `new_backtest.impact_fit.n3_tables` | RESEARCH | none (not on a session path) |
+| `n3_holdout` | `(out_path, grid_dir, days, *, fit_curve=None, parts=('a', 'b', 'c'), recordings=None, reps=2000, seed=1, log=<built-in function print>)` | `new_backtest.impact_fit.n3_holdout` | RESEARCH | none (not on a session path) |
+| `n3_holdout_verdict` | `(n3_dir, holdout_jsons, out_path=None)` | `new_backtest.impact_fit.n3_holdout_verdict` | RESEARCH | none (not on a session path) |
 | `sha256_file` | `(path) -> 'str'` | `new_backtest.impact_fit.sha256_file` | RESEARCH | none (not on a session path) |
 | `write_new_text` | `(path, text: 'str') -> 'None'` | `new_backtest.impact_fit.write_new_text` | RESEARCH | none (not on a session path) |
 | `write_new_json` | `(path, obj) -> 'None'` | `new_backtest.impact_fit.write_new_json` | RESEARCH | none (not on a session path) |
@@ -1086,11 +1088,16 @@ Book walk and full-book cost, the hedge-cost estimate, impact levels; impact and
 | `prep_capture` | `(session_dir, out_npz=None, validity=False, profile_name='perp_perp_maker_taker_v1_9', day='2026-10-29', log=<built-in function print>, observer=None)` | `new_backtest.impact_prep.prep_capture` | RESEARCH | none (not on a session path) |
 | `arrival_samples` | `(session_dir, sizes, delay_s, *, maker='bybit', hedge='binance', day='2026-10-29', profile_name='perp_perp_maker_taker_v1_9', n_levels=50, log=<built-in function print>, reject_rule=None, regimes=False, features=False, rows=None, regime_cuts=None, depth_caps_bps=(), survival=False)` | `new_backtest.impact_prep.arrival_samples` | RESEARCH | none (not on a session path) |
 | `replay_arrival_delays` | `(cost_chain_path, max_s=None)` | `new_backtest.impact_prep.replay_arrival_delays` | RESEARCH | none (not on a session path) |
-| `book_tape` | `(session_dir, venue='bybit', *, day='2026-10-29', n_levels=10, every_s=1.0, log=<built-in function print>)` | `new_backtest.impact_prep.book_tape` | RESEARCH | none (not on a session path) |
+| `book_tape` | `(session_dir, venue='bybit', *, day='2026-10-29', n_levels=10, every_s=1.0, log=<built-in function print>, capture_npz=None)` | `new_backtest.impact_prep.book_tape` | RESEARCH | none (not on a session path) |
 | `sweep_refill_samples` | `(session_dir, sweeps, horizons_s, *, venue='binance', day='2026-10-29', log=<built-in function print>)` | `new_backtest.impact_prep.sweep_refill_samples` | RESEARCH | none (not on a session path) |
 | `s4_period` | `(tape, t, dt, inv, offset_ticks, *, tick, delay_s, side='buy', take_all=False)` | `new_backtest.impact_prep.s4_period` | RESEARCH | none (not on a session path) |
-| `s4_learnt_table` | `(tape, *, qty, horizon_s, steps, inv_levels, actions, tick, delay_s, maker_bps, taker_bps, side='buy', episode_step_s=600.0, log=<built-in function print>)` | `new_backtest.impact_prep.s4_learnt_table` | RESEARCH | none (not on a session path) |
-| `s4_evaluate` | `(tape, table, *, qty, horizon_s, steps, inv_levels, tick, delay_s, maker_bps, taker_bps, side='buy', episode_step_s=600.0, constant_actions=(), fallback_action=0)` | `new_backtest.impact_prep.s4_evaluate` | RESEARCH | none (not on a session path) |
+| `s4_learnt_table` | `(tape, *, qty, horizon_s, steps, inv_levels, actions, tick, delay_s, maker_bps, taker_bps, side='buy', episode_step_s=600.0, log=<built-in function print>, shrink_k=0.0, censor_gap_s=None, cost_unit='bps', embargo=None)` | `new_backtest.impact_prep.s4_learnt_table` | RESEARCH | none (not on a session path) |
+| `s4_formula_inputs` | `(tapes, *, qty, horizon_s, steps, side='buy', episode_step_s=600.0, censor_gap_s=None, embargo=None, T0_s)` | `new_backtest.impact_prep.s4_formula_inputs` | RESEARCH | none (not on a session path) |
+| `s4_evaluate` | `(tape, table, *, qty, horizon_s, steps, inv_levels, tick, delay_s, maker_bps, taker_bps, side='buy', episode_step_s=600.0, constant_actions=(), fallback_action=0, censor_gap_s=None, embargo_s=0.0, formula=None, counts_out=None)` | `new_backtest.impact_prep.s4_evaluate` | RESEARCH | none (not on a session path) |
+| `s4_block_boot` | `(diffs, starts, n=10000, seed=7, block_s=3600.0, days=None)` | `new_backtest.impact_prep.s4_block_boot` | RESEARCH | none (not on a session path) |
+| `n6_save_tape` | `(tape, out_npz, meta_extra=None)` | `new_backtest.impact_prep.n6_save_tape` | RESEARCH | none (not on a session path) |
+| `n6_load_tape` | `(npz_path)` | `new_backtest.impact_prep.n6_load_tape` | RESEARCH | none (not on a session path) |
+| `n6_run` | `(fit, held, *, configs, actions, qty, horizon_s, tick, delay_s, maker_bps, taker_bps, side='buy', episode_step_s=600.0, shrink_k=20.0, censor_gap_s=5.0, cost_unit='ticks', block_s=7200.0, embargo=None, T0_s=3600.0, lot=0.1, min_notional=5.0, reps=10000, seed=7, log=<built-in function print>)` | `new_backtest.impact_prep.n6_run` | RESEARCH | none (not on a session path) |
 | `impact_prep_main` | `(argv=None)` | `new_backtest.impact_prep.main` | RESEARCH | none (not on a session path) |
 | `day_stats` | `(data_root, pair: 'str', day: 'str', maker_venue: 'str' = 'bybit', hedge_venue: 'str' = 'binance', horizon_s: 'float' = 1.0, max_book_age_s: 'float' = 2.0) -> 'dict'` | `new_backtest.market_hedge_move.day_stats` | RESEARCH | replay, paper, testnet |
 | `recorded_venue_events` | `(recording, venue: 'str', pair: 'str', *, include_trades: 'bool' = True, span: 'list \| None' = None)` | `new_backtest.market_hedge_move.recorded_venue_events` | RESEARCH | replay, paper, testnet |
@@ -1425,7 +1432,7 @@ Fill-model fits, queue sensitivity, schedule and hedge studies, simulator valida
 | `synthetic_book_events` | `(count: 'int', *, venues: 'tuple[str, str]' = ('BINANCE', 'BYBIT'), instrument_id: 'str' = 'BTC-USDT-SPOT', seed: 'int' = 7, start_ns: 'int' = 1700000000000000000, interval_ns: 'int' = 50000000, dislocation_every: 'int' = 200, dislocation_bps: 'Decimal' = Decimal('14'), tick: 'Decimal' = Decimal('0.10')) -> 'list[dict[str, Any]]'` | `crypto_stat_arb.benchmark.synthetic_book_events` | RESEARCH | none (not on a session path) |
 | `run_benchmark` | `(config_path: 'Path', output_dir: 'Path', *, events_path: 'Path \| None' = None, synthetic_count: 'int' = 20000, seed: 'int' = 7) -> 'dict[str, Any]'` | `crypto_stat_arb.benchmark.run_benchmark` | RESEARCH | none (not on a session path) |
 
-Total public names: 1245.
+Total public names: 1252.
 
 ## Every source file of src/crypto_stat_arb and src/new_backtest (U4)
 
