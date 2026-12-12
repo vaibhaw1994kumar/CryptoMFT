@@ -444,6 +444,32 @@ class AdaptiveChildS1(unittest.TestCase):
 class ControllerCorrectionsN4(unittest.TestCase):
     """N4 (10 Dec): the controller corrections in venue_selector, hand-calculated (owner's NEXT STEPS N4 i)."""
 
+    def test_block_g_adaptive_basis_check(self):
+        """Block G, 11 Dec (G8, G1e): the basis check is pure. A pooled basis (both) matches either side; a hedge leg's own side (both) only a pooled one; dt, venue and side each named."""
+        from crypto_stat_arb.ems.venue_selector import adaptive_basis_check, eta0_basis_problem
+        b = {"dt_s": 300.0, "venue": "binance", "side": "bid", "quantity_rule": "fixed child", "days": ["2026-10-29"]}
+        self.assertEqual(eta0_basis_problem(b), "")
+        ok = adaptive_basis_check(b, dt_s=300.0, venues=["BINANCE"], side="bid")
+        self.assertEqual((ok["check"], ok["path"], ok["enforce_refusal"]), ("matches", "sinh", ""))
+        bad = adaptive_basis_check(b, dt_s=0.5, venues=["BYBIT"], side="ask")
+        self.assertEqual(len(bad["mismatch"]), 3)
+        self.assertTrue(bad["enforce_refusal"].startswith("mismatch: dt_s 300 (basis) vs 0.5 (controller)"))
+        self.assertEqual(adaptive_basis_check({**b, "side": "both"}, dt_s=300.0, venues=["BINANCE"], side="ask")["check"], "matches")
+        self.assertEqual(adaptive_basis_check(b, dt_s=300.0, venues=["BINANCE"], side="both")["check"], "mismatch")
+        self.assertEqual(adaptive_basis_check(None, dt_s=300.0, venues=["BINANCE"], side="bid")["enforce_refusal"], "eta0 basis not stated")
+        nl = adaptive_basis_check(b, dt_s=300.0, venues=["BINANCE"], side="bid", delta=0.44)
+        self.assertEqual((nl["check"], nl["path"]), ("matches", "sinh path, non-linear horizon"))
+        self.assertIn("sinh path, non-linear horizon", nl["enforce_refusal"])
+        self.assertIn("sinh path", adaptive_basis_check(b, dt_s=300.0, venues=["BINANCE"], side="bid", eta_source="book_fit")["enforce_refusal"])
+
+    def test_block_g_t_star_is_t0_at_eta0_and_sigma0_for_any_inputs_at_delta_1(self):
+        """lambda = 3 eta0 / (sigma0^2 T0^2) and T* = sqrt(3 eta / (lambda sigma^2)): at eta = eta0 and sigma = sigma0, T* = T0 to 1e-9 (relative), whatever the numbers."""
+        from crypto_stat_arb.ems.venue_selector import adaptive_child
+        for eta0, sigma0, t0 in ((0.0009567, 0.0041384, 1800.0), (12.5, 0.4, 2.0), (1e-6, 3.0, 60.0)):
+            lam = 3.0 * eta0 / (sigma0 ** 2 * t0 ** 2)
+            r = adaptive_child(100.0, 1e9, 1.0, sigma0, eta0, lam)
+            self.assertLess(abs(r["T_star_s"] / t0 - 1.0), 1e-9)
+
     def test_n4_gap_with_no_table_is_urgency_zero_the_even_split(self):
         from crypto_stat_arb.ems.venue_selector import adaptive_child, measured_waiting_sigma
         ms = measured_waiting_sigma(None, "gap", 600.0, 200.0)

@@ -21,8 +21,11 @@ case $BASE in
           [ -f $OJ ] || python3 "$(dirname "$0")/outages_s3.py" "$OUT/out_${DAY}_${WIN}_fixed_twap" $OJ || { echo "no twap run to place the outages"; exit 2; }
           XA="--hedge-faults"; EXTRA_SET_MORE="${EXTRA_SET_MORE:-} hedge_faults.outages=$(python3 -c "import json; print(json.load(open('$OJ'))['set_value'])")" ;;
 esac
+# Block G, G8b (11 Dec): the basis ETA0 / SIGMA0 were measured on (the S1 shadow, 29 Oct w1, a buy parent: dt 300 s, BINANCE bids, the fixed child). Enforce refuses an arm off it: from this
+# change `sweep` (dt 3600), adaptive_d05 / _d08, mr_lt_d040 / _d048 (delta not 1) and mr_lt_dd_ad (book_fit) do not start in enforce (G8c, G1e).
+BASIS='{"dt_s":300,"venue":"BINANCE","side":"bid","quantity_rule":"the_fixed_child","days":["2026-10-29"]}'
 ads() {   # $1 = eta0, $2 = extra settings fragment (with a leading comma) or empty
-  echo "{\"risk_basis\":\"gap\",\"normal_horizon_s\":1800,\"eta0\":$1,\"sigma0\":$SIGMA0,\"label\":\"ASSUMED_8Dec2026_S3:eta0_sigma0_from_the_29Oct_w1_shadow_medians;T0_1800s\",\"flow_y\":{\"BINANCE\":{\"y\":0.1301,\"delta\":0.43},\"BYBIT\":{\"y\":0.01991,\"delta\":0.23}},\"kappa_tau_max\":5,\"change_band\":0.1,\"min_notional_usd\":5$2}"
+  echo "{\"risk_basis\":\"gap\",\"normal_horizon_s\":1800,\"eta0\":$1,\"sigma0\":$SIGMA0,\"label\":\"ASSUMED_8Dec2026_S3:eta0_sigma0_from_the_29Oct_w1_shadow_medians;T0_1800s\",\"flow_y\":{\"BINANCE\":{\"y\":0.1301,\"delta\":0.43},\"BYBIT\":{\"y\":0.01991,\"delta\":0.23}},\"kappa_tau_max\":5,\"change_band\":0.1,\"min_notional_usd\":5,\"eta0_basis\":$BASIS$2}"
 }
 HALF=$(python3 -c "print($ETA0*0.5)"); DBL=$(python3 -c "print($ETA0*2.0)")
 # N5 (10 Dec) settings fragments, fixed in optexec_n_10dec/N5_PREREGISTRATION.md (no spaces: EXTRA_SET splits on spaces)
@@ -46,6 +49,7 @@ case $BASE in
   # N5 arms (optexec_n_10dec/N5_PREREGISTRATION.md, values fixed there before any N5 run); _d040/_d048/_lam05/_lam2 suffixes on mr_lt = the sensitivity cells
   uz_lt)          A="sor.parent.algo.adaptive=enforce sor.parent.algo.adaptive_settings=$(ads $ETA0 "$N5UZ") sor.parent.algo.liquidity_timing=$N5LT" ;;
   mr_lt)          A="sor.parent.algo.adaptive=enforce sor.parent.algo.adaptive_settings=$(ads $ETA0 "$N5MR") sor.parent.algo.liquidity_timing=$N5LT" ;;
+  adaptive_lt)    A="sor.parent.algo.adaptive=enforce sor.parent.algo.adaptive_settings=$(ads $ETA0) sor.parent.algo.liquidity_timing=$N5LT" ;;      # Block G, G2: adaptive with m (the settings' risk, so m alone differs)
   mr_lt_d040)     A="sor.parent.algo.adaptive=enforce sor.parent.algo.adaptive_settings=$(ads $ETA0 "$N5MR,\"delta\":0.40") sor.parent.algo.liquidity_timing=$N5LT" ;;
   mr_lt_d048)     A="sor.parent.algo.adaptive=enforce sor.parent.algo.adaptive_settings=$(ads $ETA0 "$N5MR,\"delta\":0.48") sor.parent.algo.liquidity_timing=$N5LT" ;;
   mr_lt_lam05)    A="sor.parent.algo.adaptive=enforce sor.parent.algo.adaptive_settings=$(ads $HALF "$N5MR") sor.parent.algo.liquidity_timing=$N5LT" ;;

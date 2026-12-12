@@ -770,3 +770,98 @@ Limits: a live-data session on a host without chrony cannot quote under v1_18 (t
 - **`arb.edge_size`**: `pre_participation` (default, today) walks the edge at the size before the participation cut; `final` (2b) at the size the quote will have.
 - **`arb.sizing_record`** (P3, observation only): each maker-taker signal carries `sizing` (depth, inventory or close, clip and participation caps, the binding one with ties, the rule and bound). The maker-taker paths count `clip_binding`; until this switch is on, the coverage table's maker sizing fields are false zeros on maker-taker runs (`out/integration/option2_tier1_holes_30nov/CLIP_BINDING_FALSE_ZERO_READERS.md` lists the reports that read them).
 - No size search (2c).
+
+## The speed controllers: state, actions and risk (Block G items G4 and G5, owner 11 Dec 2026; every switch OFF in every profile)
+Three callers of one pure function, `venue_selector.adaptive_child`:
+- **Hedge leg**: `execution.hedge.adaptive_schedule`, solved in `OMS._hedge_adaptive_decide`.
+- **Pair parent**: `sor.parent.algo.adaptive`, solved in `TradingSession._sor_adaptive`.
+- **One-leg parent**: the same parent controller with `sor.parent.one_leg`.
+
+Each rule names the function and the test that pins it. **NO TEST** marks a gap; the gaps are listed again at the end. This section describes the code as it is; it changes nothing.
+Tests: FT = `test_fill_triggered.py` (HLC = `HedgeLegControllerOrder11Dec`, OLC = `OneLegParentChildOrder11Dec`), P3 = `test_phase3.py` (S7F = `SorPart7Fix`, P2E = `SorPart2ParentExecutor`), VS = `test_venue_selector.py` (S1 = `AdaptiveChildS1`, N4 = `ControllerCorrectionsN4`), CHS = `test_core_hedge_scenarios.py`, EL = `test_execution_layer.py`.
+
+### The plan and the re-solve
+- At each decision the controller plans over `tau = min(T*, time left)`, sends only the first child, and solves again from where it stands at the next decision.
+- With constant inputs it reproduces the fixed sinh curve **only when T* is at least the time left** (VS S1 `test_s1_c_constant_inputs_reproduce_hedge_schedule_slices_to_the_lot`).
+- The even split is the special case of zero urgency (no risk or lambda 0), not the result of a long T* (VS S1 `test_s1_b_kappa_zero_splits_what_is_left_evenly_over_the_time_left`).
+- When T* is below the time left, each re-solve plans a fresh T*, so with constant inputs every child is the same fraction of what is left. The path does not end at T*. It ends by rounding to the lot, the minimum child, the message limit, or the rule that the last decision takes the rest. **NO TEST** of a multi-step path with T* below the time left.
+- `path` in every record is "sinh". With delta other than 1, or eta_source book_fit, it is "sinh path, non-linear horizon": only T* carries the exponent. Enforce is refused there (FT HLC `test_g1e_enforce_refused_on_a_non_linear_horizon`; P3 S7F `test_g1e_enforce_refused_on_a_non_linear_horizon_and_shadow_records_the_sinh_path`).
+- The change band can hold the previous kappa while T* is computed from the new inputs. **NO TEST**.
+
+### Hedge leg
+| Question | Rule | Function | Test |
+|---|---|---|---|
+| Known: quantity | `remaining` is what this fill's schedule has not opened yet. It is not the position still unhedged | `OMS._hedge_schedule_open_due` | FT HLC `test_enforce_hand_calculated_even_split_at_zero_urgency_and_finishes_by_the_deadline` |
+| Known: time | min(residual clock, breaker net-exposure limit, parent hedge deadline) less one round trip, less the time since the clock started (the maker's venue execution time, else local receipt) | `OMS._hedge_adaptive_decide` | FT HLC `test_a_shorter_breaker_limit_shortens_the_deadline`. Parent hedge deadline and venue-time clock: **NO TEST** |
+| Known: sigma | Standard deviation of 1 s changes of the hedge venue's mid over 30 s | `AdverseFeatures.vol_abs` | FT HLC `test_no_reaction_to_the_price_path` |
+| Known: eta | `book_eta` of the whole quantity left on the side the hedge takes (BUY walks asks, SELL walks bids), net of our own unrefilled takes when OWN-1 is on | `book_eta`, `OMS._decision_book` | FT HLC `test_g8d_t_star_equals_t0_on_the_stated_basis`. Netted book: **NO TEST** |
+| Allowed: no child sent, or any earlier child | Open one capped IOC chain of the child's size now; keep the rest for the next timer | `OMS._hedge_schedule_open_due` | the even-split test above |
+| Allowed: earlier child unacknowledged, partly filled, retrying or UNKNOWN | The next child still opens on its timer. The controller never amends, cancels or re-sizes a child | `OMS._hedge_schedule_open_due` | **NO TEST** |
+| Allowed: a chain escalated or failed | No more children; what is left goes to the unwind | `OMS._hedge_schedule_open_due` | FT HLC `test_an_escalated_chain_drops_what_is_left_into_the_unwind` (the unwind's size: **NO TEST**) |
+| Allowed: cancel-all or breaker trip | No more children | same row list as 9B | 9B rows only: FT `test_a_cancel_all_sends_no_further_piece`, `test_a_breaker_trip_drops_the_pieces_not_yet_sent`. Adaptive rows: **NO TEST** |
+| Fill | The child's chain closes. `remaining` does not change; it fell when the child was opened. Exposure falls by the fill | `OMS._hedge_child_changed` | the even-split test above (residual 0 at the end) |
+| Partial | The unfilled part stays in its own chain (retry, then unwind). It never returns to the controller, so exposure can exceed `remaining` | `OMS._hedge_child_changed` | generic FT `test_a_partly_filled_hedge_retries_only_the_remainder`. Adaptive child: **NO TEST** |
+| Reject | The chain's reject table: retry, or escalate. An escalation cancels what is left of the schedule | `OMS._hedge_child_changed` | the escalation test above. Retried adaptive child: **NO TEST** |
+| No reply | The child becomes UNKNOWN and is queried before any replacement. The timer goes on | `OMS._hedge_child_changed` | generic FT `test_lost_acknowledgement_is_resolved_by_a_query_and_the_hedge_is_never_resent`. Adaptive child: **NO TEST** |
+| Late fill | Recorded as HEDGE_LATE_FILL, exposure changes, `remaining` does not | `OMS._hedge_child_changed` | **NO TEST** on an adaptive child |
+| Cancel too late | Not applicable: the children are IOC | none | none |
+| Missing sigma, missing table, or empty book | Fallback: everything left goes now, which is today's single capped hedge | `OMS._hedge_adaptive_decide`, `adaptive_child` | sigma: FT HLC `test_a_missing_input_falls_back_to_the_whole_hedge_now`. Empty book and missing depth form: **NO TEST** |
+| Stale book | The controller has no staleness check and can answer "ok". The child is then held at dispatch | `OMS._hedge_dispatch_refusal` | **NO TEST** with the controller |
+| Stale sigma | `vol_abs` has no age check: a venue that went quiet returns its last value | `AdverseFeatures.vol_abs` | **NO TEST** |
+| Basis does not match this decision | Under enforce, everything left goes now and the row says why | `adaptive_basis_check` | FT HLC `test_g8bc_enforce_needs_its_basis_and_a_decision_off_it_sends_the_whole_hedge` |
+| Restart | The schedule rows are not stored. A remainder not opened before the restart is ordinary residual afterwards | `OMS._recover_hedge_state` | **NO TEST** |
+
+### Pair parent
+| Question | Rule | Function | Test |
+|---|---|---|---|
+| Known: quantity | The parent's quantity less its maker fills. The child sent is the controller's child less what is working | `TradingSession._sor_adaptive` | P3 S7F `test_s1_enforce_sends_the_adaptive_child_and_a_missing_input_falls_back_to_the_fixed_schedule` |
+| Known: time | The parent's deadline less now. Decisions happen at the fixed schedule's slice times; with TWAP jitter the real spacing differs from the dt solved with | `TradingSession._sor_adaptive`, `_sor_slice` | P3 S7F `test_s1_enforce_takes_at_the_last_decision_and_never_below_the_minimum_notional`. Jitter against dt: **NO TEST** |
+| Known: sigma | Standard deviation of 1 s changes of the net gap (maker mid less hedge mid) over 30 s, or the measured table over the time left | `AdverseFeatures.vol_abs`, `measured_waiting_sigma` | P3 S7F `test_g8d_pair_parent_t_star_equals_t0_on_its_own_basis`; the table: VS N4 `test_n4_measured_gap_risk_is_the_ou_variance_over_the_horizon` |
+| Known: eta | `book_eta` of the fixed child (not of what is left) on the hedge side of the hedge venues' merged book | `TradingSession._sor_adaptive` | P3 S7F `test_s1_shadow_records_the_adaptive_child_beside_the_fixed_one_and_sends_the_fixed_one` |
+| Allowed: nothing working | On schedule: one post-only child at the maker touch. At the last decision: a capped IOC | `TradingSession._sor_slice` | P3 S7F last-decision test above |
+| Allowed: a child resting, unacknowledged or UNKNOWN | It counts as working at its unfilled size. A new slice sends only the difference; the controller does not amend or cancel the old child | `ExecutionLayer._parent_working` | **NO TEST** with the controller |
+| Allowed: filled at or past the adaptive path | Further increments are refused (AHEAD_OF_ADAPTIVE_PATH) | `IntentObserver._parent_refusal` | P3 S7F `test_s1_enforce_the_oms_ahead_check_reads_the_adaptive_path_not_the_fixed_schedule` |
+| Allowed: parent done or expired | No new increment; resting post-only children are cancelled at expiry | `_parent_refusal`, the expiry step | P3 P2E `test_observer_refuses_packages_outside_the_parent` |
+| Fill or partial | `filled_qty` rises by the maker fill; the unfilled rest stays working. The fill opens a hedge of its own (the hedge-leg table) | `ExecutionLayer.note_filled` | EL `test_increments_roll_up_expiry_and_amend_in_place` |
+| Reject | The increment fails, working falls, and the quantity comes back at the next slice or resend | `ExecutionLayer.settle` | fixed path: P3 S7F `test_refused_slice_records_refused_by`. Adaptive: **NO TEST** |
+| No reply | The increment is UNKNOWN and still counts as working until the query settles it | `ExecutionLayer.settle` | **NO TEST** |
+| Late fill, or cancel too late | The fill is added to the parent and counted as an overfill. The parent can end above its quantity when the remainder was already sent again | `ExecutionLayer.note_filled` | generic: `test_execution_contract.py`. At the parent: **NO TEST** |
+| Hedge fails and the fill is unwound | `filled_qty` is never reduced. The parent still counts a fill that no longer exists as a pair | `ExecutionLayer.note_filled` | **NO TEST** |
+| Missing sigma, eta or table | The fixed schedule's child is sent | `_sor_adaptive`, `adaptive_child` | sigma: the S1 enforce test above. Missing eta in a session: **NO TEST** |
+| Gap risk "measured" with no table | Sigma 0: the even split, not the fallback | `measured_waiting_sigma` | P3 S7F `test_n4a_gap_with_no_table_is_urgency_zero_in_the_session` |
+| Stale book | No check in the controller; the OMS gates refuse at the send | `TradingSession._sor_slice` | **NO TEST** |
+| Restart | The parent and its schedule are restored. The controller's last inputs and the sigma window are not: until 5 samples exist the fixed child is sent | `TradingSession._sor_parent_setup` | **NO TEST** of the controller's state |
+
+### One-leg parent
+As the pair parent, except:
+
+| Question | Rule | Function | Test |
+|---|---|---|---|
+| Known | Sigma of the execution venue's own mid; eta on the side its own child takes (a buy walks asks) | `TradingSession._sor_adaptive` | P3 S7F `test_one_leg_adaptive_reads_the_execution_venue_outright`, `test_g8d_one_leg_parent_t_star_equals_t0_on_its_own_basis` |
+| Allowed | One post-only child on schedule, one capped IOC when behind. No hedge, no chain, no unwind | `OMS.execute(one_leg=True)` | FT OLC `test_a_resting_child_fills_with_no_hedge_and_the_plan_closes`, `test_behind_child_is_a_primary_ioc_at_the_cap_never_reduce_only` |
+| Fill | The fill is the parent's position. It is never residual | `OMS.execute`, `carried_residual_base` | the first OLC test above |
+| Reject, no reply, late fill, missing input | As the pair parent | as above | **NO TEST** on a one-leg parent |
+| Restart | The one-leg marker is restored | `OMS` restart | FT OLC `test_the_one_leg_marker_survives_a_restart` |
+| Limits on the position held | The risk gate, the layer's reservation and the venue caps at admission; no residual limit applies | `ExecutionLayer._open_parent` | after admission: **NO TEST** |
+
+### Which risk each order carries (G5)
+Checked against the code on 12 Dec 2026.
+
+| Order | Risk | Measured by | Outside the objective |
+|---|---|---|---|
+| Hedge leg; one-leg parent | Outright: the variance of that venue's mid | 30 s tracker | Residual clock, hedge price cap, breaker |
+| Pair parent | Gap: sA^2 + sB^2 - 2 rho sA sB, reduced over the horizon by its reversion | 30 s tracker of the gap, or the measured table (`risk_source: measured`) | Parent deadline, cost band |
+| Emergency residual | **No controller and no loss quantile sizes it.** The whole residual goes at once, reduce-only | Nothing | Unwind band, alarm, operator |
+
+- **Corrected line.** The 11 Dec review gives the emergency residual's risk as `z x sigma x sqrt(time left) x quantity x price`, from the plan chooser. The code differs:
+  - `OMS._execute_residual_unwind` sends the whole `abs(residual_base)`, rounded to the lot (one lot or more less under `unwind_leave_closable`). It reads no sigma. Its urgency turns aggressive at the residual clock.
+  - The plan chooser (`split_hedge(..., plans=...)`) prices a term of that form, `z x sigma x sqrt(deadline)` in bps (`plan_risk_pricing`), but in the score of a **hedge being placed**. It weighs the share of that hedge the plan may leave open, uses the plan's whole deadline and not the time left, and multiplies the deadline-miss term by the age of the exposure. It applies only when `risk_pricing` is set, and the unwind never calls it.
+  - Tests: CHS `UnwindLeavesAClosableRemainder`, FT `UnwindMakerVenueFirst` (the unwind); CHS `test_10dec_risk_pricing_prices_the_residual_and_deadline_terms_in_bps` (the chooser's term).
+- A gap basis is refused on a hedge leg (FT HLC `test_g5_a_gap_basis_is_refused_on_a_hedge_leg`). A gap basis on a one-leg parent and an outright basis on a pair parent are refused at session start (P3 S7F `test_g5_risk_basis_per_kind_of_parent`).
+- Price jumps, a refused hedge and liquidity that leaves are in none of the three.
+
+### Gaps (no test pins the line)
+- **Hedge leg (13):** child sent while an earlier one is unacknowledged or UNKNOWN; cancel-all and breaker trip on adaptive rows; the unwind's size after an escalation; partial, retried reject, no reply and late fill on an adaptive child; parent hedge deadline; venue-time clock; netted book; rest below the venue minimum; empty book or missing depth form; stale sigma; stale book; two maker fills each with a live schedule; restart.
+- **Pair parent (11):** an UNKNOWN increment counted as working; a new child beside a resting one; a refused adaptive slice; no reply; overfill after a resend; an unwind that reverses a counted fill; missing eta in a session; stale book; jitter against dt; controller state after a restart; the S1 and N4 slice tests run a pair parent on an outright basis, which a session refuses.
+- **One-leg parent (4):** reject or no reply; late fill; missing input; limits on the position after admission.
+- **Algebra (2):** a multi-step path with T* below the time left; kappa held by the change band beside a new T*.

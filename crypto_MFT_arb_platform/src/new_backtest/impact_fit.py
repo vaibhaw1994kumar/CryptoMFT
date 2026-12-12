@@ -760,12 +760,37 @@ DATE_REGISTER = [
 _REGISTERED_DAYS = ({f"2024-03-{d:02d}" for d in range(1, 16)} | {"2026-10-29", "2026-10-30", "2022-01-05", "2022-01-13"}
                     | {f"2026-04-{d:02d}" for d in range(1, 14, 2)})
 
+# G6 (Block G, 11 Dec): every window used to FIT or SELECT an input or policy of the execution controllers (adaptive parent, hedge-leg controller, learnt table). A registered window is
+# refused as a holdout (assert_final_score_allowed). Times are UTC on the recording host's receive clock, [from, to). Whole registered days above cover 29 and 30 Oct.
+CONTROLLER_FIT_REGISTER = [
+    {"from": "2026-10-29T00:00:00", "to": "2026-10-30T00:00:00", "recording": "e9b81728 (live_sessions, 09:57-24:00 UTC)", "use": "FIT",
+     "inputs": "S1/S2 eta0 0.0009567 and sigma0 0.0041384 (29 Oct w1 shadow medians, pair parent, dt 300 s); N3 FIT (depth form b 2.90 / delta 0.44, delay drift, gap decay, arrival depth, "
+               "cross-venue); S4 learnt table (8 Dec); G8e hedge-leg eta0 / sigma0 candidates (09:59 UTC, n 2); N6 FIT day (pre-registered 11 Dec)"},
+    {"from": "2026-10-30T00:00:00", "to": "2026-10-31T00:00:00", "recording": "93e115d7", "use": "SELECT and FIT",
+     "inputs": "N3 SELECTION day; S4 held-out of 8 Dec (spent); N6 FIT day (pre-registered 11 Dec)"},
+    {"from": "2026-12-02T19:32:00", "to": "2026-12-03T17:56:00", "recording": "Tokyo rec3v (three venues)", "use": "FIT",
+     "inputs": "N6 FIT day (pre-registered 11 Dec, outer 29c5395); the S3 3 Dec windows were evaluation only (nothing selected)"},
+]
 
-def assert_final_score_allowed(window: str) -> None:
-    """C1: refuse to treat a registered (already examined) window as a clean test. `window` is a day 'YYYY-MM-DD' or a prepared window name such as 'capture_2026-10-29'."""
+
+def assert_final_score_allowed(window: str, start_utc: str | None = None, end_utc: str | None = None) -> None:
+    """C1: refuse to treat a registered (already examined) window as a clean test. `window` is a day 'YYYY-MM-DD' or a prepared window name such as 'capture_2026-10-29'.
+    G6 (Block G, 11 Dec): also refused when the holdout touches a window of CONTROLLER_FIT_REGISTER: with start_utc / end_utc (ISO, UTC) when the two intervals overlap, otherwise when the
+    window's day overlaps one (a day query is refused on any touch; an interval held out after a fit window on the same day, as N6's 3-4 Dec after the 2-3 Dec fit, is allowed)."""
+    from datetime import datetime, timedelta, timezone
     day = window.split("_")[-1][:10]
     if day in _REGISTERED_DAYS or day.startswith("2024-10"):
         raise ValueError(f"{window}: already examined (DATE_REGISTER): DEBUGGING data only, no final score may be claimed on it")
+    try:
+        d0 = datetime.fromisoformat(day).replace(tzinfo=timezone.utc)
+    except ValueError:
+        return
+    ts = lambda x: datetime.fromisoformat(x).replace(tzinfo=timezone.utc).timestamp()
+    a = ts(start_utc) if start_utc else d0.timestamp()
+    b = ts(end_utc) if end_utc else (d0 + timedelta(days=1)).timestamp()
+    for r in CONTROLLER_FIT_REGISTER:
+        if a < ts(r["to"]) and ts(r["from"]) < b:
+            raise ValueError(f"{window}: used to {r['use']} controller inputs ({r['from']} to {r['to']} UTC, {r['recording']}: CONTROLLER_FIT_REGISTER); refused as a holdout")
 
 
 def check_sigma_v_source(fit_windows, sigma_v_windows) -> None:

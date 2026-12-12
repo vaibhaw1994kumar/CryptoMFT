@@ -166,6 +166,12 @@ Settings:
 | one_leg_adaptive (S1 shadow, outright) | 22 | 17 slice records, all `ok` / `outright`, sigma from the BYBIT mid; orders as one_leg |
 | v1_20 + adaptive_schedule enforce | none | refused at start: "... adaptive_schedule enforce is allowed in a TEST profile only ...". v1_20 + shadow starts (1 min, rc 0) |
 
+**Marked 12 Dec 2026 (Block G, G8f): T0 NOT ON THE ETA BASIS.** This applies to `hedge_shadow`, `hedge_enforce`, `hedge_shadow_t60` and `hedge_enforce_t60`.
+- Their eta0 and sigma0 came from a pair-parent shadow: dt 300 s, the fixed child of about 855 SOL, and the sigma of the cross-venue gap. The hedge leg solves at dt 0.5 s, over the whole hedge left, with the sigma of the Binance mid.
+- `book_eta` is proportional to dt, so T* came out at 0.117 of T0: 0.23 s for T0 2 s and 7.0 s for T0 60 s. Their T0 is therefore not the normal horizon. The order and fill mechanics stand.
+- `one_leg_adaptive` has the same fault (dt 120 s, Bybit asks, outright risk).
+- The two t60 arms were rerun on the hedge leg's own basis: `../block_g_11dec/RESULTS.md`, G8f.
+
 **Smoke finding, fixed.** The first one-leg runs failed the economics gate check `plan_net_pnl_matches_equity_pnl` (difference 0.28 USD). A one-leg child keeps its fills as the parent's position after it closes, so the plan marked it at the mid of its close, while equity marks at the run's closing books.
 - Fix: `OMS.mark_one_leg_plans`, called by `runner.write_economic_artifacts` before the plan total. When the run had a one-leg plan, it re-marks every plan carrying a residual or an inherited base (including a breaker flatten plan that took the position over) on the closing books. Without a one-leg plan it does nothing.
 - After the fix every arm's gate PASSes. A unit test covers it.

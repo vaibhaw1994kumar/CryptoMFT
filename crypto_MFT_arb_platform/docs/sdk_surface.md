@@ -965,6 +965,9 @@ Venue eligibility, ranking, slices, splits, parents, the hash-chained route reco
 | `reproduce_route_decision` | `(record: 'dict') -> 'dict'` | `crypto_stat_arb.ems.venue_selector.reproduce_route_decision` | STABLE | replay, paper, testnet |
 | `hedge_schedule` | `(quantity: 'float', mode: 'str' = 'fast', *, lot: 'float', min_qty: 'float' = 0.0, chunk_qty: 'float \| None' = None, chunk_interval_s: 'float' = 0.0, slices: 'int \| None' = None, horizon_s: 'float \| None' = None, kappa_h: 'float' = 0.0, child_caps: 'dict \| None' = None, expiry_s: 'float \| None' = None, volume_profile: 'list[float] \| tuple[float, ...] \| None' = None, jitter_seed: 'int \| None' = None, time_jitter: 'float' = 0.2, size_jitter: 'float' = 0.1, bucket_s: 'float \| None' = None, phase_s: 'float' = 0.0) -> 'list[tuple[float, float]]'` | `crypto_stat_arb.ems.venue_selector.hedge_schedule` | STABLE | replay, paper, testnet |
 | `schedule_urgency` | `(schedule: 'list[tuple[float, float]]', elapsed_s: 'float', filled_qty: 'float') -> 'str'` | `crypto_stat_arb.ems.venue_selector.schedule_urgency` | STABLE | replay, paper, testnet |
+| `eta0_basis_problem` | `(basis) -> 'str'` | `crypto_stat_arb.ems.venue_selector.eta0_basis_problem` | STABLE | replay, paper, testnet |
+| `adaptive_basis_check` | `(basis: 'dict \| None', *, dt_s: 'float', venues, side: 'str', delta: 'float' = 1.0, eta_source: 'str' = 'book') -> 'dict'` | `crypto_stat_arb.ems.venue_selector.adaptive_basis_check` | STABLE | replay, paper, testnet |
+| `adaptive_estimates` | `(st: 'dict', *, eta: 'float \| None', eta_source: 'str', sigma: 'float \| None', sigma_source: 'str', risk_basis: 'str', lam: 'float', own: 'dict', extras: 'dict \| None' = None) -> 'dict'` | `crypto_stat_arb.ems.venue_selector.adaptive_estimates` | STABLE | replay, paper, testnet |
 | `adaptive_child` | `(remaining: 'float', time_left_s: 'float', dt_s: 'float', sigma: 'float \| None', eta: 'float \| None', lam: 'float \| None', delta: 'float \| None' = 1.0, *, kappa_tau_max: 'float \| None' = None, discrete: 'bool' = True, lot: 'float' = 0.0, min_child: 'float' = 0.0, prev: 'dict \| None' = None, change_band: 'float' = 0.0, m: 'float' = 1.0, drift: 'float' = 0.0) -> 'dict'` | `crypto_stat_arb.ems.venue_selector.adaptive_child` | STABLE | replay, paper, testnet |
 | `book_eta` | `(levels, q: 'float', dt_s: 'float', ratio: 'float' = 1.0) -> 'dict'` | `crypto_stat_arb.ems.venue_selector.book_eta` | STABLE | replay, paper, testnet |
 | `liquidity_multiplier` | `(eta: 'float \| None', eta_normal: 'float', g: 'float', m_min: 'float', m_max: 'float', *, time_left_s: 'float', dt_s: 'float', half_life_s: 'float', sigma: 'float \| None' = None, prev: 'dict \| None' = None, jump_band: 'float \| None' = None) -> 'dict'` | `crypto_stat_arb.ems.venue_selector.liquidity_multiplier` | STABLE | replay, paper, testnet |
@@ -1027,7 +1030,7 @@ Book walk and full-book cost, the hedge-cost estimate, impact levels; impact and
 | `ols_block` | `(X, y, blocks, rng, reps=1000)` | `new_backtest.impact_fit.ols_block` | RESEARCH | none (not on a session path) |
 | `cross_venue` | `(npz_dir, out_path=None, shortfall_rows=None, e3_dir=None)` | `new_backtest.impact_fit.cross_venue` | RESEARCH | none (not on a session path) |
 | `cross_venue_close` | `(npz_paths: 'dict', out_path=None, reps: 'int' = 1000, deltas=(0.1, 1.0, 5.0), clock: 'str' = 'receive', gap_decay: 'bool' = False)` | `new_backtest.impact_fit.cross_venue_close` | RESEARCH | none (not on a session path) |
-| `assert_final_score_allowed` | `(window: 'str') -> 'None'` | `new_backtest.impact_fit.assert_final_score_allowed` | RESEARCH | none (not on a session path) |
+| `assert_final_score_allowed` | `(window: 'str', start_utc: 'str \| None' = None, end_utc: 'str \| None' = None) -> 'None'` | `new_backtest.impact_fit.assert_final_score_allowed` | RESEARCH | none (not on a session path) |
 | `check_sigma_v_source` | `(fit_windows, sigma_v_windows) -> 'None'` | `new_backtest.impact_fit.check_sigma_v_source` | RESEARCH | none (not on a session path) |
 | `depth_definition` | `(k_bps: 'float', venue: 'str', max_age_s: 'float' = 1.0) -> 'dict'` | `new_backtest.impact_fit.depth_definition` | RESEARCH | none (not on a session path) |
 | `fit_a_detail` | `(Q, D, y)` | `new_backtest.impact_fit.fit_a_detail` | RESEARCH | none (not on a session path) |
@@ -1432,7 +1435,7 @@ Fill-model fits, queue sensitivity, schedule and hedge studies, simulator valida
 | `synthetic_book_events` | `(count: 'int', *, venues: 'tuple[str, str]' = ('BINANCE', 'BYBIT'), instrument_id: 'str' = 'BTC-USDT-SPOT', seed: 'int' = 7, start_ns: 'int' = 1700000000000000000, interval_ns: 'int' = 50000000, dislocation_every: 'int' = 200, dislocation_bps: 'Decimal' = Decimal('14'), tick: 'Decimal' = Decimal('0.10')) -> 'list[dict[str, Any]]'` | `crypto_stat_arb.benchmark.synthetic_book_events` | RESEARCH | none (not on a session path) |
 | `run_benchmark` | `(config_path: 'Path', output_dir: 'Path', *, events_path: 'Path \| None' = None, synthetic_count: 'int' = 20000, seed: 'int' = 7) -> 'dict[str, Any]'` | `crypto_stat_arb.benchmark.run_benchmark` | RESEARCH | none (not on a session path) |
 
-Total public names: 1252.
+Total public names: 1255.
 
 ## Every source file of src/crypto_stat_arb and src/new_backtest (U4)
 

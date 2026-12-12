@@ -106,9 +106,27 @@ class OptexecKeys11Dec(unittest.TestCase):
         raw["sor"] = {"parent": {"one_leg": True, "hedge_ratio": 0.0}}
         self.assertEqual(unknown_keys(raw), [])
 
+    def test_block_g_eta0_basis_is_a_known_settings_key_and_a_misspelling_is_refused(self):
+        """Block G, 11 Dec (G8): eta0_basis is a known key of both settings blocks (HEDGE_ADAPTIVE_OPTIONAL is the schema of execution.hedge.adaptive_schedule_settings;
+        ADAPTIVE_SETTINGS_OPTIONAL of sor.parent.algo.adaptive_settings, which config_schema keeps as ANY and the session checks); a misspelling is refused."""
+        from crypto_stat_arb.ems.config import HEDGE_ADAPTIVE_OPTIONAL, ExecutionConfig, ExecutionConfigError
+        from crypto_stat_arb.ems.venue_selector import ADAPTIVE_SETTINGS_OPTIONAL
+        self.assertIn("eta0_basis", HEDGE_ADAPTIVE_OPTIONAL)
+        self.assertIn("eta0_basis", ADAPTIVE_SETTINGS_OPTIONAL)
+        st = {"normal_horizon_s": 2.0, "eta0": 1.0, "sigma0": 1.0, "dt_s": 1.0, "round_trip_s": 0.5, "label": "x"}
+        basis = {"dt_s": 1.0, "venue": "BINANCE", "side": "both", "quantity_rule": "x", "days": ["2026-10-29"]}
+        ExecutionConfig(hedge={"adaptive_schedule": "shadow", "adaptive_schedule_settings": {**st, "eta0_basis": basis}})
+        with self.assertRaises(ExecutionConfigError):
+            ExecutionConfig(hedge={"adaptive_schedule": "shadow", "adaptive_schedule_settings": {**st, "eta0_bases": basis}})
+        with self.assertRaises(ExecutionConfigError):
+            ExecutionConfig(hedge={"adaptive_schedule": "shadow", "adaptive_schedule_settings": {**st, "eta0_basis": {**basis, "dt": 1.0}}})
+        raw = shipped("research")
+        raw["sor"] = {"parent": {"algo": {"adaptive": "shadow", "adaptive_settings": {"eta0_basis": basis}}}}
+        self.assertEqual(unknown_keys(raw), [])
+
     def test_absent_in_every_profile(self):
         import yaml
         for path in sorted((ROOT / "profiles").glob("*.yaml")):
             text = path.read_text()
-            for key in ("adaptive_schedule", "one_leg"):
+            for key in ("adaptive_schedule", "one_leg", "eta0_basis"):
                 self.assertNotIn(key, text, f"{path.name}: {key}")

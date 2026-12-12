@@ -184,6 +184,21 @@ class C1DateRegister(unittest.TestCase):
         from new_backtest import impact_fit as F
         F.assert_final_score_allowed("2027-01-15")
 
+    def test_g6_every_controller_fit_window_is_registered_and_refused_as_a_holdout(self):
+        """Block G, 11 Dec (G6): the days used to fit or select controller inputs (29 and 30 Oct, the N6 fit window 2 Dec 19:32 to 3 Dec 17:56 UTC) are registered and refused as a holdout;
+        a holdout interval after the fit window on the same day (N6's 3-4 Dec from 18:01 UTC) and an unregistered day are allowed."""
+        from new_backtest import impact_fit as F
+        self.assertEqual([r["use"] for r in F.CONTROLLER_FIT_REGISTER], ["FIT", "SELECT and FIT", "FIT"])
+        for name, a, b in (("2026-10-29", None, None), ("2026-10-30", None, None), ("2026-12-02", None, None), ("2026-12-03", None, None),
+                           ("2026-12-03", "2026-12-03T17:00:00", "2026-12-04T17:00:00"), ("rec3v_2026-12-02", "2026-12-02T20:00:00", "2026-12-02T21:00:00")):
+            with self.subTest(name=name, a=a), self.assertRaises(ValueError):
+                F.assert_final_score_allowed(name, a, b)
+        with self.assertRaisesRegex(ValueError, "refused as a holdout"):
+            F.assert_final_score_allowed("2026-12-02")
+        F.assert_final_score_allowed("2026-12-03", "2026-12-03T18:01:00", "2026-12-04T18:01:00")     # N6 held out, after the fit window and its embargo
+        F.assert_final_score_allowed("2026-12-07", "2026-12-07T07:34:00", "2026-12-08T07:34:00")
+        F.assert_final_score_allowed("2026-12-04")
+
     def test_sigma_and_v_must_come_from_the_windows_the_curve_was_fitted_on(self):
         from new_backtest import impact_fit as F
         with self.assertRaisesRegex(ValueError, "leak"):

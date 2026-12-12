@@ -1113,7 +1113,7 @@ class HedgeLegControllerOrder11Dec(Base):
     the hedge BUYS on BINANCE (lot 0.001, minimum 0.001 / USD 5). The BINANCE asks are 0.004 @ 60000.00, 0.004 @ 60000.10, 1 @ 60000.20 (eta from the walk). Residual clock 5 s (the OMS default),
     no breaker limit unless given, round trip 0.5 s: the hedge deadline is 4.5 s after the maker fill; one decision per second."""
 
-    SET = {"normal_horizon_s": 2.0, "eta0": 1.0, "sigma0": 1.0, "dt_s": 1.0, "round_trip_s": 0.5, "label": "test 11 Dec (hand-calculated)"}
+    SET = {"normal_horizon_s": 2.0, "eta0": 1.0, "sigma0": 1.0, "dt_s": 1.0, "round_trip_s": 0.5, "eta0_basis": {"dt_s": 1.0, "venue": "BINANCE", "side": "both", "quantity_rule": "test: the hedge quantity left", "days": ["2026-10-29"]}, "label": "test 11 Dec (hand-calculated)"}
 
     def policy(self, mode="enforce", breaker=None, **extra):
         return HedgePolicy(adaptive_schedule=mode, adaptive_settings={**self.SET, **extra}, adaptive_breaker_net_exposure_s=breaker)
@@ -1195,6 +1195,91 @@ class HedgeLegControllerOrder11Dec(Base):
         self.assertEqual(self.qtys(), [Decimal("0.01")])
         self.assertEqual(self.oms._hedge_sched, {})
         self.assertEqual(self.oms.adaptive_stats["one_shot"], 1)
+
+    # ---- Block G, 11 Dec: G8 (eta0 basis), G1e (path), G5 (outright only) on the hedge leg ----
+    MIDS = (60000.0, 60001.0, 60000.0, 60002.0, 60001.0, 60000.0, 60001.0)
+
+    def _sigma0_eta0(self, dt=1.0):
+        from crypto_stat_arb.ems.venue_selector import book_eta
+        from crypto_stat_arb.strategies.edge import AdverseFeatures
+        tr = AdverseFeatures(30.0)
+        for t, m in enumerate(self.MIDS):
+            tr.on_mid("BINANCE", float(t), m)
+        return tr.vol_abs("BINANCE"), book_eta([(60000.00, 0.004), (60000.10, 0.004), (60000.20, 1.0)], 0.01, dt)["eta"]   # the asks a BUY hedge of 0.01 walks
+
+    def test_g8d_t_star_equals_t0_on_the_stated_basis(self):
+        """eta0 = book_eta of the BINANCE asks at q 0.01 (the whole hedge: the controller's quantity rule) and dt 1 s; sigma0 = the 30 s sigma of the same mids. T* = T0 = 2 s to 1e-9."""
+        sigma0, eta0 = self._sigma0_eta0()
+        self.start("shadow", mids=self.MIDS, eta0=eta0, sigma0=sigma0)
+        (row,) = self.rows()
+        self.assertLess(abs(row["T_star_s"] - 2.0), 1e-9)
+        self.assertEqual((row["eta0_basis"]["check"], row["eta0_basis"]["own"], row["path"]), ("matches", {"dt_s": 1.0, "venues": ["BINANCE"], "side": "ask"}, "sinh"))
+
+    def test_g8a_eta0_on_another_dt_is_recorded_as_a_mismatch_and_moves_t_star(self):
+        """eta0 measured at dt 0.5 s, the controller at 1 s: eta / eta0 = 2, T* = T0 sqrt(2) = 2.828427 s (hand). The row records the mismatch; enforce is refused."""
+        import math
+        sigma0, eta05 = self._sigma0_eta0(0.5)
+        basis = {**self.SET["eta0_basis"], "dt_s": 0.5}
+        self.start("shadow", mids=self.MIDS, eta0=eta05, sigma0=sigma0, eta0_basis=basis)
+        (row,) = self.rows()
+        self.assertAlmostEqual(row["T_star_s"], 2.0 * math.sqrt(2.0), places=9)
+        self.assertEqual(row["eta0_basis"]["check"], "mismatch")
+        with self.assertRaisesRegex(ValueError, r"enforce refused: mismatch: dt_s 0.5 \(basis\) vs 1 \(controller\)"):
+            self.build(policy=self.policy("enforce", eta0_basis=basis))
+
+    def test_g8bc_enforce_needs_its_basis_and_a_decision_off_it_sends_the_whole_hedge(self):
+        from crypto_stat_arb.ems.config import ExecutionConfig
+        no_basis = {k: v for k, v in self.SET.items() if k != "eta0_basis"}
+        for st, why in ((no_basis, "eta0 basis not stated"), ({**self.SET, "eta0_basis": {**self.SET["eta0_basis"], "dt_s": 2.0}}, "dt_s 2 .basis. vs 1")):
+            with self.subTest(why=why):
+                with self.assertRaisesRegex(ValueError, why):
+                    self.build(policy=HedgePolicy(adaptive_schedule="enforce", adaptive_settings=st))
+                with self.assertRaisesRegex(Exception, why):
+                    ExecutionConfig(hedge={"tactic": "IOC_CAPPED", "cap": "touch_slack", "slack_bps_floor": 5.0, "adaptive_schedule": "enforce", "adaptive_schedule_settings": st})
+                ExecutionConfig(hedge={"tactic": "IOC_CAPPED", "cap": "touch_slack", "slack_bps_floor": 5.0, "adaptive_schedule": "shadow", "adaptive_schedule_settings": st})
+        self.start("shadow", mids=self.MIDS, **{"eta0_basis": {**self.SET["eta0_basis"], "side": "bid"}})       # a BUY hedge walks asks: recorded, not refused
+        (row,) = self.rows()
+        self.assertEqual(row["eta0_basis"]["check"], "mismatch")
+        self.assertIn("side bid (basis) vs ask", row["eta0_basis"]["mismatch"][0])
+        self.start("enforce", mids=self.MIDS, **{"eta0_basis": {**self.SET["eta0_basis"], "side": "bid"}})      # enforce on a one-sided basis: this BUY hedge is today's single hedge
+        self.run_out()
+        (row,) = self.rows()
+        self.assertEqual((self.qtys(), row["send"]), ([Decimal("0.01")], "0.01"))
+        self.assertTrue(row["binding"].startswith("eta0 basis does not match this decision (side bid (basis) vs ask"))
+        self.start("enforce", mids=self.MIDS, **{"eta0_basis": {**self.SET["eta0_basis"], "side": "ask"}})      # the matching side: the controller's children (as test_enforce_hand_calculated)
+        self.run_out()
+        self.assertGreater(len(self.qtys()), 1)
+
+    def test_g1e_enforce_refused_on_a_non_linear_horizon(self):
+        df = {"b": 2.9, "delta": 0.44, "band_bps": 10.0, "qd_max": 1.685, "status": "OBSERVATIONAL", "source": "N3a"}
+        for extra in ({"delta": 0.5}, {"eta_source": "book_fit", "depth_form": df}):
+            with self.subTest(extra=extra), self.assertRaisesRegex(ValueError, "sinh path, non-linear horizon"):
+                self.build(policy=self.policy("enforce", **extra))
+        self.start("shadow", mids=self.MIDS, delta=0.5)
+        self.assertEqual(self.rows()[0]["path"], "sinh path, non-linear horizon")
+
+    def test_g3a_every_estimate_in_the_hedge_record_carries_its_contract(self):
+        """Block G, 11 Dec (G3a), the hedge leg: the same seven fields; a depth form past the displayed book carries its own status and source, the live walk says LIVE."""
+        self.start("shadow", mids=self.MIDS)
+        (row,) = self.rows()
+        est = row["estimates"]
+        self.assertEqual(set(est), {"eta0", "sigma0", "lambda", "eta", "sigma"})
+        for r in est.values():
+            self.assertEqual(set(r), {"value", "unit", "source", "fit_days", "interval", "status", "basis"})
+        self.assertEqual((est["eta"]["value"], est["eta"]["source"], est["eta"]["status"], est["eta"]["basis"]["side"]), (row["eta_used"], "book_walk", "LIVE", "ask"))
+        self.assertEqual((est["eta0"]["basis"], est["sigma"]["basis"]), (self.SET["eta0_basis"], {"risk_basis": "outright"}))
+        df = {"b": 2.9, "delta": 0.44, "band_bps": 10.0, "qd_max": 1.685, "status": "OBSERVATIONAL", "source": "N3a"}
+        self.start("shadow", mids=self.MIDS, eta_source="book_fit", depth_form=df)      # the walk reaches its level inside the book or not: either way the row names the source it used
+        (row,) = self.rows()
+        want = ("depth_form: N3a", "OBSERVATIONAL") if row["eta_from"] == "depth_form" else ("book_walk", "LIVE")
+        self.assertEqual((row["estimates"]["eta"]["source"], row["estimates"]["eta"]["status"], row["estimates"]["depth_form"]["status"]), (*want, "OBSERVATIONAL"))
+
+    def test_g5_a_gap_basis_is_refused_on_a_hedge_leg(self):
+        from crypto_stat_arb.ems.config import ExecutionConfig
+        for mode in ("shadow", "enforce"):
+            with self.subTest(mode=mode), self.assertRaisesRegex(Exception, "risk_basis outright only"):
+                ExecutionConfig(hedge={"tactic": "IOC_CAPPED", "cap": "touch_slack", "slack_bps_floor": 5.0, "adaptive_schedule": mode,
+                                       "adaptive_schedule_settings": {**self.SET, "risk_basis": "gap"}})
 
     def test_shadow_records_beside_what_was_sent_and_changes_no_order(self):
         off = HedgeLegControllerOrder11Dec(methodName="test_shadow_records_beside_what_was_sent_and_changes_no_order").start("off")
