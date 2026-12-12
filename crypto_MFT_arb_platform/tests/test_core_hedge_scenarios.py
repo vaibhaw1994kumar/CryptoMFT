@@ -1297,7 +1297,7 @@ class HedgeDustCarry(Scenario):
         self.assertEqual(self.plan.residual_base, Decimal("0"))
         self.assertEqual(len(self.events_of("HEDGE_DUST_CLEARED")), 1)
 
-    ADAPTIVE = {"normal_horizon_s": 60.0, "eta0": 1.0, "sigma0": 1.0, "dt_s": 1.0, "round_trip_s": 0.5, "eta0_basis": {"dt_s": 1.0, "venue": "BINANCE", "side": "both", "quantity_rule": "test: the hedge quantity left", "days": ["2026-10-29"]}, "fixed_inputs": True, "label": "test 11 Dec (ASSUMED)"}   # the one-level book gives no eta
+    ADAPTIVE = {"normal_horizon_s": 60.0, "eta0": 1.0, "sigma0": 1.0, "dt_s": 1.0, "round_trip_s": 0.5, "eta0_basis": {"dt_s": 1.0, "venue": "BINANCE", "side": "both", "quantity_rule": "test: the hedge quantity left", "days": ["2026-10-29"]}, "sigma0_basis": "outright", "fixed_inputs": True, "label": "test 11 Dec (ASSUMED)"}   # the one-level book gives no eta
 
     def _adaptive_dust_run(self, mode):
         """Optimal-execution order of 11 Dec: the hedge-leg controller with dust carry on (as v1_20 / v1_22): a carried 0.04, then a fill whose hedge takes it in (own 0.26 + 0.04 = 0.30).

@@ -1113,7 +1113,7 @@ class HedgeLegControllerOrder11Dec(Base):
     the hedge BUYS on BINANCE (lot 0.001, minimum 0.001 / USD 5). The BINANCE asks are 0.004 @ 60000.00, 0.004 @ 60000.10, 1 @ 60000.20 (eta from the walk). Residual clock 5 s (the OMS default),
     no breaker limit unless given, round trip 0.5 s: the hedge deadline is 4.5 s after the maker fill; one decision per second."""
 
-    SET = {"normal_horizon_s": 2.0, "eta0": 1.0, "sigma0": 1.0, "dt_s": 1.0, "round_trip_s": 0.5, "eta0_basis": {"dt_s": 1.0, "venue": "BINANCE", "side": "both", "quantity_rule": "test: the hedge quantity left", "days": ["2026-10-29"]}, "label": "test 11 Dec (hand-calculated)"}
+    SET = {"normal_horizon_s": 2.0, "eta0": 1.0, "sigma0": 1.0, "dt_s": 1.0, "round_trip_s": 0.5, "eta0_basis": {"dt_s": 1.0, "venue": "BINANCE", "side": "both", "quantity_rule": "test: the hedge quantity left", "days": ["2026-10-29"]}, "sigma0_basis": "outright", "label": "test 11 Dec (hand-calculated)"}
 
     def policy(self, mode="enforce", breaker=None, **extra):
         return HedgePolicy(adaptive_schedule=mode, adaptive_settings={**self.SET, **extra}, adaptive_breaker_net_exposure_s=breaker)
@@ -1227,10 +1227,14 @@ class HedgeLegControllerOrder11Dec(Base):
         with self.assertRaisesRegex(ValueError, r"enforce refused: mismatch: dt_s 0.5 \(basis\) vs 1 \(controller\)"):
             self.build(policy=self.policy("enforce", eta0_basis=basis))
 
-    def test_g8bc_enforce_needs_its_basis_and_a_decision_off_it_sends_the_whole_hedge(self):
+    def test_g8bc_enforce_needs_a_pooled_basis_and_a_one_sided_one_is_refused_at_start(self):
         from crypto_stat_arb.ems.config import ExecutionConfig
         no_basis = {k: v for k, v in self.SET.items() if k != "eta0_basis"}
-        for st, why in ((no_basis, "eta0 basis not stated"), ({**self.SET, "eta0_basis": {**self.SET["eta0_basis"], "dt_s": 2.0}}, "dt_s 2 .basis. vs 1")):
+        for st, why in ((no_basis, "eta0 basis not stated"), ({**self.SET, "eta0_basis": {**self.SET["eta0_basis"], "dt_s": 2.0}}, "dt_s 2 .basis. vs 1"),
+                        ({**self.SET, "eta0_basis": {**self.SET["eta0_basis"], "side": "bid"}}, "side bid .basis. vs both"),       # owner 12 Dec: strict, a hedge leg walks either side
+                        ({**self.SET, "eta0_basis": {**self.SET["eta0_basis"], "side": "ask"}}, "side ask .basis. vs both"),
+                        ({k: v for k, v in self.SET.items() if k != "sigma0_basis"}, "sigma0 basis not stated"),                    # owner 12 Dec: the risk sigma0 measured
+                        ({**self.SET, "sigma0_basis": "gap"}, "sigma0 basis gap .stated. vs outright")):
             with self.subTest(why=why):
                 with self.assertRaisesRegex(ValueError, why):
                     self.build(policy=HedgePolicy(adaptive_schedule="enforce", adaptive_settings=st))
@@ -1241,12 +1245,12 @@ class HedgeLegControllerOrder11Dec(Base):
         (row,) = self.rows()
         self.assertEqual(row["eta0_basis"]["check"], "mismatch")
         self.assertIn("side bid (basis) vs ask", row["eta0_basis"]["mismatch"][0])
-        self.start("enforce", mids=self.MIDS, **{"eta0_basis": {**self.SET["eta0_basis"], "side": "bid"}})      # enforce on a one-sided basis: this BUY hedge is today's single hedge
-        self.run_out()
-        (row,) = self.rows()
-        self.assertEqual((self.qtys(), row["send"]), ([Decimal("0.01")], "0.01"))
-        self.assertTrue(row["binding"].startswith("eta0 basis does not match this decision (side bid (basis) vs ask"))
-        self.start("enforce", mids=self.MIDS, **{"eta0_basis": {**self.SET["eta0_basis"], "side": "ask"}})      # the matching side: the controller's children (as test_enforce_hand_calculated)
+        self.assertEqual(row["sigma0_basis"], {"stated": "outright", "own": "outright", "check": "matches"})
+        self.start("shadow", mids=self.MIDS, sigma0_basis="gap")                           # the 11 Dec smoke's fault: a gap sigma0 on an outright controller; recorded, not refused
+        self.assertEqual(self.rows()[0]["sigma0_basis"]["check"], "sigma0 basis gap (stated) vs outright (controller)")
+        with self.assertRaisesRegex(Exception, "sigma0_basis must be one of"):
+            ExecutionConfig(hedge={"tactic": "IOC_CAPPED", "cap": "touch_slack", "slack_bps_floor": 5.0, "adaptive_schedule": "shadow", "adaptive_schedule_settings": {**self.SET, "sigma0_basis": "price"}})
+        self.start("enforce", mids=self.MIDS)                                              # a pooled basis: the controller's children (as test_enforce_hand_calculated)
         self.run_out()
         self.assertGreater(len(self.qtys()), 1)
 
@@ -1268,6 +1272,7 @@ class HedgeLegControllerOrder11Dec(Base):
             self.assertEqual(set(r), {"value", "unit", "source", "fit_days", "interval", "status", "basis"})
         self.assertEqual((est["eta"]["value"], est["eta"]["source"], est["eta"]["status"], est["eta"]["basis"]["side"]), (row["eta_used"], "book_walk", "LIVE", "ask"))
         self.assertEqual((est["eta0"]["basis"], est["sigma"]["basis"]), (self.SET["eta0_basis"], {"risk_basis": "outright"}))
+        self.assertEqual(est["sigma0"]["basis"], {"risk_basis": "outright"})
         df = {"b": 2.9, "delta": 0.44, "band_bps": 10.0, "qd_max": 1.685, "status": "OBSERVATIONAL", "source": "N3a"}
         self.start("shadow", mids=self.MIDS, eta_source="book_fit", depth_form=df)      # the walk reaches its level inside the book or not: either way the row names the source it used
         (row,) = self.rows()

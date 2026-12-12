@@ -5,9 +5,10 @@
 #   eta0 2.5584608299623665e-06 (book_eta on the BINANCE bids, dt 0.5 s, q = the whole hedge left), sigma0 0.0018257418583488933 (BINANCE mid, 1 s changes over 30 s, outright).
 #   T0 60 s, dt 0.5 s, round trip 0.1 s: ASSUMED, as the 11 Dec t60 arms. eta0_basis {dt_s 0.5, BINANCE, bid, the whole hedge left, 2026-10-29}.
 # Smoke mechanics only: no verdict is read from these two runs (G7: no comparison is read before PREREGISTRATION_G.md is committed). EXPLORATORY, simulated fills.
-# Usage (from Newproject/): run_g8f.sh shadow_t60 | enforce_t60
-ARM=$1; cd crypto_MFT_arb_platform || exit 2; OUT=../out/integration/block_g_11dec/g8f; F=../out/integration/sor_desk_5dec/funding_29oct
-HA='{"normal_horizon_s":60.0,"eta0":2.5584608299623665e-06,"sigma0":0.0018257418583488933,"dt_s":0.5,"round_trip_s":0.1,"label":"Block G 11 Dec G8f: eta0 sigma0 OBSERVATIONAL from the 11 Dec smoke HEDGE_ADAPTIVE shadow rows (n 2, 29 Oct 09:59 UTC); T0 60 s, dt 0.5 s, round trip 0.1 s ASSUMED","eta0_basis":{"dt_s":0.5,"venue":"BINANCE","side":"bid","quantity_rule":"the whole hedge left at the decision","days":["2026-10-29"]}}'
+# 12 Dec (owner): sigma0_basis outright stated; a one-sided eta0_basis is refused in enforce on a hedge leg, so enforce_t60 no longer starts (its stored run is of 11 Dec, core 085b6c6).
+# Usage (from Newproject/): [OUT=another folder, relative to crypto_MFT_arb_platform/ or absolute] run_g8f.sh shadow_t60 | enforce_t60
+ARM=$1; cd crypto_MFT_arb_platform || exit 2; OUT=${OUT:-../out/integration/block_g_11dec/g8f}; F=../out/integration/sor_desk_5dec/funding_29oct
+HA='{"normal_horizon_s":60.0,"eta0":2.5584608299623665e-06,"sigma0":0.0018257418583488933,"dt_s":0.5,"round_trip_s":0.1,"sigma0_basis":"outright","label":"Block G 11 Dec G8f: eta0 sigma0 OBSERVATIONAL from the 11 Dec smoke HEDGE_ADAPTIVE shadow rows (n 2, 29 Oct 09:59 UTC); T0 60 s, dt 0.5 s, round trip 0.1 s ASSUMED","eta0_basis":{"dt_s":0.5,"venue":"BINANCE","side":"bid","quantity_rule":"the whole hedge left at the decision","days":["2026-10-29"]}}'
 BASE='"side":"buy","target_usd":25000,"purpose":"entry","duration_s":600,"lookback_s":60,"cost_band_bps":15,"start_after_s":60,"reserve_at_admission":true,"admission_limits":true'
 TWAP='"name":"twap","slices":5,"jitter_seed":7,"behind_ioc":true'
 case $ARM in

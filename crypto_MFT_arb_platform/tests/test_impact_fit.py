@@ -199,6 +199,19 @@ class C1DateRegister(unittest.TestCase):
         F.assert_final_score_allowed("2026-12-07", "2026-12-07T07:34:00", "2026-12-08T07:34:00")
         F.assert_final_score_allowed("2026-12-04")
 
+    def test_g6_the_final_holdout_is_blocked_by_whole_days(self):
+        """Owner, 12 Dec: by hours for N6, by whole UTC days for the final holdout. 3 Dec 18:01 on is free of the fit window by the hour and refused as a final holdout; 4 Dec is free both ways."""
+        from new_backtest import impact_fit as F
+        late3 = ("2026-12-03", "2026-12-03T18:01:00", "2026-12-04T18:01:00")
+        F.assert_final_score_allowed(*late3)
+        for a in (late3, ("2026-12-01", "2026-12-01T12:00:00", "2026-12-02T01:00:00"), ("2026-12-03",)):      # 1 to 2 Dec touches 2 Dec, whose fit window starts at 19:32
+            with self.subTest(a=a), self.assertRaisesRegex(ValueError, "refused as a holdout"):
+                F.assert_final_score_allowed(*a, final_holdout=True)
+        F.assert_final_score_allowed("2026-12-01", "2026-12-01T12:00:00", "2026-12-02T00:00:00", final_holdout=True)      # ends at midnight: 2 Dec is not touched
+        F.assert_final_score_allowed("2026-12-04", "2026-12-04T00:00:00", "2026-12-05T00:00:00", final_holdout=True)
+        with self.assertRaisesRegex(ValueError, "DATE_REGISTER"):                          # a spent day inside the interval, not only the day in the name
+            F.assert_final_score_allowed("2027-01-01", "2026-04-12T12:00:00", "2026-04-13T12:00:00", final_holdout=True)
+
     def test_sigma_and_v_must_come_from_the_windows_the_curve_was_fitted_on(self):
         from new_backtest import impact_fit as F
         with self.assertRaisesRegex(ValueError, "leak"):
@@ -1479,6 +1492,81 @@ class N6MultiDay11Dec(unittest.TestCase):
         self.assertEqual(c["summary"]["h1"]["table"]["completion"], 1.0)
         json.dumps(doc, default=float)
 
+
+
+    # Block G, 12 Dec (owner: "go with your recommendation"): the four approved research functions
+    def test_block_g_exact_path_at_delta_1_is_the_sinh_path_over_the_time_left(self):
+        """Almgren-Chriss at delta 1: kappa = sqrt(lam sigma^2 / eta), x(t) = X sinh(kappa (H - t)) / sinh(kappa H), c = lam sigma^2 X^2 / sinh(kappa H)^2. To 1e-9 of X."""
+        import math
+        from new_backtest.impact_fit import exact_path_rate
+        for sigma, eta, lam, H in ((0.004, 0.0009567, 5e-5, 3600.0), (0.1, 2.0, 50.0, 10.0), (1.0, 1.0, 1.0, 5.0)):
+            k = math.sqrt(lam * sigma ** 2 / eta)
+            r = exact_path_rate(100.0, H, H / 10.0, sigma, eta, lam, 1.0)
+            want = [100.0 * math.sinh(k * (H - i * H / 10.0)) / math.sinh(k * H) for i in range(11)]
+            self.assertLess(max(abs(x - w) for x, w in zip(r["path"], want)), 1e-9 * 100.0)
+            self.assertAlmostEqual(r["c"] / (lam * sigma ** 2 * 1e4 / math.sinh(k * H) ** 2), 1.0, places=9)
+
+    def test_block_g_exact_path_hand_case_at_delta_one_half(self):
+        """lam sigma^2 = 1, eta 2, delta 0.5 (delta eta = 1), X 1, c 1: v(x) = (x^2 + 1)^(2/3). The time left is the integral of (1 + x^2)^(-2/3) from 0 to 1. By hand, Simpson with h 0.25:
+        ordinates 1, 0.960390, 0.861774, 0.742660, 0.629961; (0.25 / 3)(1 + 4 x 1.703050 + 2 x 0.861774 + 0.629961) = 0.847142. So at 0.847142 s left: c = 1, first rate 2^(2/3) = 1.587401."""
+        from new_backtest.impact_fit import exact_path_rate
+        r = exact_path_rate(1.0, 0.847142, 0.1, 1.0, 2.0, 1.0, 0.5)
+        self.assertAlmostEqual(r["c"], 1.0, places=3)
+        self.assertAlmostEqual(r["rate0"], 1.587401, places=3)
+
+    def test_block_g_exact_path_c_falls_with_the_deadline_and_children_sum_to_x(self):
+        from new_backtest.impact_fit import exact_path_rate
+        for delta in (1.0, 0.8, 0.5, 0.44):
+            cs = []
+            for H in (0.1, 0.5, 1.0, 2.0, 5.0, 10.0, 25.0):
+                r = exact_path_rate(7.0, H, H / 9.5, 1.0, 1.0, 1.0, delta)            # not a whole number of slices: the last one is shorter
+                cs.append(r["c"])
+                self.assertEqual(len(r["children"]), 10)
+                self.assertGreaterEqual(min(r["children"]), 0.0)
+                self.assertAlmostEqual(sum(r["children"]), 7.0, places=12)
+            self.assertTrue(all(a > b > 0 for a, b in zip(cs, cs[1:])), (delta, cs))
+        even = exact_path_rate(12.0, 12.0, 3.0, 0.0, 0.5, 1.0, 0.5)                    # no risk: the even split, rate X / H
+        self.assertEqual((even["children"], even["rate0"]), ([3.0] * 4, 1.0))
+
+    def test_block_g_error_table_hand_cases(self):
+        """No risk: both paths are the even split, cost = X eta v^delta = 12 x 0.5 x 1 = 6 and no difference at any delta. With risk at delta 1 and T* above the time left the code's path is the exact one up
+        to the discrete urgency; with T* below the time left (kappa H 5, T* = 0.346 H) the code sends more first than the exact path."""
+        from new_backtest.impact_fit import g1c_error_table
+        base = {"kind": "test", "x": 12.0, "time_left_s": 12.0, "dt_s": 1.0, "eta": 0.5, "lam": 1.0, "lot": 0.1, "mid": 100.0}
+        for delta in (1.0, 0.5):
+            (row,) = g1c_error_table([{**base, "sigma": 0.0}], deltas=(delta,))
+            self.assertAlmostEqual(row["cost_exact"], 6.0, places=9)
+            self.assertAlmostEqual(row["first_child_diff_pct"], 0.0, places=9)
+            self.assertAlmostEqual(row["cost_diff_pct"], 0.0, places=9)
+        near, far = (g1c_error_table([{**base, "sigma": (0.5 * (kh / 12.0) ** 2) ** 0.5}], deltas=(1.0,))[0] for kh in (1.0, 5.0))      # sigma^2 = eta kappa^2 (lam 1)
+        self.assertLess(abs(near["first_child_diff_pct"]), 0.05)
+        self.assertLess(abs(near["cost_diff_pct"]), 0.01)
+        self.assertGreater(far["first_child_diff_pct"], 0.5)
+        self.assertGreater(far["cost_diff_pct"], 0.0)
+
+    def test_block_g_depth_form_check_by_hand(self):
+        """One book: bids 100 x 1, 99.95 x 3 (5 bps away, inside the 10 bps band), asks the mirror image; q 2. Walk: (100 + 99.95) / 2 = 99.975, 0.025 from the touch = 2.4988 bps of the mid 100.05.
+        Form at b 2, delta 1, D 4: 2 x 0.5 / 2 = 0.5 bps. q 9 is past the book: no row, counted."""
+        import numpy as np
+        from new_backtest.impact_fit import g3b_depth_form_check
+        tape = {"t": np.array([0.0]), "bid_px": np.array([[100.0, 99.95]]), "bid_qty": np.array([[1.0, 3.0]]), "ask_px": np.array([[100.1, 100.15]]), "ask_qty": np.array([[1.0, 3.0]])}
+        r = g3b_depth_form_check(tape, (2.0, 9.0), {"b": 2.0, "delta": 1.0, "band_bps": 10.0, "qd_max": 5.0})
+        self.assertAlmostEqual(r["cells"][0]["walk_mean"], 0.025 / 100.05 * 1e4, places=6)
+        self.assertAlmostEqual(r["cells"][0]["form_mean"], 0.5, places=12)
+        self.assertEqual((r["cells"][0]["n"], r["cells"][1]["n"], r["why_not"]), (2, 0, {"walk_short@9": 2}))
+        self.assertEqual(r["shown_over_band_min"], 1.0)                                 # the whole book is inside the band
+
+    def test_block_g_hedge_eta_medians_by_size(self):
+        import json, pathlib, tempfile
+        from new_backtest.impact_fit import g8e_hedge_eta_medians
+        row = lambda q, eta, sigma, ts: {"event_type": "HEDGE_ADAPTIVE", "mode": "shadow", "remaining": q, "eta_used": eta, "sigma": sigma, "ts_ns": ts, "dt_s": 0.5}
+        with tempfile.TemporaryDirectory() as d:
+            f = pathlib.Path(d) / "routing_events.jsonl"
+            f.write_text("\n".join(json.dumps(r) for r in (row("0.50", 1.0, 2.0, 1_000_000_000), row("0.50", 3.0, 4.0, 2_000_000_000), row("1.50", 5.0, None, 2_000_000_001),
+                                                            {**row("0.50", 9.0, 9.0, 3), "mode": "enforce"}, {"event_type": "FILL"})) + "\n")
+            r = g8e_hedge_eta_medians([f])
+        self.assertEqual([(c["size"], c["n"], c["eta_median"], c["sigma_median"]) for c in r["cells"]], [(0.5, 2, 2.0, 3.0), (1.5, 1, 5.0, None)])
+        self.assertEqual((r["rows"], r["book_instants"], r["status"]), (3, 2, "OBSERVATIONAL, INSUFFICIENT"))
 
 
 class N3Holdout11Dec(unittest.TestCase):

@@ -3354,7 +3354,7 @@ class SorPart7Fix(unittest.TestCase):
         df = {"b": 2.9, "delta": 0.44, "band_bps": 10.0, "qd_max": 1.685, "status": "OBSERVATIONAL", "source": "N3a"}
         lt = {"g": 0.5, "m_min": 0.5, "m_max": 2.0, "half_life_s": 10.0, "jump_band": 0.5, "label": "ASSUMED"}
         dd = {"mode": "use", "rate_bps_per_s": 0.14, "window_s": 10.0, "bps_at_delay": 0.034, "delay_ms": 5.0, "label": "N3b"}
-        good = {**good, "eta0_basis": self.PAIR_BASIS}                                       # G8 (Block G): enforce needs the eta0 basis, on the parent's own basis (_basis_fake)
+        good = {**good, "eta0_basis": self.PAIR_BASIS, "sigma0_basis": "gap"}                                       # G8 (Block G): enforce needs the eta0 basis, on the parent's own basis (_basis_fake)
         for algo in ({"adaptive": "enforce", "adaptive_settings": {**good, "risk_source": "measured"}},
                      {"adaptive": "enforce", "adaptive_settings": {**good, "risk_source": "measured", "risk_table": rt}},
                      {"adaptive": "shadow", "adaptive_settings": {**good, "eta_source": "book_fit", "depth_form": df}},      # G1e (Block G): book_fit is shadow only until G1
@@ -3402,7 +3402,7 @@ class SorPart7Fix(unittest.TestCase):
             with self.assertRaises(ValueError, msg=str(algo)):
                 TradingSession._sor_adaptive_check(SimpleNamespace(), cfg, algo, 300.0)
         TradingSession._sor_adaptive_check(self._basis_fake(), SimpleNamespace(origin="profile:perp_perp_maker_taker_v1_22"),
-                                           {"adaptive": "enforce", "adaptive_settings": {**good, "eta0_basis": self.PAIR_BASIS}}, 300.0)   # G8: with its basis
+                                           {"adaptive": "enforce", "adaptive_settings": {**good, "eta0_basis": self.PAIR_BASIS, "sigma0_basis": "gap"}}, 300.0)   # G8: with its basis
 
     def test_s1_registry_rows(self):
         from new_backtest.profiles import SWITCHES
@@ -3412,7 +3412,7 @@ class SorPart7Fix(unittest.TestCase):
     def test_g8d_pair_parent_t_star_equals_t0_on_its_own_basis(self):
         """_adaptive_fake: eta0 = book_eta of the BINANCE bids at q 50 and dt 300 s, sigma0 = the tracker's sigma: on the stated basis (dt 300, BINANCE, bid) T* = T0 = 1800 s to 1e-9."""
         from crypto_stat_arb.session import TradingSession
-        sent, recs, fake, p, _s, _e = self._adaptive_fake("shadow", {"risk_basis": "gap", "eta0_basis": self.PAIR_BASIS})
+        sent, recs, fake, p, _s, _e = self._adaptive_fake("shadow", {"risk_basis": "gap", "eta0_basis": self.PAIR_BASIS, "sigma0_basis": "gap"})
         fake._sor_adaptive_vol = SimpleNamespace(vol_abs=lambda key: _s)           # the gap's sigma = sigma0 (the pair parent's own risk basis)
         TradingSession._sor_slice(fake, p, 1_000_000_000)
         ad = recs[-1][1]["adaptive"]
@@ -3455,8 +3455,15 @@ class SorPart7Fix(unittest.TestCase):
             with self.subTest(why=why), self.assertRaisesRegex(ValueError, why):
                 TradingSession._sor_adaptive_check(self._basis_fake(), cfg, {"adaptive": "enforce", "adaptive_settings": st}, 300.0)
             TradingSession._sor_adaptive_check(self._basis_fake(), cfg, {"adaptive": "shadow", "adaptive_settings": st}, 300.0)      # shadow is allowed and records
-        TradingSession._sor_adaptive_check(self._basis_fake(), cfg, {"adaptive": "enforce", "adaptive_settings": {**good, "eta0_basis": {**self.PAIR_BASIS, "side": "both"}}}, 300.0)   # pooled
-        TradingSession._sor_adaptive_check(self._basis_fake(side="sell"), cfg, {"adaptive": "enforce", "adaptive_settings": {**good, "eta0_basis": {**self.PAIR_BASIS, "side": "ask"}}}, 300.0)
+        TradingSession._sor_adaptive_check(self._basis_fake(), cfg, {"adaptive": "enforce", "adaptive_settings": {**good, "sigma0_basis": "gap", "eta0_basis": {**self.PAIR_BASIS, "side": "both"}}}, 300.0)   # pooled
+        TradingSession._sor_adaptive_check(self._basis_fake(side="sell"), cfg, {"adaptive": "enforce", "adaptive_settings": {**good, "sigma0_basis": "gap", "eta0_basis": {**self.PAIR_BASIS, "side": "ask"}}}, 300.0)
+        for sb, why in ((None, "sigma0 basis not stated"), ("outright", "sigma0 basis outright .stated. vs gap")):      # owner 12 Dec: the risk sigma0 measured
+            st = {**good, "eta0_basis": self.PAIR_BASIS, **({"sigma0_basis": sb} if sb else {})}
+            with self.subTest(why=why), self.assertRaisesRegex(ValueError, why):
+                TradingSession._sor_adaptive_check(self._basis_fake(), cfg, {"adaptive": "enforce", "adaptive_settings": st}, 300.0)
+            TradingSession._sor_adaptive_check(self._basis_fake(), cfg, {"adaptive": "shadow", "adaptive_settings": st}, 300.0)
+        with self.assertRaisesRegex(ValueError, "sigma0_basis must be one of"):
+            TradingSession._sor_adaptive_check(self._basis_fake(), cfg, {"adaptive": "shadow", "adaptive_settings": {**good, "sigma0_basis": "price"}}, 300.0)
         for bad in ({**self.PAIR_BASIS, "days": []}, {**self.PAIR_BASIS, "side": "buy"}, {**self.PAIR_BASIS, "dt_s": 0}, {k: v for k, v in self.PAIR_BASIS.items() if k != "venue"},
                     {**self.PAIR_BASIS, "days": ["29 Oct"]}):
             with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "eta0_basis"):
@@ -3464,25 +3471,54 @@ class SorPart7Fix(unittest.TestCase):
         sent, recs, fake, p, _s, _e = self._adaptive_fake("shadow")                          # no basis: the slice record says so
         TradingSession._sor_slice(fake, p, 1_000_000_000)
         self.assertEqual(recs[-1][1]["adaptive"]["eta0_basis"], {"stated": None, "own": {"dt_s": 300.0, "venues": ["BINANCE"], "side": "bid"}, "check": "eta0 basis not stated"})
+        self.assertEqual(recs[-1][1]["adaptive"]["sigma0_basis"]["check"], "sigma0 basis not stated")
 
     def test_g1e_enforce_refused_on_a_non_linear_horizon_and_shadow_records_the_sinh_path(self):
         from crypto_stat_arb.session import TradingSession
         cfg = SimpleNamespace(origin="profile:perp_perp_maker_taker_v1_22")
-        good = {"risk_basis": "gap", "normal_horizon_s": 1800, "eta0": 0.1, "sigma0": 0.05, "label": "ASSUMED", "eta0_basis": self.PAIR_BASIS}
+        good = {"risk_basis": "gap", "normal_horizon_s": 1800, "eta0": 0.1, "sigma0": 0.05, "label": "ASSUMED", "eta0_basis": self.PAIR_BASIS, "sigma0_basis": "gap"}
         df = {"b": 2.9, "delta": 0.44, "band_bps": 10.0, "qd_max": 1.685, "status": "OBSERVATIONAL", "source": "N3a"}
         for extra in ({"delta": 0.5}, {"delta": 0.8}, {"eta_source": "book_fit", "depth_form": df}):
             with self.subTest(extra=extra), self.assertRaisesRegex(ValueError, "sinh path, non-linear horizon"):
                 TradingSession._sor_adaptive_check(self._basis_fake(), cfg, {"adaptive": "enforce", "adaptive_settings": {**good, **extra}}, 300.0)
             TradingSession._sor_adaptive_check(self._basis_fake(), cfg, {"adaptive": "shadow", "adaptive_settings": {**good, **extra}}, 300.0)
-        sent, recs, fake, p, _s, _e = self._adaptive_fake("shadow", {"delta": 0.5, "eta0_basis": self.PAIR_BASIS})
+        sent, recs, fake, p, _s, _e = self._adaptive_fake("shadow", {"delta": 0.5, "eta0_basis": self.PAIR_BASIS, "sigma0_basis": "gap"})
         TradingSession._sor_slice(fake, p, 1_000_000_000)
         self.assertEqual(recs[-1][1]["adaptive"]["path"], "sinh path, non-linear horizon")
+
+    def test_g1d_path_exact_on_the_parent(self):
+        """Block G, 12 Dec (G1d): adaptive_settings.path exact: the G1e refusal is lifted for delta other than 1 with eta from the book; not for book_fit, and not beside another correction of the sinh path."""
+        from crypto_stat_arb.ems.venue_selector import adaptive_child
+        from crypto_stat_arb.session import TradingSession
+        cfg = SimpleNamespace(origin="profile:perp_perp_maker_taker_v1_22")
+        good = {"risk_basis": "gap", "normal_horizon_s": 1800, "eta0": 0.1, "sigma0": 0.05, "label": "ASSUMED", "eta0_basis": self.PAIR_BASIS, "sigma0_basis": "gap"}
+        check = lambda mode, extra, **algo: TradingSession._sor_adaptive_check(self._basis_fake(), cfg, {"adaptive": mode, "adaptive_settings": {**good, **extra}, **algo}, 300.0)
+        check("enforce", {"delta": 0.5, "path": "exact"})
+        check("enforce", {"path": "exact"})
+        lt = {"g": 0.5, "m_min": 0.5, "m_max": 2.0, "half_life_s": 60.0, "jump_band": 1.0, "label": "x"}
+        dd = {"mode": "use", "rate_bps_per_s": 0.1, "window_s": 10.0, "bps_at_delay": 0.0, "delay_ms": 0.0, "label": "x"}
+        df = {"b": 2.9, "delta": 0.44, "band_bps": 10.0, "qd_max": 1.685, "status": "OBSERVATIONAL", "source": "N3a"}
+        with self.assertRaisesRegex(ValueError, "path must be exact"):
+            check("shadow", {"path": "sinh"})
+        for extra, algo in (({"kappa_tau_max": 3.0}, {}), ({"change_band": 0.1}, {}), ({"eta_source": "book_fit", "depth_form": df}, {}), ({}, {"liquidity_timing": lt}), ({}, {"delay_drift": dd})):
+            with self.subTest(extra=extra, algo=algo), self.assertRaisesRegex(ValueError, "path exact is not built with"):
+                check("shadow", {"path": "exact", **extra}, **algo)
+        recs = {}
+        for path in (None, "exact"):
+            sent, rows, fake, p, _s, _e = self._adaptive_fake("shadow", {"delta": 0.5, "eta0_basis": self.PAIR_BASIS, "sigma0_basis": "gap", **({"path": path} if path else {})})
+            TradingSession._sor_slice(fake, p, 1_000_000_000)
+            recs[path] = (sent, rows[-1][1]["adaptive"])
+        ad = recs["exact"][1]
+        self.assertEqual((ad["path"], recs[None][1]["path"]), ("exact", "sinh path, non-linear horizon"))
+        want = adaptive_child(ad["remaining"], ad["time_left_s"], ad["dt_s"], ad["sigma"], ad["eta_used"], ad["lambda"], 0.5, lot=0.1, min_child=ad["min_child"], path="exact")
+        self.assertEqual(ad["child"], want["child"])
+        self.assertEqual(str(recs["exact"][0]), str(recs[None][0]))                         # shadow: what was sent is the same
 
     def test_g3a_every_estimate_in_the_parent_record_carries_its_contract(self):
         """Block G, 11 Dec (G3a): each estimate has the same seven fields; live inputs say LIVE, what a block does not state is "not stated", never invented; the child is unchanged."""
         from crypto_stat_arb.session import TradingSession
         rt = {"var_bps2_per_s": 1.8, "half_life_s": 9.6, "status": "OBSERVATIONAL", "source": "N3c"}
-        for extra, names in (({"eta0_basis": self.PAIR_BASIS}, {"eta0", "sigma0", "lambda", "eta", "sigma"}),
+        for extra, names in (({"eta0_basis": self.PAIR_BASIS, "sigma0_basis": "gap"}, {"eta0", "sigma0", "lambda", "eta", "sigma"}),
                              ({"risk_basis": "gap", "risk_source": "measured", "risk_table": rt}, {"eta0", "sigma0", "lambda", "eta", "sigma", "risk_table"})):
             sent, recs, fake, p, _s, _e = self._adaptive_fake("shadow", extra)
             TradingSession._sor_slice(fake, p, 1_000_000_000)
@@ -3494,10 +3530,10 @@ class SorPart7Fix(unittest.TestCase):
             self.assertEqual((est["eta"]["value"], est["sigma"]["value"], est["lambda"]["value"]), (ad["eta_used"], ad["sigma"], ad["lambda"]))
             self.assertEqual((est["eta"]["status"], est["eta"]["basis"], est["eta0"]["interval"]), ("LIVE", ad["eta0_basis"]["own"], "not stated"))
         self.assertEqual((est["sigma"]["status"], est["sigma"]["source"], est["eta0"]["fit_days"], est["eta0"]["basis"]), ("OBSERVATIONAL", "N3c", "not stated", "not stated"))
-        sent, recs, fake, p, _s, _e = self._adaptive_fake("shadow", {"eta0_basis": self.PAIR_BASIS})
+        sent, recs, fake, p, _s, _e = self._adaptive_fake("shadow", {"eta0_basis": self.PAIR_BASIS, "sigma0_basis": "gap"})
         TradingSession._sor_slice(fake, p, 1_000_000_000)
         est = recs[-1][1]["adaptive"]["estimates"]
-        self.assertEqual((est["eta0"]["fit_days"], est["eta0"]["basis"], est["sigma0"]["basis"]), (["2026-10-29"], self.PAIR_BASIS, "not stated"))
+        self.assertEqual((est["eta0"]["fit_days"], est["eta0"]["basis"], est["sigma0"]["basis"]), (["2026-10-29"], self.PAIR_BASIS, {"risk_basis": "gap"}))
 
     def test_g5_risk_basis_per_kind_of_parent(self):
         """Amendment a, in the Block G contract (G5): a pair parent's waiting risk is the gap, a one-leg parent's the outright price (a hedge leg: execution.hedge, test_fill_triggered)."""
@@ -3527,7 +3563,7 @@ class SorPart7Fix(unittest.TestCase):
         self.assertLess(abs(ad["T_star_s"] - 1800.0), 1e-9)
         self.assertEqual((ad["eta0_basis"]["check"], ad["eta0_basis"]["own"]), ("matches", {"dt_s": 300.0, "venues": ["BYBIT"], "side": "ask"}))
         TradingSession._sor_adaptive_check(self._basis_fake(one_leg=True), SimpleNamespace(origin="profile:perp_perp_maker_taker_v1_22"),
-                                           {"adaptive": "enforce", "adaptive_settings": {"risk_basis": "outright", "normal_horizon_s": 1800, "eta0": eta0, "sigma0": 0.05, "label": "x", "eta0_basis": basis}}, 300.0)
+                                           {"adaptive": "enforce", "adaptive_settings": {"risk_basis": "outright", "normal_horizon_s": 1800, "eta0": eta0, "sigma0": 0.05, "label": "x", "eta0_basis": basis, "sigma0_basis": "outright"}}, 300.0)
 
     def test_s3_child_tactic_ioc_sends_every_child_as_the_capped_ioc(self):
         """S3 arm chunks (8 Dec): child_tactic ioc turns an on-schedule child into the behind path's price-capped IOC; rest (absent) leaves it resting."""
@@ -4198,7 +4234,7 @@ class SorPart7Fix(unittest.TestCase):
 
     # ── Optimal-execution order of 11 Dec: the hedge-leg controller in a recorded replay (the v1_5 fixture) ─────────────────────────────────────────────────────────────────────────
     HEDGE_ADAPTIVE = {"normal_horizon_s": 2.0, "eta0": 0.001, "sigma0": 0.004, "dt_s": 0.5, "round_trip_s": 0.2, "label": "test 11 Dec, ASSUMED",
-                      "eta0_basis": {"dt_s": 0.5, "venue": "BINANCE", "side": "both", "quantity_rule": "test: the hedge quantity left", "days": ["2026-10-29"]}}   # G8 (Block G)
+                      "eta0_basis": {"dt_s": 0.5, "venue": "BINANCE", "side": "both", "quantity_rule": "test: the hedge quantity left", "days": ["2026-10-29"]}, "sigma0_basis": "outright"}   # G8 (Block G)
 
     def test_hedge_controller_shadow_changes_no_order_in_a_replay_and_enforce_is_for_test_profiles(self):
         from unittest import mock

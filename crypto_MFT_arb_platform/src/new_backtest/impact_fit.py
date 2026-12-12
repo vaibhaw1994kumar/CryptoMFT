@@ -17,9 +17,12 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 from pathlib import Path
 
 import numpy as np
+
+from crypto_stat_arb.ems.venue_selector import exact_path_rate  # noqa: F401 (G1a, 12 Dec: one solver, in the core: adaptive_settings.path exact calls it too)
 
 LABEL = "EXPLORATORY; PROXY (observational: public prints, no trader ids)"
 KS, KIDX = (2.0, 5.0, 10.0), {2.0: 0, 5.0: 1, 10.0: 2}
@@ -773,10 +776,11 @@ CONTROLLER_FIT_REGISTER = [
 ]
 
 
-def assert_final_score_allowed(window: str, start_utc: str | None = None, end_utc: str | None = None) -> None:
+def assert_final_score_allowed(window: str, start_utc: str | None = None, end_utc: str | None = None, final_holdout: bool = False) -> None:
     """C1: refuse to treat a registered (already examined) window as a clean test. `window` is a day 'YYYY-MM-DD' or a prepared window name such as 'capture_2026-10-29'.
     G6 (Block G, 11 Dec): also refused when the holdout touches a window of CONTROLLER_FIT_REGISTER: with start_utc / end_utc (ISO, UTC) when the two intervals overlap, otherwise when the
-    window's day overlaps one (a day query is refused on any touch; an interval held out after a fit window on the same day, as N6's 3-4 Dec after the 2-3 Dec fit, is allowed)."""
+    window's day overlaps one (a day query is refused on any touch; an interval held out after a fit window on the same day, as N6's 3-4 Dec after the 2-3 Dec fit, is allowed).
+    final_holdout (owner, 12 Dec): the final holdout is blocked by whole UTC days: refused when any day it touches is a registered day or is touched by a registered window."""
     from datetime import datetime, timedelta, timezone
     day = window.split("_")[-1][:10]
     if day in _REGISTERED_DAYS or day.startswith("2024-10"):
@@ -788,8 +792,15 @@ def assert_final_score_allowed(window: str, start_utc: str | None = None, end_ut
     ts = lambda x: datetime.fromisoformat(x).replace(tzinfo=timezone.utc).timestamp()
     a = ts(start_utc) if start_utc else d0.timestamp()
     b = ts(end_utc) if end_utc else (d0 + timedelta(days=1)).timestamp()
+    down, up = (lambda t: t // 86400 * 86400, lambda t: -(-t // 86400) * 86400) if final_holdout else (lambda t: t, lambda t: t)
+    a, b = down(a), up(b)
+    if final_holdout:
+        for d in range(int(a), int(b), 86400):
+            spent = datetime.fromtimestamp(d, timezone.utc).strftime("%Y-%m-%d")
+            if spent in _REGISTERED_DAYS or spent.startswith("2024-10"):
+                raise ValueError(f"{window}: touches {spent}, already examined (DATE_REGISTER); refused as a final holdout")
     for r in CONTROLLER_FIT_REGISTER:
-        if a < ts(r["to"]) and ts(r["from"]) < b:
+        if a < up(ts(r["to"])) and down(ts(r["from"])) < b:
             raise ValueError(f"{window}: used to {r['use']} controller inputs ({r['from']} to {r['to']} UTC, {r['recording']}: CONTROLLER_FIT_REGISTER); refused as a holdout")
 
 
@@ -2442,6 +2453,97 @@ def n3_holdout_verdict(n3_dir, holdout_jsons, out_path=None):
 # ---------------------------------------------------------------------------------------------------------------------------------------------------
 # File helpers
 # ---------------------------------------------------------------------------------------------------------------------------------------------------
+
+# ── Block G, 12 Dec 2026 (owner: "go with your recommendation"): research on the speed controller. Read only, offline; nothing on a run path calls these ─────────────────────────────────────
+def g1c_error_table(cases, deltas=(1.0, 0.8, 0.5, 0.44)) -> list[dict]:
+    """G1c: the code's path (venue_selector.adaptive_child re-solved at every slice with the same inputs: sinh over min(T*, time left)) against exact_path_rate, for each case and delta. No replay.
+    A case: {kind, x, time_left_s, dt_s, sigma, eta, lam, lot, mid}. `eta` is what the controller is given: a straight-line cost per unit of rate, read from a book. The power-law cost is set to
+    agree with it at the average rate v = x / time left: eta_d = eta v^(1 - delta) (ASSUMED: one point fixes the level; delta 1 = eta). Both paths are priced by one function, the cost each
+    controller is meant to minimise: sum of eta_d (child / slice)^delta child + lam sigma^2 x the integral of x^2 (each slice at a constant rate). The exact path is exact for continuous trading;
+    cut into slices it is near the best, not the best, so a small negative difference can occur. Returns one row per case and delta: first and largest child difference (code less exact, base
+    units and per cent of x), the cost of each (quote currency), their difference in per cent and in bps of x mid, and the impact part of the cost alone (impact_*)."""
+    from crypto_stat_arb.ems.venue_selector import adaptive_child
+    rows = []
+    for k in cases:
+        x0, H, dt = float(k["x"]), float(k["time_left_s"]), float(k["dt_s"])
+        for delta in deltas:
+            eta_d = float(k["eta"]) * (x0 / H) ** (1.0 - delta)
+            ex = exact_path_rate(x0, H, dt, k["sigma"], eta_d, k["lam"], delta)
+            code, rem, t_star = [], x0, None
+            for i in range(len(ex["children"])):
+                got = adaptive_child(rem, H - i * dt, dt, k["sigma"], k["eta"], k["lam"], delta) if rem > 1e-12 * x0 else {"status": "ok", "child": 0.0, "T_star_s": None}
+                if got["status"] != "ok":
+                    raise ValueError(f"g1c_error_table: {got.get('reason')}")
+                t_star = got["T_star_s"] if i == 0 else t_star
+                code.append(min(got["child"], rem)); rem = max(rem - got["child"], 0.0)
+            code[-1] += rem                                              # the code's last decision takes the rest; only rounding can be left
+
+            def cost(children):
+                left, impact, risk = x0, 0.0, 0.0
+                for i, n in enumerate(children):
+                    d, nxt = min(dt, H - i * dt), left - n
+                    impact += eta_d * (n / d) ** delta * n if n > 0 else 0.0
+                    risk += float(k["lam"]) * float(k["sigma"]) ** 2 * d * (left * left + left * nxt + nxt * nxt) / 3.0
+                    left = nxt
+                return impact + risk, impact
+            (cc, ci), (ec, ei) = cost(code), cost(ex["children"])
+            diff = [u - v for u, v in zip(code, ex["children"])]
+            worst = max(diff, key=abs)
+            bps = lambda v: v / (x0 * float(k["mid"])) * 1e4
+            rows.append({"kind": k["kind"], "delta": delta, "x": x0, "slices": len(code), "kappa_h": math.sqrt(float(k["lam"]) * float(k["sigma"]) ** 2 / float(k["eta"])) * H, "T_star_over_left": None if t_star is None else t_star / H,
+                         "first_child_code": code[0], "first_child_exact": ex["children"][0], "first_child_diff": diff[0], "first_child_diff_pct": diff[0] / x0 * 100.0, "max_child_diff": worst,
+                         "max_child_diff_pct": worst / x0 * 100.0, "max_child_diff_lots": abs(worst) / float(k["lot"]), "cost_code": cc, "cost_exact": ec, "cost_diff_pct": (cc - ec) / ec * 100.0,
+                         "cost_diff_bps": bps(cc - ec), "impact_diff_bps": bps(ci - ei), "cost_exact_bps": bps(ec)})
+    return rows
+
+
+def g3b_depth_form_check(tape: dict, sizes, form: dict) -> dict:
+    """G3b: venue_selector.depth_form_eta's average cost against the walk of the same size on the displayed book, bps of the mid from the touch, both sides of every snapshot of an
+    impact_prep.book_tape (n_levels wide enough to hold the book). `form` {b, delta, band_bps, qd_max}. Per size: n, the share of walks inside the touch level, means, medians, the ratio of the means and
+    the median Q/D; `why_not` counts sides where the walk ran past the book or the form refused the size; shown_over_band_* = the whole displayed side over the depth inside band_bps (the form is only
+    used past the displayed side, so it can fire only where this is at most qd_max). OBSERVATIONAL."""
+    from crypto_stat_arb.ems.venue_selector import depth_form_eta
+    rows, why, shown = {float(q): [] for q in sizes}, {}, []
+    for i in range(len(tape["t"])):
+        mid = (tape["bid_px"][i, 0] + tape["ask_px"][i, 0]) / 2.0
+        for side in ("bid", "ask"):
+            px, qt = tape[f"{side}_px"][i], tape[f"{side}_qty"][i]
+            ok = ~np.isnan(px) & (qt > 0); px, qt = px[ok], qt[ok]
+            cum = np.cumsum(qt)
+            shown.append(cum[-1] / qt[np.abs(px - px[0]) / px[0] * 1e4 <= form["band_bps"] + 1e-12].sum())
+            for q in rows:
+                f = depth_form_eta(list(zip(px, qt)), q, 1.0, mid, **form)
+                miss = "walk_short" if cum[-1] < q else "form_missing" if f["status"] != "ok" else None
+                if miss:
+                    why[f"{miss}@{q:g}"] = why.get(f"{miss}@{q:g}", 0) + 1
+                    continue
+                j = int(np.searchsorted(cum, q)); done = cum[j - 1] if j else 0.0
+                paid = float((px[:j] * qt[:j]).sum() + (q - done) * px[j]) / q
+                rows[q].append((abs(paid - px[0]) / mid * 1e4, f["avg_cost_bps"], f["q_over_d"]))
+    cells = []
+    for q, r in rows.items():
+        if not r:
+            cells.append({"size": q, "n": 0}); continue
+        w, f, qd = np.array(r).T
+        w = np.where(w < 1e-9, 0.0, w)
+        cells.append({"size": q, "n": len(r), "walk_zero_share": float((w == 0).mean()), "walk_mean": float(w.mean()), "walk_median": float(np.median(w)), "form_mean": float(f.mean()),
+                      "form_median": float(np.median(f)), "ratio_of_means": float(f.mean() / w.mean()) if w.mean() > 0 else None, "q_over_d_median": float(np.median(qd))})
+    return {"snapshots": len(tape["t"]), "sides": len(shown), "form": dict(form), "shown_over_band_min": float(min(shown)), "shown_over_band_median": float(np.median(shown)), "why_not": why, "cells": cells}
+
+
+def g8e_hedge_eta_medians(paths) -> dict:
+    """G8e: candidate eta0 and sigma0 of the hedge leg: the medians of eta and sigma over the HEDGE_ADAPTIVE shadow rows of `paths` (routing_events.jsonl of hedge-leg shadow runs), by the quantity left at
+    the decision. `book_instants` counts distinct decision times to the millisecond (rows at one instant are one observation). Fewer than 30 instants = INSUFFICIENT. Give each run once."""
+    import statistics
+    rows = [r for p in paths for line in open(p) for r in (json.loads(line),) if r.get("event_type") == "HEDGE_ADAPTIVE" and r.get("mode") == "shadow"]
+    by: dict[float, list] = {}
+    for r in rows:
+        by.setdefault(float(r["remaining"]), []).append(r)
+    med = lambda rs, k: statistics.median(v) if (v := [float(r[k]) for r in rs if r.get(k) is not None]) else None
+    instants = {r["ts_ns"] // 1_000_000 for r in rows}
+    return {"rows": len(rows), "book_instants": len(instants), "dt_s": sorted({r["dt_s"] for r in rows}), "status": "OBSERVATIONAL" + ("" if len(instants) >= 30 else ", INSUFFICIENT"),
+            "cells": [{"size": q, "n": len(rs), "eta_median": med(rs, "eta_used"), "sigma_median": med(rs, "sigma")} for q, rs in sorted(by.items())]}
+
 
 def sha256_file(path) -> str:
     h = hashlib.sha256()

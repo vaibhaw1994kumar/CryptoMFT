@@ -118,15 +118,29 @@ class OptexecKeys11Dec(unittest.TestCase):
         ExecutionConfig(hedge={"adaptive_schedule": "shadow", "adaptive_schedule_settings": {**st, "eta0_basis": basis}})
         with self.assertRaises(ExecutionConfigError):
             ExecutionConfig(hedge={"adaptive_schedule": "shadow", "adaptive_schedule_settings": {**st, "eta0_bases": basis}})
+        for block in (HEDGE_ADAPTIVE_OPTIONAL, ADAPTIVE_SETTINGS_OPTIONAL):                # owner 12 Dec: sigma0_basis, in the same two blocks
+            self.assertIn("sigma0_basis", block)
+        ExecutionConfig(hedge={"adaptive_schedule": "shadow", "adaptive_schedule_settings": {**st, "sigma0_basis": "outright"}})
+        with self.assertRaises(ExecutionConfigError):
+            ExecutionConfig(hedge={"adaptive_schedule": "shadow", "adaptive_schedule_settings": {**st, "sigma_0_basis": "outright"}})
         with self.assertRaises(ExecutionConfigError):
             ExecutionConfig(hedge={"adaptive_schedule": "shadow", "adaptive_schedule_settings": {**st, "eta0_basis": {**basis, "dt": 1.0}}})
         raw = shipped("research")
-        raw["sor"] = {"parent": {"algo": {"adaptive": "shadow", "adaptive_settings": {"eta0_basis": basis}}}}
+        raw["sor"] = {"parent": {"algo": {"adaptive": "shadow", "adaptive_settings": {"eta0_basis": basis, "sigma0_basis": "gap", "path": "exact"}}}}
         self.assertEqual(unknown_keys(raw), [])
+
+    def test_g1d_path_is_a_key_of_the_parent_block_only(self):
+        """Block G, 12 Dec: the hedge leg's recorded range stays under the order's threshold (G1c), so path is refused there."""
+        from crypto_stat_arb.ems.config import ExecutionConfig, ExecutionConfigError
+        from crypto_stat_arb.ems.venue_selector import ADAPTIVE_SETTINGS_OPTIONAL
+        self.assertIn("path", ADAPTIVE_SETTINGS_OPTIONAL)
+        st = {"normal_horizon_s": 2.0, "eta0": 1.0, "sigma0": 1.0, "dt_s": 1.0, "round_trip_s": 0.5, "label": "x"}
+        with self.assertRaises(ExecutionConfigError):
+            ExecutionConfig(hedge={"adaptive_schedule": "shadow", "adaptive_schedule_settings": {**st, "path": "exact"}})
 
     def test_absent_in_every_profile(self):
         import yaml
         for path in sorted((ROOT / "profiles").glob("*.yaml")):
             text = path.read_text()
-            for key in ("adaptive_schedule", "one_leg", "eta0_basis"):
+            for key in ("adaptive_schedule", "one_leg", "eta0_basis", "sigma0_basis"):
                 self.assertNotIn(key, text, f"{path.name}: {key}")

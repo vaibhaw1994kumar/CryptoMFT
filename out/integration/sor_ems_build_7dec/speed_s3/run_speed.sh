@@ -25,7 +25,7 @@ esac
 # change `sweep` (dt 3600), adaptive_d05 / _d08, mr_lt_d040 / _d048 (delta not 1) and mr_lt_dd_ad (book_fit) do not start in enforce (G8c, G1e).
 BASIS='{"dt_s":300,"venue":"BINANCE","side":"bid","quantity_rule":"the_fixed_child","days":["2026-10-29"]}'
 ads() {   # $1 = eta0, $2 = extra settings fragment (with a leading comma) or empty
-  echo "{\"risk_basis\":\"gap\",\"normal_horizon_s\":1800,\"eta0\":$1,\"sigma0\":$SIGMA0,\"label\":\"ASSUMED_8Dec2026_S3:eta0_sigma0_from_the_29Oct_w1_shadow_medians;T0_1800s\",\"flow_y\":{\"BINANCE\":{\"y\":0.1301,\"delta\":0.43},\"BYBIT\":{\"y\":0.01991,\"delta\":0.23}},\"kappa_tau_max\":5,\"change_band\":0.1,\"min_notional_usd\":5,\"eta0_basis\":$BASIS$2}"
+  echo "{\"risk_basis\":\"gap\",\"normal_horizon_s\":1800,\"eta0\":$1,\"sigma0\":$SIGMA0,\"label\":\"ASSUMED_8Dec2026_S3:eta0_sigma0_from_the_29Oct_w1_shadow_medians;T0_1800s\",\"flow_y\":{\"BINANCE\":{\"y\":0.1301,\"delta\":0.43},\"BYBIT\":{\"y\":0.01991,\"delta\":0.23}},\"kappa_tau_max\":5,\"change_band\":0.1,\"min_notional_usd\":5,\"sigma0_basis\":\"gap\",\"eta0_basis\":$BASIS$2}"
 }
 HALF=$(python3 -c "print($ETA0*0.5)"); DBL=$(python3 -c "print($ETA0*2.0)")
 # N5 (10 Dec) settings fragments, fixed in optexec_n_10dec/N5_PREREGISTRATION.md (no spaces: EXTRA_SET splits on spaces)
@@ -44,6 +44,8 @@ case $BASE in
   chunks)         A="sor.parent.algo.child_tactic=ioc" ;;
   adaptive_d05)   A="sor.parent.algo.adaptive=enforce sor.parent.algo.adaptive_settings=$(ads $ETA0 ',"delta":0.5')" ;;
   adaptive_d08)   A="sor.parent.algo.adaptive=enforce sor.parent.algo.adaptive_settings=$(ads $ETA0 ',"delta":0.8')" ;;
+  # Block G, G1d (12 Dec): the exact path at delta 0.5 (adaptive_settings.path exact; not with kappa_tau_max or change_band, so both are taken out). SMOKE of the key only: not a pre-registered arm
+  exact_d05)      A="sor.parent.algo.adaptive=enforce sor.parent.algo.adaptive_settings=$(ads $ETA0 ',"delta":0.5,"path":"exact"' | sed 's/"kappa_tau_max":5,"change_band":0.1,//')" ;;
   adaptive_lam05) A="sor.parent.algo.adaptive=enforce sor.parent.algo.adaptive_settings=$(ads $HALF)" ;;
   adaptive_lam2)  A="sor.parent.algo.adaptive=enforce sor.parent.algo.adaptive_settings=$(ads $DBL)" ;;
   # N5 arms (optexec_n_10dec/N5_PREREGISTRATION.md, values fixed there before any N5 run); _d040/_d048/_lam05/_lam2 suffixes on mr_lt = the sensitivity cells

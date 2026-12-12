@@ -47,10 +47,10 @@ Commits: core **085b6c6**; the outer hashes are in the last section. Starting po
 | G8e, G8f | Done. The candidates rest on one book instant, so they are INSUFFICIENT |
 | G4, G5 | Done (`docs/strategy_contract.md`, last section). The emergency-residual line was wrong and is corrected |
 | G1e | Built |
-| G1a to G1d | **Waits on the owner's yes** to the research function |
+| G1a to G1d | Built on 12 Dec, see the follow-up section |
 | G3a | Built |
-| G3b | Done as a one-off read; no code stored |
-| G3c | **Proposal, waits on the owner's yes.** No code |
+| G3b | Done; the check is stored since 12 Dec |
+| G3c | **On hold (owner, 12 Dec).** No code |
 | G6 | Built and tested |
 | G7 | Drafted; **the owner's numbers are blank**, so it is not in force |
 | G2 | Set up and queued; **not read**, because G7 is not in force |
@@ -82,10 +82,10 @@ The S1 medians are eta 0.00095499 and sigma 0.0041384. The runs exported eta0 0.
 
 ## G8. Eta basis
 - **b, c.** `eta0_basis {dt_s, venue, side, quantity_rule, days}` is read by both settings blocks. `side` is the side of the book that was walked: bid, ask, or both. Absent, shadow writes "eta0 basis not stated" and enforce is refused. A different dt, venue or side is refused in enforce and recorded in shadow.
-- **DEVIATION 1, for the owner to confirm.** The order says a side mismatch means "enforce refused". A hedge leg can go either way, and its side is not known at start. So a one-sided basis may start in enforce on the hedge leg, and a hedge that walks the other side is sent whole at once (today's single hedge), with the reason on the row. Refusing at start would have forced a basis that claims both sides.
+- **DEVIATION 1. Replaced on 12 Dec by the strict refusal; this describes core 085b6c6 only.** The order says a side mismatch means "enforce refused". A hedge leg can go either way, and its side is not known at start. So a one-sided basis may start in enforce on the hedge leg, and a hedge that walks the other side is sent whole at once (today's single hedge), with the reason on the row. Refusing at start would have forced a basis that claims both sides.
   - Consequence: on a bid-only basis an enforce session hedges SELLs with the controller and BUYs with the fixed single hedge. Any comparison of such a run mixes two policies.
   - Cost of the strict form: the G8f `enforce_t60` arm would not have started, because no honest two-sided basis exists.
-- **Not covered by the order.** The basis does not state which risk sigma0 measured. A gap sigma0 on an outright controller would pass. I recommend adding it; not built, question below.
+- **Not covered by the order; built on 12 Dec as `sigma0_basis`.** The basis does not state which risk sigma0 measured. A gap sigma0 on an outright controller would pass. I recommend adding it; not built, question below.
 - **Arms that no longer start in enforce:** `sweep`, `adaptive_d05`, `adaptive_d08`, `mr_lt_d040`, `mr_lt_d048`, `mr_lt_dd_ad`. The wrapper says so.
 - **Committed wrappers that no longer start as committed**, because they set enforce with no `eta0_basis`: `optexec_11dec/smoke/run_smoke.sh` (`hedge_enforce`, `hedge_enforce_t60`) and `sor_ems_build_7dec/gates/pair_s1.sh`. Their stored outputs stand. Found by a search of `out/integration` for enforce settings; I did not change them.
 - **d.** T* equals T0 to 1e-9 for all three controllers: `test_fill_triggered.py::...::test_g8d_t_star_equals_t0_on_the_stated_basis`, `test_phase3.py::SorPart7Fix::test_g8d_pair_parent_...` and `::test_g8d_one_leg_parent_...`.
@@ -143,7 +143,7 @@ for a in ("hedge_shadow", "hedge_shadow_t60"):
 
 ## G1. Non-linear path
 - **e is built.** Enforce is refused when delta is not 1 or eta_source is book_fit. Shadow runs and its record says "sinh path, non-linear horizon".
-- **a to d have not started.** They need the owner's yes to the research function.
+- **a to d** were done on 12 Dec: see the follow-up section.
 
 ## G3. Cost contract
 - **a is built.** Each record has `estimates`: value, unit, source, fit days, interval, status and basis for eta0, sigma0, lambda, eta and sigma, and for the risk table, depth form, liquidity timing, drift and arrival depth when used. A field that a settings block does not state reads "not stated". Live inputs read status LIVE.
@@ -153,7 +153,7 @@ for a in ("hedge_shadow", "hedge_shadow_t60"):
 ## G6. Holdout register
 - `impact_fit.CONTROLLER_FIT_REGISTER` lists the windows used to fit or select a controller input or policy: 29 Oct (fit), 30 Oct (selection and fit), and 2 Dec 19:32 to 3 Dec 17:56 UTC (fit).
 - `assert_final_score_allowed` refuses any overlap with them. N6's held-out 3 to 4 Dec and 7 to 8 Dec stay allowed.
-- **DEVIATION 2, for the owner to confirm.** The register blocks by time window, not by whole day, because N6 uses the rest of 3 Dec as a held-out day. The order says "a registered day is refused": read strictly, 3 Dec would be refused as a whole, and N6's first held-out day with it. The owner may prefer the strict form.
+- **DEVIATION 2. Answered on 12 Dec: hours for N6, whole days for the final holdout.** The register blocks by time window, not by whole day, because N6 uses the rest of 3 Dec as a held-out day. The order says "a registered day is refused": read strictly, 3 Dec would be refused as a whole, and N6's first held-out day with it. The owner may prefer the strict form.
 - Tests: `test_impact_fit.py::C1DateRegister`, 4 passed.
 
 ## G7. Acceptance file
@@ -243,11 +243,13 @@ r=np.concatenate(r); print(len(r),"shown/D10 min",r.min(),"p1",np.percentile(r,1
 
 ## G2. Liquidity timing ablation
 - 15 cells: 29 Oct w1, 29 Oct w2 and 30 Oct w1, each with `twap`, `adaptive`, `adaptive_lt`, `uz_lt`, `mr_lt`. All from one frozen copy (outer 3ec988b, core 085b6c6), on the Mac. `PREREGISTRATION_G.md` fixes the arms; they were committed before the first cell started (outer a7f38b9).
-- Outputs: `/Users/vaibhav/cmft_mac_runs_20261212/g2`. State: still running when this line was written.
+- Outputs: `/Users/vaibhav/cmft_mac_runs_20261212/g2`. State: 10 of 15 cells finished at 17:07 IST on 12 Dec, all rc 0; the rest were running.
 - **No result has been read.** The order allows a read only after G7 is in force, and that needs the owner's numbers.
 - Then: `speed_s3/s3_report.py n1` and `n1table`, as for N5.
 
 ## Questions for the owner
+Answered on 12 Dec: 1, 4, 5 and 6 (yes; strict for 6). Question 3 is on hold. 7: hours for N6, whole days for the final holdout. **2 is still open.**
+
 1. **G1a:** may I add one research function for the exact non-linear path to `new_backtest/impact_fit.py`? G1a to G1d wait on it.
 2. **G7 numbers:** the economic margin in bps; the lowest completion; the highest p95 and p99; the most deadline misses; how many independent days; which stressed windows and size bands; the final holdout days. G2 cannot be read without them.
 3. **G3c:** may I build the `interval_band` rule, off by default?
@@ -279,3 +281,190 @@ Also open: the order's source document says to paste its Block R and Block V fir
 - **New constants:** `ETA0_BASIS_REQUIRED`, `ETA0_BASIS_SIDES`, `NONLINEAR_PATH_NOTE`, `NOT_STATED` (venue_selector); `CONTROLLER_FIT_REGISTER` (impact_fit).
 - **New settings keys:** `execution.hedge.adaptive_schedule_settings.eta0_basis`, `sor.parent.algo.adaptive_settings.eta0_basis`. Absent in every profile.
 - **New run arm:** `adaptive_lt` in `speed_s3/run_speed.sh`.
+
+---
+
+# Follow-up, 12 Dec 2026: the owner's answers
+
+Passed on by the starting session (the owner, in a side chat: "go with your recommendation, finish the checks"):
+- **Approved:** four research functions in `new_backtest/impact_fit.py` (`exact_path_rate`, `g1c_error_table`, `g3b_depth_form_check`, `g8e_hedge_eta_medians`); a check of sigma0's risk basis; the strict refusal when the hedge side does not match (this replaces DEVIATION 1).
+- **Held, not to be built:** G3c `interval_band` and the learnt policy.
+- **Holdout register (DEVIATION 2), answered later on 12 Dec:** by hours for N6, by whole days for the final holdout.
+- **Still open:** part of G7. The owner chose rule B ("1 bps per order"); p99, the number of days, stressed windows, sizes, the final holdout days and the hedge-leg numbers are not set, so G2 stays unread; Block R and Block V.
+
+## Reuse note for the follow-up (written before its code)
+How I searched: grep for `adaptive_child`, `hedge_schedule`, `sinh`, `bisect`, `leggauss`, `quad(`, `T_star`, `sigma0`, `risk_basis` in the core and `new_backtest`; the callers of `adaptive_basis_check`; `book_tape`, `prep_capture` and the N6 formula arm in `impact_prep.py`.
+
+| Item | EXISTS | CHANGE | NEW |
+|---|---|---|---|
+| sigma0 risk basis | `adaptive_basis_check`, the one rule for eta0's basis, called by the parent check, the hedge config check, the OMS check and both records. `risk_basis` is already in both settings blocks. | One settings key, `sigma0_basis` (outright or gap), in both optional key lists. `adaptive_basis_check` also compares it with the controller's risk. Both records and `adaptive_estimates` show it. Two rows in `profiles.SWITCHES`. | none |
+| Strict hedge side | The same function. The hedge checks passed the basis's own side, so a one-sided basis could start. | The hedge checks pass side `both`: a hedge leg walks either side, so only a pooled basis starts in enforce. | none |
+| G1a exact path | `adaptive_child` and `hedge_schedule` hold the sinh path only. Nothing solves the non-linear one. | none | `impact_fit.exact_path_rate` (approved) |
+| G1c error table | `adaptive_child` is the code's path and is called as it is. No cost comparison exists. | none | `impact_fit.g1c_error_table` (approved) |
+| G3b, G8e | `depth_form_eta`, `impact_prep.book_tape`; the stored HEDGE_ADAPTIVE rows. Both were one-off scripts. | The scripts above are replaced by calls. | `impact_fit.g3b_depth_form_check`, `impact_fit.g8e_hedge_eta_medians` (approved) |
+| G6, decision 5 (second message, 12 Dec; note written before its code) | `assert_final_score_allowed` and `CONTROLLER_FIT_REGISTER`: an interval is checked by its hours, a day without hours is refused on any touch. Searched `holdout`, `REGISTER`, `final_score`. | One optional argument, `final_holdout` (default False = as built): the candidate's whole UTC days are checked against the whole UTC days of every registered window. | none |
+| G1d, filled in after the table and before its code | `adaptive_child` (the sinh path, called by `_sor_adaptive`). The threshold passes for pair parents (lots and bps) and one-leg parents (lots). It fails for hedge legs on both (0.19 lot at most, 0 bps), so the hedge leg gets no branch. | `adaptive_child` takes `path`: None is today, "exact" uses the exact path over the time left. `adaptive_basis_check` takes it too and lifts the G1e refusal for delta other than 1 only. One key, `adaptive_settings.path`, in the parent block. | none. The solver `exact_path_rate` is written in the core (`ems/venue_selector.py`) instead of `impact_fit.py`, because the core may not import the backtester and a second copy is not allowed. `impact_fit` imports it. |
+
+## sigma0 basis, and the strict hedge side (core e8bbf0e)
+- `sigma0_basis: outright | gap` states which risk sigma0 measured. Enforce is refused when it is absent or differs from the controller's own risk (pair parent gap; one-leg parent and hedge leg outright). Shadow runs and records the check. Refusing when it is **absent** is my reading, in line with G8b.
+- On a hedge leg, enforce now needs an eta0 measured on both book sides. A one-sided basis is refused at start.
+- **Consequence:** no honest two-sided basis exists yet, so `g8f enforce_t60` no longer starts. Its stored run is from core 085b6c6. Shadow still starts.
+- Every enforce wrapper needs the new key. `run_speed.sh` and `run_g8f.sh` state it. The running G2 replays use a frozen copy of the older code and are unaffected.
+
+## G1a and G1b. The exact path
+- `exact_path_rate` finds c by bisection, as the order states. It lives in `ems/venue_selector.py` (core) and `impact_fit` imports it, so there is one solver.
+- Tests, all passing: delta 1 equals the sinh path to 1e-9; c is positive and falls as the deadline grows; children sum to X and none is negative; the hand case at delta 0.5 (c = 1, first rate 1.587401).
+- An independent numerical minimisation (200 slices, delta 0.5) reached a cost of 2.3652876 against 2.3652874 for the exact path. The two paths differ by at most 0.006% of X.
+
+## G1c. The code's path against the exact path
+OBSERVATIONAL inputs, calculated offline, no replay. Full rows: `g1c/g1c_table.json`.
+
+**Inputs**
+| Kind | Cases and source | Size, SOL | Time left | kappa x time left |
+|---|---|---|---|---|
+| Pair parent | 787 slices, S2 shadow, 29 and 30 Oct w1 and w2 | 19 to 5,295 | 0.6 to 3,600 s | 0 to 18.6 |
+| Hedge leg | 20 decisions, G8f `enforce_t60` | 0.04 to 1.5 | 0.4 to 4.9 s | 0.02 to 0.14 |
+| One-leg parent | 17 slices, 11 Dec smoke | 228 to 249 | 447 to 600 s | 0 to 2.6 |
+
+- "Cost" is the cost the controller minimises: impact plus its risk term. It is not P&L.
+- ASSUMED: the curved cost agrees with the book's straight line at the average rate (size over time left). Mid taken as 100; recorded prices are near 100.2.
+
+**Worst case per kind** (+ means the code sends more than the exact path; in these worst cases the largest gap is the first child)
+| Kind | delta | First child, % of X | In lots | Cost, % | Cost, bps | Median cost, bps | Cases over one lot | Cases over 0.1 bps |
+|---|---|---|---|---|---|---|---|---|
+| Pair parent | 1 | +15.46 | 6,481.37 | 1.26 | 0.0096 | 0.0000 | 677 of 787 | 0 |
+| Pair parent | 0.8 | +23.30 | 10,366.37 | 7.76 | 0.0585 | 0.0005 | 701 of 787 | 0 |
+| Pair parent | 0.5 | +33.30 | 14,816.28 | 16.21 | 0.1763 | 0.0021 | 701 of 787 | 14 |
+| Pair parent | 0.44 | +35.93 | 15,987.63 | 17.45 | 0.2012 | 0.0027 | 701 of 787 | 31 |
+| Hedge leg | 1 | 0.00 | 0.00 | 0.00 | 0.0000 | 0.0000 | 0 of 20 | 0 |
+| Hedge leg | 0.8 | -0.02 | 0.03 | 0.00 | 0.0000 | 0.0000 | 0 of 20 | 0 |
+| Hedge leg | 0.5 | -0.10 | 0.14 | 0.00 | 0.0000 | 0.0000 | 0 of 20 | 0 |
+| Hedge leg | 0.44 | -0.12 | 0.19 | 0.00 | 0.0000 | 0.0000 | 0 of 20 | 0 |
+| One-leg parent | 1 | +3.55 | 81.61 | 0.21 | 0.0002 | 0.0000 | 5 of 17 | 0 |
+| One-leg parent | 0.8 | -3.97 | 95.27 | 0.56 | 0.0005 | 0.0001 | 13 of 17 | 0 |
+| One-leg parent | 0.5 | -12.87 | 308.54 | 3.48 | 0.0027 | 0.0010 | 13 of 17 | 0 |
+| One-leg parent | 0.44 | -15.19 | 364.30 | 4.35 | 0.0034 | 0.0010 | 13 of 17 | 0 |
+
+**Fixed grid** (12 equal slices; first child difference in % of X / cost difference in %)
+| kappa x time left | delta 1 | delta 0.8 | delta 0.5 | delta 0.44 |
+|---|---|---|---|---|
+| 0.05 | -0.00 / -0.00 | -0.00 / 0.00 | -0.01 / 0.00 | -0.01 / 0.00 |
+| 0.1 | -0.00 / 0.00 | -0.01 / 0.00 | -0.04 / 0.00 | -0.05 / 0.00 |
+| 0.2 | -0.00 / 0.00 | -0.04 / 0.00 | -0.16 / 0.00 | -0.21 / 0.01 |
+| 0.5 | -0.00 / 0.00 | -0.23 / 0.01 | -1.00 / 0.12 | -1.30 / 0.17 |
+| 1.0 | -0.00 / 0.00 | -0.88 / 0.14 | -3.78 / 1.29 | -4.88 / 1.78 |
+| 1.5 | -0.01 / 0.00 | -1.80 / 0.45 | -6.05 / 2.90 | -7.38 / 3.53 |
+| 2.0 | +0.44 / 0.01 | -1.72 / 0.45 | -7.38 / 3.01 | -9.00 / 3.60 |
+| 3.0 | +1.47 / 0.19 | -1.98 / 0.26 | -8.96 / 2.50 | -10.11 / 2.74 |
+| 4.0 | +2.09 / 0.29 | -2.23 / 0.22 | -7.90 / 1.63 | -7.26 / 1.37 |
+| 5.0 | +2.62 / 0.34 | -2.13 / 0.18 | -4.05 / 0.59 | -0.52 / 0.17 |
+
+The order asked for kappa x tau from 0.05 to 5. With the T* cut, kappa x tau cannot pass 1.73 at delta 1, so the grid runs over kappa x time left. The kappa x tau of each row is in the JSON.
+
+**What it shows**
+- **At delta 1 the sinh path is exact until T* falls below the time left.** After that the code sends more at first. The worst recorded cost is 1.26% for pair parents and 0.21% for one-leg parents; the order expected about 0.2%. The pair-parent worst case has a very small eta (kappa x time left 18.6).
+- **At delta 0.5 and 0.44 the gap is real:** up to 17% of the modelled cost. In money it is small: at most 0.20 bps, and 0.003 bps for the median pair slice.
+
+- **The exact path is not always the cheaper one once it is cut into slices.** At 2 to 13 of the 787 pair slices, depending on delta, the code's path costs less, by at most 1.4% or 0.008 bps. These are slices where the risk is high against the slice length.
+
+## G1d. `path: exact`: built, off
+- **The threshold passes** for pair parents (over one lot, and over 0.1 bps at delta 0.5 and 0.44) and for one-leg parents (over one lot only). The lot test is easy to pass: one lot is 0.1 SOL and the parents are 228 SOL and up in most cases.
+- **It fails for hedge legs** on both tests (0.19 lot at most), so the hedge leg has no such key. That covers hedges up to 1.5 SOL only. At delta 0.44 the same percentage would pass one lot at about 8 SOL.
+- `adaptive_settings.path: exact` (parents only; absent = today) takes the child from the exact path over the whole time left, with no T* cut. It lifts the G1e refusal for delta other than 1, but not for book_fit.
+- My readings: it is refused together with `kappa_tau_max`, `change_band`, `liquidity_timing`, `delay_drift use`, or an eta source other than the book. A deadline too long to solve falls back to the fixed schedule.
+- It takes about 4 ms per decision on the Mac, on the parent's slice clock.
+- Its effect on fills or P&L is **not measured**. One smoke run only (below).
+
+## G3b and G8e helpers
+- `g3b_depth_form_check` on 29 Oct gives the stored walk means, counts and Q/D. My rerun used b 2.9 instead of 2.898, so its form means are 0.07% higher, which is exactly that ratio. 30 Oct was not rerun.
+- `g8e_hedge_eta_medians` gives the stored medians (eta 2.5585e-06, sigma 0.0018257; 2 rows, one book instant, INSUFFICIENT).
+
+## G6. Final holdout by whole days
+- `assert_final_score_allowed(..., final_holdout=True)` refuses a candidate if any UTC day it touches is also touched by a registered window. So 2 and 3 Dec can never be a final holdout, not even their unused hours.
+- Without the argument nothing changes: N6's held-out hours from 3 Dec 18:01 UTC stay allowed.
+
+## Gates of the follow-up
+| Gate | Result |
+|---|---|
+| Targeted tests, 31 files | **1619 passed, 2 skipped, 4 xfailed, 0 failed** (`gates/tests_b3.txt`) |
+| test_impact_fit, the SDK surface and the config schema again, after the holdout change | 129 passed, 0 failed |
+| v1_18 3-hour identity against `identity_baselines_3dec/v118_off_3h` | **26/26 EQUAL** (`gates/compare_v118_off_3h_b3.json`) |
+| G0 hashes | **PASS**, 32 pass, 0 fail (`gates/g0_hashes_b3.txt`) |
+
+- The four core files did not change after the runs started (`gates/core_sha256_b3.txt`).
+- The holdout change came after the 31-file run. It touches `impact_fit.py` only, which no replay calls.
+- The tests ran with another session's uncommitted `impact_prep.py` in the tree. It is not in my commit.
+- NOT RUN: the full test suite, the G1 and G3 gates, an identity run with the new settings on.
+
+## Smoke runs of the new settings
+Mechanics only; no cost was read. Outputs: `~/cmft_mac_runs_20261212/b3`. EXPLORATORY, simulated fills.
+| Run | Result |
+|---|---|
+| Hedge `shadow_t60`, `sigma0_basis: outright` | rc 0, RECONCILED, gate PASS. T* 60.0 s, both bases match. Orders identical to the 11 Dec shadow run |
+| Hedge `enforce_t60`, one-sided basis | Refused at start, as intended: "side bid (basis) vs both" |
+| Pair parent `adaptive`, 29 Oct w1, `sigma0_basis: gap`, enforce | rc 0, RECONCILED, gate PASS. 77 of 77 slices match. `session_orders.jsonl` identical to the 10 Dec N5 run |
+| Pair parent `exact_d05`, 29 Oct w1, delta 0.5, `path: exact`, enforce | rc 0, RECONCILED, gate PASS. 77 of 77 slices on the exact path, no fallback. Its orders differ from `adaptive` |
+
+## Commits of the follow-up
+| What | Core | Outer |
+|---|---|---|
+| Rule B in `PREREGISTRATION_G.md` | none | b6c40f4 |
+| sigma0 basis, strict hedge side, exact path, helpers, holdout rule | e8bbf0e | the commit that adds this line |
+
+
+## Scripts of the follow-up (one-off, kept here)
+G1c table:
+```python
+import gzip, json, glob, statistics as st
+from new_backtest.impact_fit import g1c_error_table
+R = "/Users/vaibhav/Documents/Newproject/out/integration/"; S2 = "/Users/vaibhav/cmft_mac_runs_20261208/s2/out_%s_fixed_shadow/routing_events.jsonl"
+def rows(p):
+    f = gzip.open(p + ".gz", "rt") if glob.glob(p + ".gz") else open(p)
+    return [json.loads(l) for l in f]
+def case(kind, a, left, lot): return {"kind": kind, "x": float(a["remaining"]), "time_left_s": a[left], "dt_s": a["dt_s"], "sigma": a["sigma"], "eta": a["eta_used"], "lam": a["lambda"], "lot": lot, "mid": 100.0}
+use = lambda a: a.get("status") == "ok" and float(a["remaining"]) > 0 and a["time_left_s"] > 0
+cases = [case(f"pair parent", a, "time_left_s", 0.1) for w in ("29_w1", "29_w2", "30_w1", "30_w2") for r in rows(S2 % w) if r["event_type"] == "PARENT_SLICE" and use(a := r.get("adaptive") or {})]
+cases += [case("hedge leg", r, "time_left_s", 0.01) for r in rows(R + "block_g_11dec/g8f/out_hedge_enforce_t60/routing_events.jsonl") if r["event_type"] == "HEDGE_ADAPTIVE" and use(r)]
+cases += [case("one-leg parent", a, "time_left_s", 0.1) for r in rows(R + "optexec_11dec/smoke/out_one_leg_adaptive/routing_events.jsonl") if r["event_type"] == "PARENT_SLICE" and use(a := r.get("adaptive") or {})]
+grid = [{"kind": f"grid {k}", "x": 1200.0, "time_left_s": 3600.0, "dt_s": 300.0, "eta": 1.0, "sigma": (k / 3600.0), "lam": 1.0, "lot": 0.1, "mid": 100.0} for k in (0.05, 0.1, 0.2, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 5.0)]
+out = {"recorded": g1c_error_table(cases), "cases": cases}
+# the grid is in units where the average rate is 1 (x = time left), so only the shape differs, not the units of eta
+out["grid"] = g1c_error_table([{**g, "x": 12.0, "time_left_s": 12.0, "dt_s": 1.0, "sigma": g["sigma"] * 300.0, "mid": 1.0} for g in grid])
+summ = []
+for kind in ("pair parent", "hedge leg", "one-leg parent"):
+    c = [x for x in cases if x["kind"] == kind]
+    print(kind, "n", len(c), "x", min(x["x"] for x in c), max(x["x"] for x in c), "sigma", min(x["sigma"] for x in c), st.median(x["sigma"] for x in c), max(x["sigma"] for x in c), "eta", min(x["eta"] for x in c), st.median(x["eta"] for x in c), max(x["eta"] for x in c))
+    for d in (1.0, 0.8, 0.5, 0.44):
+        r = [x for x in out["recorded"] if x["kind"] == kind and x["delta"] == d]
+        f = lambda k: max((x[k] for x in r), key=abs)
+        s = {"kind": kind, "delta": d, "n": len(r), "kappa_h_min": min(x["kappa_h"] for x in r), "kappa_h_median": st.median(x["kappa_h"] for x in r), "kappa_h_max": max(x["kappa_h"] for x in r),
+             **{k + "_worst": f(k) for k in ("first_child_diff_pct", "max_child_diff_pct", "max_child_diff", "max_child_diff_lots", "cost_diff_pct", "cost_diff_bps", "impact_diff_bps")},
+             "cost_diff_bps_median": st.median(x["cost_diff_bps"] for x in r), "cost_exact_bps_max": f("cost_exact_bps"), "over_one_lot": sum(x["max_child_diff_lots"] > 1 for x in r), "over_0.1bps": sum(abs(x["cost_diff_bps"]) > 0.1 for x in r)}
+        summ.append(s); print({k: (round(v, 4) if isinstance(v, float) else v) for k, v in s.items() if k != "kind"})
+out["summary"] = summ
+json.dump(out, open(R + "block_g_11dec/g1c/g1c_table.json", "w"))
+```
+Independent check of the exact path:
+```python
+import numpy as np
+from scipy.optimize import minimize
+from new_backtest.impact_fit import exact_path_rate
+n=200;H=1.;dt=H/n;a=9.;eta=1.;d=.5
+def J(z):
+    c=np.exp(z);c=c/c.sum();x=1-np.concatenate([[0],np.cumsum(c)]);return (eta*(c/dt)**d*c).sum()+a*(dt*(x[:-1]**2+x[:-1]*x[1:]+x[1:]**2)/3).sum()
+r=minimize(J,np.zeros(n),method="L-BFGS-B",options={"maxiter":5000,"maxfun":10**7,"ftol":1e-15})
+ex=np.array(exact_path_rate(1.,H,dt,3.,eta,1.,d)["children"]); c=np.exp(r.x);c/=c.sum()
+print("J numeric",r.fun,"J exact path",J(np.log(ex)),"max path gap",np.abs(np.cumsum(c)-np.cumsum(ex)).max())
+```
+
+## Added in the follow-up
+- **New files:** `g1c/g1c_table.json` (results). No source file.
+- **New classes:** none.
+- **New functions:**
+  - `ems/venue_selector.exact_path_rate`: the exact path; used by `adaptive_child` and by the table.
+  - `impact_fit.g1c_error_table`: the code's path against the exact one.
+  - `impact_fit.g3b_depth_form_check`: the depth form against the book walk.
+  - `impact_fit.g8e_hedge_eta_medians`: candidate eta0 and sigma0 of the hedge leg.
+- **New constants:** `SIGMA0_BASES`, `ADAPTIVE_PATHS` (venue_selector).
+- **New settings keys, absent in every profile:** `sigma0_basis` in both settings blocks; `path` in the parent block.
+- **New run arm:** `exact_d05` in `run_speed.sh`, a smoke only.

@@ -785,7 +785,7 @@ Tests: FT = `test_fill_triggered.py` (HLC = `HedgeLegControllerOrder11Dec`, OLC 
 - With constant inputs it reproduces the fixed sinh curve **only when T* is at least the time left** (VS S1 `test_s1_c_constant_inputs_reproduce_hedge_schedule_slices_to_the_lot`).
 - The even split is the special case of zero urgency (no risk or lambda 0), not the result of a long T* (VS S1 `test_s1_b_kappa_zero_splits_what_is_left_evenly_over_the_time_left`).
 - When T* is below the time left, each re-solve plans a fresh T*, so with constant inputs every child is the same fraction of what is left. The path does not end at T*. It ends by rounding to the lot, the minimum child, the message limit, or the rule that the last decision takes the rest. **NO TEST** of a multi-step path with T* below the time left.
-- `path` in every record is "sinh". With delta other than 1, or eta_source book_fit, it is "sinh path, non-linear horizon": only T* carries the exponent. Enforce is refused there (FT HLC `test_g1e_enforce_refused_on_a_non_linear_horizon`; P3 S7F `test_g1e_enforce_refused_on_a_non_linear_horizon_and_shadow_records_the_sinh_path`).
+- `path` in every record is "sinh". With delta other than 1, or eta_source book_fit, it is "sinh path, non-linear horizon": only T* carries the exponent. A parent may set `adaptive_settings.path: exact` (12 Dec): the exact path over the time left, recorded as "exact" (VS `test_g1d_exact_path_child`; P3 S7F `test_g1d_path_exact_on_the_parent`). Without it, and always with book_fit or on a hedge leg, enforce is refused there (FT HLC `test_g1e_enforce_refused_on_a_non_linear_horizon`; P3 S7F `test_g1e_enforce_refused_on_a_non_linear_horizon_and_shadow_records_the_sinh_path`).
 - The change band can hold the previous kappa while T* is computed from the new inputs. **NO TEST**.
 
 ### Hedge leg
@@ -808,7 +808,7 @@ Tests: FT = `test_fill_triggered.py` (HLC = `HedgeLegControllerOrder11Dec`, OLC 
 | Missing sigma, missing table, or empty book | Fallback: everything left goes now, which is today's single capped hedge | `OMS._hedge_adaptive_decide`, `adaptive_child` | sigma: FT HLC `test_a_missing_input_falls_back_to_the_whole_hedge_now`. Empty book and missing depth form: **NO TEST** |
 | Stale book | The controller has no staleness check and can answer "ok". The child is then held at dispatch | `OMS._hedge_dispatch_refusal` | **NO TEST** with the controller |
 | Stale sigma | `vol_abs` has no age check: a venue that went quiet returns its last value | `AdverseFeatures.vol_abs` | **NO TEST** |
-| Basis does not match this decision | Under enforce, everything left goes now and the row says why | `adaptive_basis_check` | FT HLC `test_g8bc_enforce_needs_its_basis_and_a_decision_off_it_sends_the_whole_hedge` |
+| Basis of eta0 or sigma0 absent or different | Enforce is refused at start: eta0 must be on this dt and venue and on both book sides, sigma0 must be outright. Shadow records the check. A decision on a venue the start check did not see sends everything left now | `adaptive_basis_check` | FT HLC `test_g8bc_enforce_needs_a_pooled_basis_and_a_one_sided_one_is_refused_at_start`. The unseen venue: **NO TEST** |
 | Restart | The schedule rows are not stored. A remainder not opened before the restart is ordinary residual afterwards | `OMS._recover_hedge_state` | **NO TEST** |
 
 ### Pair parent
@@ -861,7 +861,7 @@ Checked against the code on 12 Dec 2026.
 - Price jumps, a refused hedge and liquidity that leaves are in none of the three.
 
 ### Gaps (no test pins the line)
-- **Hedge leg (13):** child sent while an earlier one is unacknowledged or UNKNOWN; cancel-all and breaker trip on adaptive rows; the unwind's size after an escalation; partial, retried reject, no reply and late fill on an adaptive child; parent hedge deadline; venue-time clock; netted book; rest below the venue minimum; empty book or missing depth form; stale sigma; stale book; two maker fills each with a live schedule; restart.
+- **Hedge leg (14):** child sent while an earlier one is unacknowledged or UNKNOWN; cancel-all and breaker trip on adaptive rows; the unwind's size after an escalation; partial, retried reject, no reply and late fill on an adaptive child; parent hedge deadline; venue-time clock; netted book; rest below the venue minimum; empty book or missing depth form; a venue the start check did not see; stale sigma; stale book; two maker fills each with a live schedule; restart.
 - **Pair parent (11):** an UNKNOWN increment counted as working; a new child beside a resting one; a refused adaptive slice; no reply; overfill after a resend; an unwind that reverses a counted fill; missing eta in a session; stale book; jitter against dt; controller state after a restart; the S1 and N4 slice tests run a pair parent on an outright basis, which a session refuses.
 - **One-leg parent (4):** reject or no reply; late fill; missing input; limits on the position after admission.
 - **Algebra (2):** a multi-step path with T* below the time left; kappa held by the change band beside a new T*.

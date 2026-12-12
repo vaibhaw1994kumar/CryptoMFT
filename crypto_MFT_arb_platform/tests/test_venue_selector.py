@@ -447,20 +447,24 @@ class ControllerCorrectionsN4(unittest.TestCase):
     def test_block_g_adaptive_basis_check(self):
         """Block G, 11 Dec (G8, G1e): the basis check is pure. A pooled basis (both) matches either side; a hedge leg's own side (both) only a pooled one; dt, venue and side each named."""
         from crypto_stat_arb.ems.venue_selector import adaptive_basis_check, eta0_basis_problem
+        G = {"sigma0_basis": "gap", "risk_basis": "gap"}
         b = {"dt_s": 300.0, "venue": "binance", "side": "bid", "quantity_rule": "fixed child", "days": ["2026-10-29"]}
         self.assertEqual(eta0_basis_problem(b), "")
-        ok = adaptive_basis_check(b, dt_s=300.0, venues=["BINANCE"], side="bid")
+        ok = adaptive_basis_check(b, **G, dt_s=300.0, venues=["BINANCE"], side="bid")
         self.assertEqual((ok["check"], ok["path"], ok["enforce_refusal"]), ("matches", "sinh", ""))
-        bad = adaptive_basis_check(b, dt_s=0.5, venues=["BYBIT"], side="ask")
+        bad = adaptive_basis_check(b, **G, dt_s=0.5, venues=["BYBIT"], side="ask")
         self.assertEqual(len(bad["mismatch"]), 3)
         self.assertTrue(bad["enforce_refusal"].startswith("mismatch: dt_s 300 (basis) vs 0.5 (controller)"))
-        self.assertEqual(adaptive_basis_check({**b, "side": "both"}, dt_s=300.0, venues=["BINANCE"], side="ask")["check"], "matches")
-        self.assertEqual(adaptive_basis_check(b, dt_s=300.0, venues=["BINANCE"], side="both")["check"], "mismatch")
-        self.assertEqual(adaptive_basis_check(None, dt_s=300.0, venues=["BINANCE"], side="bid")["enforce_refusal"], "eta0 basis not stated")
-        nl = adaptive_basis_check(b, dt_s=300.0, venues=["BINANCE"], side="bid", delta=0.44)
+        self.assertEqual(adaptive_basis_check({**b, "side": "both"}, **G, dt_s=300.0, venues=["BINANCE"], side="ask")["check"], "matches")
+        self.assertEqual(adaptive_basis_check(b, **G, dt_s=300.0, venues=["BINANCE"], side="both")["check"], "mismatch")
+        self.assertEqual(adaptive_basis_check(None, **G, dt_s=300.0, venues=["BINANCE"], side="bid")["enforce_refusal"], "eta0 basis not stated")
+        nl = adaptive_basis_check(b, **G, dt_s=300.0, venues=["BINANCE"], side="bid", delta=0.44)
         self.assertEqual((nl["check"], nl["path"]), ("matches", "sinh path, non-linear horizon"))
         self.assertIn("sinh path, non-linear horizon", nl["enforce_refusal"])
-        self.assertIn("sinh path", adaptive_basis_check(b, dt_s=300.0, venues=["BINANCE"], side="bid", eta_source="book_fit")["enforce_refusal"])
+        self.assertIn("sinh path", adaptive_basis_check(b, **G, dt_s=300.0, venues=["BINANCE"], side="bid", eta_source="book_fit")["enforce_refusal"])
+        for sb, why in ((None, "sigma0 basis not stated"), ("outright", "sigma0 basis outright (stated) vs gap (controller)")):      # owner 12 Dec
+            got = adaptive_basis_check(b, sigma0_basis=sb, risk_basis="gap", dt_s=300.0, venues=["BINANCE"], side="bid")
+            self.assertEqual((got["check"], got["sigma0_check"], got["enforce_refusal"]), ("matches", why, why))
 
     def test_block_g_t_star_is_t0_at_eta0_and_sigma0_for_any_inputs_at_delta_1(self):
         """lambda = 3 eta0 / (sigma0^2 T0^2) and T* = sqrt(3 eta / (lambda sigma^2)): at eta = eta0 and sigma = sigma0, T* = T0 to 1e-9 (relative), whatever the numbers."""
@@ -469,6 +473,27 @@ class ControllerCorrectionsN4(unittest.TestCase):
             lam = 3.0 * eta0 / (sigma0 ** 2 * t0 ** 2)
             r = adaptive_child(100.0, 1e9, 1.0, sigma0, eta0, lam)
             self.assertLess(abs(r["T_star_s"] / t0 - 1.0), 1e-9)
+
+    def test_g1d_exact_path_child(self):
+        """Block G, 12 Dec (G1d, adaptive_settings.path exact). Delta 1 with T* above the time left: the sinh child (to the discrete urgency, off here) to 1e-9. Delta 0.5 by hand (test_impact_fit, the
+        exact path hand case): X 1, lam sigma^2 1, eta_d 2, time left 0.847142 s: first rate 2^(2/3) = 1.587401, so the child of 0.001 s is 0.0015874. The book's eta is a straight line agreeing with the
+        curve at the average rate: eta = 2 / (1 / 0.847142)^0.5 = 1.840807. No T* cut: past T* the exact path still spreads. No risk: the even split."""
+        from crypto_stat_arb.ems.venue_selector import adaptive_child
+        a = adaptive_child(12.0, 12.0, 1.0, 0.05, 0.5, 1.0, 1.0, discrete=False)
+        e = adaptive_child(12.0, 12.0, 1.0, 0.05, 0.5, 1.0, 1.0, path="exact")
+        self.assertLess(abs(a["child"] - e["child"]), 1e-9)
+        h = adaptive_child(1.0, 0.847142, 0.001, 1.0, 1.840807, 1.0, 0.5, path="exact")
+        self.assertAlmostEqual(h["child"] / 0.001, 1.587401, delta=0.002)
+        kw = dict(sigma=0.5, eta=0.5, lam=1.0)                                             # kappa 0.7071, T* = sqrt(3 x 0.5 / 0.25) = 2.449 s, time left 12 s
+        self.assertEqual(adaptive_child(12.0, 12.0, 3.0, **kw)["child"], 12.0)              # today: the slice is past T*, all of it
+        ex = adaptive_child(12.0, 12.0, 3.0, **kw, path="exact")                            # x(3) = 12 sinh(0.70711 x 9) / sinh(0.70711 x 12) = 1.4383
+        self.assertAlmostEqual(ex["x_next"], 1.4383, places=3)
+        self.assertEqual((ex["tau_s"], adaptive_child(12.0, 12.0, 3.0, 0.0, 0.5, 1.0, 0.5, path="exact")["child"]), (12.0, 3.0))
+        self.assertEqual(adaptive_child(12.0, 3.0, 3.0, **kw, path="exact")["child"], 12.0)       # the last slice takes the rest
+        self.assertEqual(adaptive_child(12.0, 1e6, 3.0, **kw, path="exact")["status"], "fallback")      # a deadline too long against the risk: unknown, the fixed schedule
+        self.assertEqual(adaptive_child(12.0, 12.0, 3.0, **kw, path="other")["status"], "fallback")
+        for dl in (1.0, 0.5):                                                               # absent = today, to the last bit
+            self.assertEqual(adaptive_child(12.0, 12.0, 1.0, 0.1, 0.5, 1.0, dl), adaptive_child(12.0, 12.0, 1.0, 0.1, 0.5, 1.0, dl, path=None))
 
     def test_n4_gap_with_no_table_is_urgency_zero_the_even_split(self):
         from crypto_stat_arb.ems.venue_selector import adaptive_child, measured_waiting_sigma
