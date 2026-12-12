@@ -28,7 +28,7 @@ from .models import (
 from .orderbook import BookState, OrderBook
 from .ems.intent import ORDER_RISK_CLASSES, PURPOSE_REDUCES_RISK                 # Step 1c (7 Dec): the one "reduces risk" table of the purposes
 from .ems.layer import hedge_cap_dynamic, hedge_cap_on_grid, hedge_cap_size_aware, hedge_retry_decision, limit_on_grid      # the hedge cap and retry rules live once, in the execution layer (E0 step b)
-from .ems.venue_selector import HEDGE_POLICY_SCHEDULES, adaptive_child, book_eta, depth_form_eta, hedge_schedule, schedule_refusal      # 9B; 11 Dec: the hedge-leg controller (adaptive_child): the hedge schedule (pure) and its refusal live once, beside the split functions
+from .ems.venue_selector import HEDGE_POLICY_SCHEDULES, adaptive_basis_check, adaptive_child, adaptive_estimates, book_eta, depth_form_eta, hedge_schedule, schedule_refusal      # 9B; 11 Dec: the hedge-leg controller (adaptive_child): the hedge schedule (pure) and its refusal live once, beside the split functions
 from .ems.venue_selector import TakerVenue, settle_split_hedge, split_hedge, split_taker          # D4: the split hedge's pieces and its one parent residual (pure); split_taker: the Step 3 full-book cost row
 from .hedge_lifecycle import HedgeLifecycle, HedgePolicy, HedgeState
 from .venue_semantics_perp import BINANCE as _MKT_BINANCE, BYBIT as _MKT_BYBIT, OKX as _MKT_OKX, classify_reject
@@ -407,6 +407,14 @@ class OMS:
                 raise ValueError("hedge adaptive_schedule with a hedge split (D4) or plan enforce_scope plan is not built (11 Dec): one switch at a time")
             if self.adaptive_enforce and self.sched_on:
                 raise ValueError("hedge adaptive_schedule enforce replaces the fixed schedule (its fallback is fast): not with a 9B schedule; shadow records beside one")
+            if self.adaptive_enforce:                                    # G8 / G1e (Block G, 11 Dec): also for an OMS built without ExecutionConfig (the config check is the same rule)
+                st = self.hedge_policy.adaptive_settings
+                b = st.get("eta0_basis")
+                basis_side = b["side"] if isinstance(b, dict) else "both"       # a one-sided basis: checked per decision (_hedge_adaptive_decide)
+                chk = adaptive_basis_check(b, dt_s=float(st["dt_s"]), venues=[b["venue"]] if isinstance(b, dict) else [], side=basis_side, delta=float(st.get("delta", 1.0)),
+                                           eta_source=st.get("eta_source", "book"))
+                if chk["enforce_refusal"]:
+                    raise ValueError(f"hedge adaptive_schedule enforce refused: {chk['enforce_refusal']} (Block G, 11 Dec); use shadow")
             from .strategies.edge import AdverseFeatures
             self._adaptive_vol = AdverseFeatures(30.0)
         self.sched_rows = self.sched_on or self.plan_scope or self.adaptive_enforce          # the scheduled-row structures are read when one of them writes them (empty otherwise: as before)
@@ -5047,8 +5055,12 @@ class OMS:
         if st.get("fixed_inputs"):
             sigma, eta, sigma_src = float(st["sigma0"]), float(st["eta0"]), f"sigma0 (fixed_inputs; measured {sigma_src}: {sigma})"
         lam = 3.0 * float(st["eta0"]) / (float(st["sigma0"]) ** 2 * float(st["normal_horizon_s"]) ** 2)
+        bc = adaptive_basis_check(st.get("eta0_basis"), dt_s=dt, venues=[venue], side="ask" if buy else "bid", delta=float(st.get("delta", 1.0)),
+                                  eta_source=st.get("eta_source", "book"))       # G8 / G1e (Block G, 11 Dec): this decision's own basis (a BUY hedge walks asks)
         r: dict = {}
-        if left is None or left <= 0:
+        if self.adaptive_enforce and bc["check"] != "matches":             # G8c: enforce started on a one-sided basis; this hedge walks the other side: today's single hedge
+            why, child = "eta0 basis does not match this decision (" + "; ".join(bc["mismatch"]) + "): everything left now, the fixed path", remaining
+        elif left is None or left <= 0:
             why, child = "deadline: no time left before the hedge deadline (or no limit known): everything left now", remaining
         elif st.get("max_pieces") and state["pieces"] + 1 >= int(st["max_pieces"]):
             why, child = "max_pieces: the last message of this hedge takes everything left", remaining
@@ -5071,6 +5083,7 @@ class OMS:
             next_ns = ts_ns + int(round(dt * 1e9))
             next_ns = min(next_ns, state["start_ns"] + int(deadline_s * 1e9))     # never past the deadline (cannot bind: a child below what is left means more than dt is left)
         rec = {"parent_id": pid, "mode": hp.adaptive_schedule, "decision": state["decision"], "status": r.get("status", "rule"), "binding": why, "risk_basis": "outright",
+               "eta0_basis": {"stated": st.get("eta0_basis"), "own": bc["own"], "check": bc["check"], **({"mismatch": bc["mismatch"]} if bc["mismatch"] else {})}, "path": bc["path"],
                "remaining": str(remaining), "send": str(child), "time_left_s": None if left is None else round(left, 6), "dt_s": dt, "deadline_s": deadline_s, "deadline_from": limits,
                "round_trip_s": float(st["round_trip_s"]), "clock_basis": state["clock_basis"], "clock_start_ts_ns": state["start_ns"], "sigma": sigma, "sigma_source": sigma_src,
                "eta_used": eta, "eta_from": eta_from, "eta_book": eb, **({"depth_form": fe} if fe is not None else {}), "lambda": lam,
@@ -5080,6 +5093,7 @@ class OMS:
                        kappa_tau=r["kappa_tau"], notes=r["notes"])
         elif r:
             rec["reason"] = r.get("reason", "")
+        rec["estimates"] = adaptive_estimates(st, eta=eta, eta_source=eta_from, sigma=sigma, sigma_source=sigma_src, risk_basis="outright", lam=lam, own=bc["own"])     # G3a (Block G, 11 Dec)
         if sent_fixed is not None:                                         # shadow: what the fixed path sent beside what the controller would send
             rec.update(sent_fixed=str(sent_fixed), differs=child != sent_fixed)
         state["decision"] += 1

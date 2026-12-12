@@ -618,6 +618,12 @@ class TradingSession:
             origin = str(getattr(cfg, "origin", ""))
             if profile_lifecycle(origin[len("profile:"):] if origin.startswith("profile:") else None) != TEST:
                 raise ValueError("execution.hedge.plan_choice / ioc_policy / adaptive_schedule enforce is allowed in a TEST profile only (build instructions of 7 Dec, Step 7e; 11 Dec); use shadow")
+        if getattr(hp, "adaptive_schedule", "off") == "enforce":          # G8c (Block G, 11 Dec): the eta0 basis venue must be the venue every hedge walks (dt and side: ems/config, OMS)
+            rm = getattr(self, "_route_map", None) or {}
+            hvs = sorted(set(rm.values())) if rm else sorted(v for v in cfg.venues if not self.maker_venues or v != self.maker_venues[0])
+            bv = str(((hp.adaptive_settings or {}).get("eta0_basis") or {}).get("venue", "")).upper()
+            if not hvs or any(str(v).upper() != bv for v in hvs):
+                raise ValueError(f"execution.hedge.adaptive_schedule enforce refused: eta0_basis venue {bv or 'not stated'} is not the hedge venue(s) {hvs} (Block G, 11 Dec: G8c); use shadow")
         if getattr(hp, "plan_choice", "off") != "off":
             from .ems.venue_selector import eligible
             self.oms.hedge_venue_reasons = lambda side, qty, now_ns: (lambda got: {s.venue: list(eligible(s, not_evaluable_passes=tuple(got["not_evaluable_passes"]))[1])
@@ -2727,8 +2733,6 @@ class TradingSession:
                     raise ValueError("sor.parent.algo.passive_seek must be {mode: shadow, fill_prob: 0..1 (UNVALIDATED), wait_cost_bps, favour_bps, deadline_s: >= 0}; "
                                      "shadow is the only mode (the Step 11 gate needs own fills)")
             TradingSession._sor_adaptive_check(self, cfg, algo, interval)
-            if one_leg and algo.get("adaptive", "off") != "off" and algo["adaptive_settings"]["risk_basis"] != "outright":
-                raise ValueError("sor.parent.one_leg: the adaptive controller's risk_basis must be outright (amendment a: a one-leg order carries outright risk; there is no gap)")
             if rules == "parent":                                   # a parent's child follows the parent (Ariel 4.2 / 7.1 / 9; desk 9): no arb reprice or edge withdrawal, one slice of resting life
                 self.oms.parent_child_lifetime_ns = int(round(float(age) * 1e9))
         desk = self._sor_parent_cfg.get("child_caps")               # Step 1a (owner 7 Dec): the desk's three market caps at dispatch; both numbers are the desk's, no default
@@ -3306,7 +3310,7 @@ class TradingSession:
         hedge venue(s) the router can reach, net of our own unrefilled takes (OMS._decision_book), at the fixed child size; eta_flow (record only unless eta_source flow): Y sigma_daily (q/V)^delta
         with V the expected volume in one slice from the lookback. lambda (amendment c) = 3 eta0 / (sigma0^2 T0^2) from the settings. Minimum child (amendment e): one lot, the minimum notional and
         the message budget. A funding time inside the horizon (8 h UTC grid, ASSUMED) and dt below own_refill_tau_s are recorded. Returns the record; the child is in it when status is ok."""
-        from .ems.venue_selector import adaptive_child, book_eta, depth_form_eta, flow_cost_bps, liquidity_multiplier, measured_waiting_sigma
+        from .ems.venue_selector import adaptive_child, adaptive_estimates, book_eta, depth_form_eta, flow_cost_bps, liquidity_multiplier, measured_waiting_sigma
         a = self._sor_algo
         st, inst, now_s, buy = a["adaptive_settings"], self.cfg.instrument_id, now / 1e9, it.side == "buy"
         mv, hv = a["maker_venue"], a["hedge_venue"]
@@ -3391,6 +3395,11 @@ class TradingSession:
                "eta_used": eta, "eta_source": st.get("eta_source", "book"), "eta_book": eb, "eta_flow": ef, "lambda": lam, "lambda_from": {k: st[k] for k in ("eta0", "sigma0", "normal_horizon_s", "label")},
                "remaining": round(remaining, 9), "time_left_s": round(left, 6), "dt_s": dt, "fixed_child": round(float(fixed_size), 9), "min_child": round(min_child, 9),
                "funding_in_horizon": ({"at_s": nxt, "basis": "8 h UTC grid, ASSUMED"} if nxt <= now_s + horizon else None), "units": r["units"]}
+        bc = TradingSession._sor_adaptive_basis(self, st, dt, it.side)              # G8 / G1e (Block G, 11 Dec): the eta0 basis against this slice's own, and the path
+        rec["eta0_basis"] = {"stated": st.get("eta0_basis"), "own": bc["own"], "check": bc["check"], **({"mismatch": bc["mismatch"]} if bc["mismatch"] else {})}
+        rec["path"] = bc["path"]
+        eta_from = "settings" if st.get("fixed_inputs") else n4.get("eta_from", {"flow": "flow"}.get(st.get("eta_source", "book"), "book_walk"))
+        rec["estimates"] = adaptive_estimates(st, eta=eta, eta_source=eta_from, sigma=sigma, sigma_source=sigma_src, risk_basis=st["risk_basis"], lam=lam, own=bc["own"], extras=a)    # G3a
         if st.get("own_refill_tau_s") is not None:
             rec["dt_below_own_refill_tau"] = dt < float(st["own_refill_tau_s"])
         if arrival:
@@ -3442,10 +3451,32 @@ class TradingSession:
         if "fixed_inputs" in st and not isinstance(st["fixed_inputs"], bool):
             raise ValueError("sor.parent.algo.adaptive_settings.fixed_inputs must be true or false (true: sigma0 and eta0 in place of the measured sigma and eta; S3 arm fixed kappa)")
         TradingSession._sor_adaptive_check_n4(algo, st)
+        one_leg = bool((getattr(self, "_sor_algo", None) or {}).get("one_leg"))     # amendment a, checked here for both kinds of parent (G5, Block G 11 Dec: the pair rule is new, no switch)
+        if one_leg and st["risk_basis"] != "outright":
+            raise ValueError("sor.parent.one_leg: the adaptive controller's risk_basis must be outright (amendment a: a one-leg order carries outright risk; there is no gap)")
+        if not one_leg and st["risk_basis"] != "gap":
+            raise ValueError("sor.parent.algo.adaptive on a pair parent: risk_basis must be gap (amendment a: unexecuted quantity of a hedged pair risks the cross-venue gap, not the price)")
+        from .ems.venue_selector import eta0_basis_problem
+        if "eta0_basis" in st and eta0_basis_problem(st["eta0_basis"]):        # G8 (Block G, 11 Dec): the basis eta0 was measured on
+            raise ValueError("sor.parent.algo.adaptive_settings." + eta0_basis_problem(st["eta0_basis"]))
         if mode == "enforce":
             TradingSession._sor_require_test_profile(cfg, "sor.parent.algo.adaptive enforce")
+            chk = TradingSession._sor_adaptive_basis(self, st, float(st.get("dt_s") or interval))
+            if chk["enforce_refusal"]:                                           # G8b/c and G1e: shadow records the same check on every slice and is allowed
+                raise ValueError(f"sor.parent.algo.adaptive enforce refused: {chk['enforce_refusal']} (Block G, 11 Dec: G8 eta0 basis, G1e path); use shadow")
         from .strategies.edge import AdverseFeatures
         self._sor_adaptive_vol, self._sor_adaptive_dt = AdverseFeatures(30.0), float(interval)
+
+    def _sor_adaptive_basis(self, st: dict, dt: float, parent_side: str | None = None) -> dict:
+        """G8 / G1e (Block G, 11 Dec): venue_selector.adaptive_basis_check on this parent's own basis: dt = the controller's decision interval; venues = the hedge venue(s) its eta walks (a one-leg
+        parent: its execution venue); side = the book side walked (a pair buy parent's hedge sells into bids; a one-leg buy takes asks). Unknown venues (no parent set up) never match."""
+        from .ems.venue_selector import adaptive_basis_check
+        a = getattr(self, "_sor_algo", None) or {}
+        one_leg = bool(a.get("one_leg"))
+        venues = [a.get("maker_venue")] if one_leg else ([h for _r, h in a["routes"]] if a.get("routes") else [a.get("hedge_venue")])
+        buy = str(parent_side or (getattr(self, "_sor_parent_cfg", None) or {}).get("side", "")).lower() == "buy"     # the slice's parent side, else the configured one
+        side = ("ask" if buy else "bid") if one_leg else ("bid" if buy else "ask")
+        return adaptive_basis_check(st.get("eta0_basis"), dt_s=dt, venues=venues, side=side, delta=float(st.get("delta", 1.0)), eta_source=st.get("eta_source", "book"))
 
     @staticmethod
     def _sor_adaptive_check_n4(algo: dict, st: dict) -> None:

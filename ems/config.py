@@ -121,7 +121,8 @@ def _validate_schedule(hedge: dict) -> None:
 # profile) | shadow | enforce (TEST profiles only; the session refuses it elsewhere). The settings block is given with shadow or enforce, and only then. Hedge legs are outright risk (amendment a).
 HEDGE_ADAPTIVE_MODES = ("off", "shadow", "enforce")
 HEDGE_ADAPTIVE_REQUIRED = ("normal_horizon_s", "eta0", "sigma0", "dt_s", "round_trip_s", "label")
-HEDGE_ADAPTIVE_OPTIONAL = ("risk_basis", "kappa_tau_max", "change_band", "delta", "eta_source", "depth_form", "fixed_inputs", "max_pieces")
+HEDGE_ADAPTIVE_OPTIONAL = ("risk_basis", "kappa_tau_max", "change_band", "delta", "eta_source", "depth_form", "fixed_inputs", "max_pieces",
+                           "eta0_basis")      # G8 (Block G, 11 Dec): the basis eta0 was measured on
 
 
 def _validate_hedge_adaptive(hedge: dict) -> None:
@@ -153,6 +154,16 @@ def _validate_hedge_adaptive(hedge: dict) -> None:
         raise ExecutionConfigError(f"execution.hedge.adaptive_schedule_settings must hold {HEDGE_ADAPTIVE_REQUIRED} (each number > 0; label: who set them, when, from which days) and may hold "
                                    f"{HEDGE_ADAPTIVE_OPTIONAL} (risk_basis outright only; kappa_tau_max > 0; 0 <= change_band < 1; 0 < delta <= 1; eta_source book | book_fit, book_fit with "
                                    "depth_form {b, delta, band_bps, qd_max, status: OBSERVATIONAL, source}; fixed_inputs true | false; max_pieces a whole number >= 1)")
+    from .venue_selector import adaptive_basis_check, eta0_basis_problem
+    basis = st.get("eta0_basis")
+    if basis is not None and eta0_basis_problem(basis):                  # G8 (Block G, 11 Dec)
+        raise ExecutionConfigError("execution.hedge.adaptive_schedule_settings." + eta0_basis_problem(basis))
+    if mode == "enforce":                                                # G8b/c, G1e: dt here, the venue at session start; a one-sided basis is checked per decision (OMS: a decision on
+        basis_side = basis["side"] if basis else "both"                  # the other side is today's single hedge, recorded)
+        chk = adaptive_basis_check(basis, dt_s=float(st["dt_s"]), venues=[basis["venue"]] if basis else [], side=basis_side, delta=float(st.get("delta", 1.0)),
+                                   eta_source=st.get("eta_source", "book"))
+        if chk["enforce_refusal"]:
+            raise ExecutionConfigError(f"execution.hedge.adaptive_schedule enforce refused: {chk['enforce_refusal']} (Block G, 11 Dec: G8 eta0 basis, G1e path); use shadow")
     plan = hedge.get("plan") if isinstance(hedge.get("plan"), dict) else {}
     if hedge.get("plan_choice") == "enforce" and plan.get("enforce_scope", "cap") == "plan":
         raise ExecutionConfigError("execution.hedge.adaptive_schedule with plan enforce_scope plan is not built: one switch at a time")

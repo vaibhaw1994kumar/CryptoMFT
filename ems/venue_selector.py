@@ -1131,15 +1131,112 @@ ADAPTIVE_MODES = ("off", "shadow", "enforce")
 # (amendment c: lambda = 3 eta0 / (sigma0^2 T0^2), never typed in; eta0 and sigma0 the medians of the fit days, in ADAPTIVE_UNITS); label (who set them, when, from which days).
 ADAPTIVE_SETTINGS_REQUIRED = ("risk_basis", "normal_horizon_s", "eta0", "sigma0", "label")
 ADAPTIVE_SETTINGS_OPTIONAL = ("kappa_tau_max", "change_band", "delta", "eta_source", "flow_y", "dt_s", "min_notional_usd", "max_children", "own_refill_tau_s", "fixed_inputs",
-                              "risk_source", "risk_table", "depth_form", "cross_venue")       # N4 a, c, e (10 Dec; absent = today)
+                              "risk_source", "risk_table", "depth_form", "cross_venue",       # N4 a, c, e (10 Dec; absent = today)
+                              "eta0_basis")                                                     # G8 (11 Dec): the basis eta0 was measured on (eta0_basis_problem, adaptive_basis_check)
 ADAPTIVE_RISK_BASES = ("outright", "gap")
 ADAPTIVE_ETA_SOURCES = ("book", "flow", "book_fit")                 # N4c (10 Dec): book_fit = the book walk inside the displayed book, N3a's depth form only past it (depth_form_eta)
 ADAPTIVE_RISK_SOURCES = ("settings", "measured")                     # N4a (10 Dec): settings = today (the live 30 s sigma); measured = adaptive_settings.risk_table (measured_waiting_sigma)
 LIQUIDITY_TIMING_KEYS = ("g", "m_min", "m_max", "half_life_s", "jump_band", "label")   # N4b (10 Dec), sor.parent.algo.liquidity_timing; optional eta_normal (default eta0)
 DELAY_DRIFT_MODES = ("off", "record", "use")                         # N4d (10 Dec), sor.parent.algo.delay_drift.mode
+# G8 (Block G, 11 Dec): eta0_basis = the basis eta0 (and sigma0) was measured on. book_eta is proportional to dt and depends on the quantity walked, so lambda = 3 eta0 / (sigma0^2 T0^2) gives
+# T* = T0 only when eta is measured on the same basis as eta0. side = the side of the book WALKED (bid | ask; both = pooled over both sides), not buy or sell: a pair buy parent's hedge walks
+# bids, a one-leg buy walks asks, a hedge leg walks either (per maker fill). days = the dates (YYYY-MM-DD) of the fit.
+ETA0_BASIS_REQUIRED = ("dt_s", "venue", "side", "quantity_rule", "days")
+ETA0_BASIS_SIDES = ("bid", "ask", "both")
+NONLINEAR_PATH_NOTE = "sinh path, non-linear horizon"
+
+
+def eta0_basis_problem(basis) -> str:
+    """G8 (11 Dec): what is wrong with an eta0_basis block ("" when it is well formed): {dt_s > 0, venue (a name), side bid | ask | both (the book side walked), quantity_rule (how the
+    walked quantity was chosen, text), days (a non-empty list of YYYY-MM-DD dates of the fit)}. Pure."""
+    if not isinstance(basis, dict) or set(basis) != set(ETA0_BASIS_REQUIRED):
+        return f"eta0_basis must hold exactly {ETA0_BASIS_REQUIRED}"
+    dt = basis["dt_s"]
+    if isinstance(dt, bool) or not isinstance(dt, (int, float)) or not math.isfinite(float(dt)) or not float(dt) > 0:
+        return "eta0_basis.dt_s must be a number of seconds > 0 (the slice interval of the run eta0 was measured on)"
+    if not isinstance(basis["venue"], str) or not basis["venue"].strip():
+        return "eta0_basis.venue must be a venue name"
+    if basis["side"] not in ETA0_BASIS_SIDES:
+        return f"eta0_basis.side must be one of {ETA0_BASIS_SIDES} (the side of the book walked)"
+    if not isinstance(basis["quantity_rule"], str) or not basis["quantity_rule"].strip():
+        return "eta0_basis.quantity_rule must say how the walked quantity was chosen"
+    days = basis["days"]
+    if not isinstance(days, (list, tuple)) or not days or not all(isinstance(d, str) and len(d) == 10 and d[4] == "-" and d[7] == "-" and d.replace("-", "").isdigit() for d in days):
+        return "eta0_basis.days must be a non-empty list of YYYY-MM-DD dates"
+    return ""
+
+
+def adaptive_basis_check(basis: dict | None, *, dt_s: float, venues, side: str, delta: float = 1.0, eta_source: str = "book") -> dict:
+    """G8 and G1e (Block G, 11 Dec): compare the stated eta0 basis with the controller's own (its decision interval dt_s, the venue(s) its eta is walked on, the book side it walks: bid | ask |
+    both, where both = a hedge leg, which walks either side) and say whether enforce may run. Returns {"check": "matches" | "eta0 basis not stated" | "mismatch", "mismatch": [...], "own": {...},
+    "path": "sinh" | NONLINEAR_PATH_NOTE, "enforce_refusal": "" or why}. A basis side "both" (pooled) matches either side; an own side "both" (a hedge leg) is matched only by "both".
+    Enforce is refused when the basis is absent or differs (G8b/c), and when delta != 1 or eta_source is book_fit (G1e: the code's path is the sinh path, exact only for linear impact; the
+    exact non-linear path is measured first, G1). Pure."""
+    vs = sorted({str(v).upper() for v in venues if v})
+    own = {"dt_s": float(dt_s), "venues": vs, "side": side}
+    nonlinear = float(delta) != 1.0 or eta_source == "book_fit"
+    out = {"own": own, "path": NONLINEAR_PATH_NOTE if nonlinear else "sinh", "mismatch": []}
+    if basis is None:
+        out["check"] = "eta0 basis not stated"
+    else:
+        bdt = float(basis["dt_s"])
+        if abs(bdt - own["dt_s"]) > 1e-9 * max(1.0, abs(bdt)):
+            out["mismatch"].append(f"dt_s {bdt:g} (basis) vs {own['dt_s']:g} (controller): book eta is proportional to dt")
+        bv = str(basis["venue"]).upper()
+        if not vs or any(v != bv for v in vs):
+            out["mismatch"].append(f"venue {bv} (basis) vs {','.join(vs) or 'unknown'} (controller)")
+        if basis["side"] != "both" and basis["side"] != side:
+            out["mismatch"].append(f"side {basis['side']} (basis) vs {side} (controller; the book side walked)")
+        out["check"] = "mismatch" if out["mismatch"] else "matches"
+    why = []
+    if out["check"] != "matches":
+        why.append(out["check"] + ("" if not out["mismatch"] else ": " + "; ".join(out["mismatch"])))
+    if nonlinear:
+        why.append(f"{NONLINEAR_PATH_NOTE} (delta {float(delta):g}, eta_source {eta_source}): enforce waits on G1's measure of the exact path")
+    out["enforce_refusal"] = "; ".join(why)
+    return out
 ADAPTIVE_UNITS = {"remaining": "base units", "time_left_s": "seconds", "dt_s": "seconds (time to the next decision)", "sigma": "price units per square root of a second",
                   "eta": "price units per unit, per unit of trading rate (base per second): c(q) x dt / q", "lambda": "one over the quote currency", "kappa": "one over seconds",
                   "T_star_s": "seconds", "child": "base units"}
+
+
+NOT_STATED = "not stated"
+
+
+def adaptive_estimates(st: dict, *, eta: float | None, eta_source: str, sigma: float | None, sigma_source: str, risk_basis: str, lam: float, own: dict, extras: dict | None = None) -> dict:
+    """G3a (Block G, 11 Dec): the contract of every estimate one controller decision read: {name: {value, unit, source, fit_days, interval, status, basis}}. Record only: nothing reads it back.
+    A live input (the book walk, the 30 s tracker) has status LIVE and no fit days. A setting carries what its block states; what the block does not state is NOT_STATED, never filled in here
+    (today no settings block has a key for an interval). `own` = adaptive_basis_check's own basis (where the live eta was walked); `extras` = the parent's algo blocks (arrival_depth, delay_drift,
+    liquidity_timing). sigma0's risk basis is not part of eta0_basis, so it is NOT_STATED. Pure."""
+    def row(value, unit, source, *, days=NOT_STATED, interval=NOT_STATED, status=NOT_STATED, basis=NOT_STATED):
+        return {"value": value, "unit": unit, "source": source, "fit_days": days, "interval": interval, "status": status, "basis": basis}
+    live = {"days": "none (live)", "interval": "none (live)", "status": "LIVE"}
+    b = st.get("eta0_basis")
+    days = list(b["days"]) if b else NOT_STATED
+    fixed, measured = bool(st.get("fixed_inputs")), st.get("risk_source") == "measured"
+    df, rt, x = st.get("depth_form"), st.get("risk_table"), extras or {}
+    out = {"eta0": row(st["eta0"], ADAPTIVE_UNITS["eta"], st["label"], days=days, basis=b or NOT_STATED),
+           "sigma0": row(st["sigma0"], ADAPTIVE_UNITS["sigma"], st["label"], days=days),
+           "lambda": row(lam, ADAPTIVE_UNITS["lambda"], "3 eta0 / (sigma0^2 T0^2)", days=days, basis={"normal_horizon_s": st["normal_horizon_s"]}),
+           "eta": (row(eta, ADAPTIVE_UNITS["eta"], "settings eta0 (fixed_inputs)", days=days, basis=b or NOT_STATED) if fixed
+                   else row(eta, ADAPTIVE_UNITS["eta"], f"depth_form: {df['source']}", status=df["status"], basis=own) if eta_source == "depth_form"
+                   else row(eta, ADAPTIVE_UNITS["eta"], eta_source, basis=own, **live)),
+           "sigma": (row(sigma, ADAPTIVE_UNITS["sigma"], "settings sigma0 (fixed_inputs)", days=days) if fixed
+                     else row(sigma, ADAPTIVE_UNITS["sigma"], (rt or {}).get("source", "gap with no measured table: 0"), status=(rt or {}).get("status", NOT_STATED), basis={"risk_basis": risk_basis})
+                     if measured else row(sigma, ADAPTIVE_UNITS["sigma"], sigma_source, basis={"risk_basis": risk_basis}, **live))}
+    if df:
+        out["depth_form"] = row({k: df[k] for k in ("b", "delta", "band_bps", "qd_max")}, "bps of price against Q/D (peak mid move b (Q/D)^delta)", df["source"], status=df["status"])
+    if rt:
+        out["risk_table"] = row({k: rt[k] for k in ("var_bps2_per_s", "half_life_s") if k in rt}, "bps^2 per second; seconds", rt["source"], status=rt["status"], basis={"risk_basis": risk_basis})
+    if st.get("flow_y"):
+        out["flow_y"] = row(st["flow_y"], "bps of price: Y sigma_daily (q/V)^delta", st["label"])
+    if st.get("cross_venue"):
+        cv = st["cross_venue"]
+        out["cross_venue"] = row({k: v for k, v in cv.items() if k != "source"}, "maker-venue bps per bps of hedge-venue cost", cv["source"])
+    for k, unit in (("arrival_depth", "arrival over decision depth"), ("delay_drift", "rate bps per second; per-fill bps"), ("liquidity_timing", "multiplier m settings")):
+        if isinstance(x.get(k), dict):
+            out[k] = row({n: v for n, v in x[k].items() if n != "label"}, unit, x[k]["label"])
+    return out
 
 
 def adaptive_child(remaining: float, time_left_s: float, dt_s: float, sigma: float | None, eta: float | None, lam: float | None, delta: float | None = 1.0, *,
