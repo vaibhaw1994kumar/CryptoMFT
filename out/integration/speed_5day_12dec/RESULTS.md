@@ -93,3 +93,10 @@ print(json.dumps(out))
 ## Added in this order
 - New files: `PREREGISTRATION.md`, `RESULTS.md`, `list_mac.txt`, `list_03.txt`, `list_04.txt`, `list_07.txt`, `windows.json` (outages and stress labels), and `queue_5day.sh` (a run wrapper: the G2 settings for any host; no logic).
 - New functions: none. New classes: none.
+
+## Run log (no costs read)
+
+- 12 Dec: the check run (`s0`, Tokyo, both arms) ended rc 0; the controller decided and enforced 16 of its 16 slices.
+- Day 03 (Tokyo): 14 of 14 cells ended rc 0, 12:39 to 15:26 UTC.
+- 29 and 30 Oct (Mac): the Mac restarted at about 19:45 IST, after 2 of 24 cells had ended (rc 0). The 3 unfinished cells' files were moved to `~/cmft_5day_mac/stopped_by_restart/`. The queue was started again at 23:15 IST with the same code, list and settings; it skips the 2 finished cells and runs the 22 others from their start.
+- Days 04 and 07 (Singapore): prepared, not started.
