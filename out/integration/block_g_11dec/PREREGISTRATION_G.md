@@ -34,6 +34,8 @@ A controller passes only if it passes every gate. A better mean with a failed gu
 - Windows: 29 Oct w1, 29 Oct w2, 30 Oct w1 (the windows with stored twap cells). 30 Oct w2 stays out (the owner's cut of 10 Dec).
 - Parent: USD 500,000 buy, 3,600 s, 12 slices; v1_22 (TEST); the N5 margin tiers; Bybit Supreme and Binance VIP 9 fees.
 - Arms: `twap`; `adaptive`; `adaptive_lt`, which is `adaptive` with `liquidity_timing` at its N5 values and nothing else changed. N5's `uz_lt` and `mr_lt` also change the risk source, so they do not isolate m.
+- The N5 arms `uz_lt` and `mr_lt` run again beside them, on the same code, to answer the order's question: do zero urgency and measured risk again agree within 0.06 bps? These are the same windows as on 10 Dec, so agreement repeats the result on the new code. It is not new evidence.
+- All 15 cells run from one frozen copy (outer 3ec988b, core 085b6c6): `list_g2.txt`, `queue_g2_mac.sh`.
 - Reported per window: cost per unit bought, shortfall per parent, completion, p95. One parent per window, so p95 over parents cannot be estimated from these runs and will be reported as "not estimable".
 - Two days, both in-sample. The ablation can describe; it cannot adopt.
 - Already read before this file existed: the 10 Dec N5 cells (`twap`, `adaptive`, `uz_lt`, `mr_lt`).
