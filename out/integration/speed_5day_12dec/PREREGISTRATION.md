@@ -57,3 +57,8 @@ Three sets, always shown together:
 - It cannot adopt the controller. Block G's holdout rule needs a final holdout day that nothing has used, and there is none yet. CHEAPER means "worth recording more days"; it does not mean "switch it on".
 - From the three days already seen, the day-to-day spread of the difference is about 2.1 bps in shortfall and 0.8 bps per completed unit. With four days the interval is then about plus or minus 3.3 bps and 1.2 bps. A smaller true difference will come out as NOT DECIDABLE. More windows per day may narrow this.
 - One recording host per day, one market regime per day, one size, buys only.
+
+## Dated notes
+**12 Dec 2026, before any run of this test started and before any N6 number was reported.** The owner set the margin: "1 bps per order counts as a win". So **M = 1.0 bps** of implementation shortfall per parent (the primary measure). On a USD 500,000 parent that is USD 50.
+- The tolerances for completion, deadline misses and p95 are still not set. Until they are, the verdict CHEAPER cannot be given: a run that meets M with the interval below zero is reported as "meets the margin, risk limits not set", with those three figures beside it.
+- With M set, the costs may be read once all cells have finished and the exclusions are fixed. No partial reading.
