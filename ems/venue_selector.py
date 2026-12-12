@@ -1132,7 +1132,8 @@ ADAPTIVE_MODES = ("off", "shadow", "enforce")
 ADAPTIVE_SETTINGS_REQUIRED = ("risk_basis", "normal_horizon_s", "eta0", "sigma0", "label")
 ADAPTIVE_SETTINGS_OPTIONAL = ("kappa_tau_max", "change_band", "delta", "eta_source", "flow_y", "dt_s", "min_notional_usd", "max_children", "own_refill_tau_s", "fixed_inputs",
                               "risk_source", "risk_table", "depth_form", "cross_venue",       # N4 a, c, e (10 Dec; absent = today)
-                              "eta0_basis")                                                     # G8 (11 Dec): the basis eta0 was measured on (eta0_basis_problem, adaptive_basis_check)
+                              "path",                                                         # G1d (12 Dec): exact = the exact path (adaptive_child); absent = the sinh path
+                              "sigma0_basis", "eta0_basis")                                                     # G8 (11 Dec): the basis eta0 was measured on (eta0_basis_problem, adaptive_basis_check)
 ADAPTIVE_RISK_BASES = ("outright", "gap")
 ADAPTIVE_ETA_SOURCES = ("book", "flow", "book_fit")                 # N4c (10 Dec): book_fit = the book walk inside the displayed book, N3a's depth form only past it (depth_form_eta)
 ADAPTIVE_RISK_SOURCES = ("settings", "measured")                     # N4a (10 Dec): settings = today (the live 30 s sigma); measured = adaptive_settings.risk_table (measured_waiting_sigma)
@@ -1143,6 +1144,7 @@ DELAY_DRIFT_MODES = ("off", "record", "use")                         # N4d (10 D
 # bids, a one-leg buy walks asks, a hedge leg walks either (per maker fill). days = the dates (YYYY-MM-DD) of the fit.
 ETA0_BASIS_REQUIRED = ("dt_s", "venue", "side", "quantity_rule", "days")
 ETA0_BASIS_SIDES = ("bid", "ask", "both")
+SIGMA0_BASES = ("outright", "gap")            # owner 12 Dec: the risk sigma0 measured: one venue's mid, or the cross-venue gap
 NONLINEAR_PATH_NOTE = "sinh path, non-linear horizon"
 
 
@@ -1166,16 +1168,19 @@ def eta0_basis_problem(basis) -> str:
     return ""
 
 
-def adaptive_basis_check(basis: dict | None, *, dt_s: float, venues, side: str, delta: float = 1.0, eta_source: str = "book") -> dict:
+def adaptive_basis_check(basis: dict | None, *, sigma0_basis: str | None, risk_basis: str, dt_s: float, venues, side: str, delta: float = 1.0, eta_source: str = "book",
+                         path: str | None = None) -> dict:
     """G8 and G1e (Block G, 11 Dec): compare the stated eta0 basis with the controller's own (its decision interval dt_s, the venue(s) its eta is walked on, the book side it walks: bid | ask |
     both, where both = a hedge leg, which walks either side) and say whether enforce may run. Returns {"check": "matches" | "eta0 basis not stated" | "mismatch", "mismatch": [...], "own": {...},
-    "path": "sinh" | NONLINEAR_PATH_NOTE, "enforce_refusal": "" or why}. A basis side "both" (pooled) matches either side; an own side "both" (a hedge leg) is matched only by "both".
-    Enforce is refused when the basis is absent or differs (G8b/c), and when delta != 1 or eta_source is book_fit (G1e: the code's path is the sinh path, exact only for linear impact; the
-    exact non-linear path is measured first, G1). Pure."""
+    "path": "sinh" | NONLINEAR_PATH_NOTE, "sigma0_check": "matches" | why not, "enforce_refusal": "" or why}. A basis side "both" (pooled) matches either side; an own side "both" (a hedge leg)
+    is matched only by "both": the hedge checks at start pass "both", so a one-sided basis never enforces there (owner 12 Dec). sigma0_basis (SIGMA0_BASES, owner 12 Dec) is the risk sigma0
+    measured, risk_basis the risk this controller carries: lambda = 3 eta0 / (sigma0^2 T0^2) is at the normal horizon only when they are the same.
+    Enforce is refused when either basis is absent or differs (G8b/c), and when delta != 1 or eta_source is book_fit (G1e: the code's path is the sinh path, exact only for linear impact; the
+    exact non-linear path is measured first, G1). `path` exact (G1d, 12 Dec; the parent block only) lifts the refusal for delta, not for book_fit. Pure."""
     vs = sorted({str(v).upper() for v in venues if v})
     own = {"dt_s": float(dt_s), "venues": vs, "side": side}
-    nonlinear = float(delta) != 1.0 or eta_source == "book_fit"
-    out = {"own": own, "path": NONLINEAR_PATH_NOTE if nonlinear else "sinh", "mismatch": []}
+    nonlinear = (float(delta) != 1.0 and path != "exact") or eta_source == "book_fit"
+    out = {"own": own, "path": NONLINEAR_PATH_NOTE if nonlinear else path or "sinh", "mismatch": []}
     if basis is None:
         out["check"] = "eta0 basis not stated"
     else:
@@ -1188,9 +1193,13 @@ def adaptive_basis_check(basis: dict | None, *, dt_s: float, venues, side: str, 
         if basis["side"] != "both" and basis["side"] != side:
             out["mismatch"].append(f"side {basis['side']} (basis) vs {side} (controller; the book side walked)")
         out["check"] = "mismatch" if out["mismatch"] else "matches"
+    out["sigma0_check"] = ("sigma0 basis not stated" if sigma0_basis is None else "matches" if sigma0_basis == risk_basis else
+                           f"sigma0 basis {sigma0_basis} (stated) vs {risk_basis} (controller)")
     why = []
     if out["check"] != "matches":
         why.append(out["check"] + ("" if not out["mismatch"] else ": " + "; ".join(out["mismatch"])))
+    if out["sigma0_check"] != "matches":
+        why.append(out["sigma0_check"])
     if nonlinear:
         why.append(f"{NONLINEAR_PATH_NOTE} (delta {float(delta):g}, eta_source {eta_source}): enforce waits on G1's measure of the exact path")
     out["enforce_refusal"] = "; ".join(why)
@@ -1207,21 +1216,22 @@ def adaptive_estimates(st: dict, *, eta: float | None, eta_source: str, sigma: f
     """G3a (Block G, 11 Dec): the contract of every estimate one controller decision read: {name: {value, unit, source, fit_days, interval, status, basis}}. Record only: nothing reads it back.
     A live input (the book walk, the 30 s tracker) has status LIVE and no fit days. A setting carries what its block states; what the block does not state is NOT_STATED, never filled in here
     (today no settings block has a key for an interval). `own` = adaptive_basis_check's own basis (where the live eta was walked); `extras` = the parent's algo blocks (arrival_depth, delay_drift,
-    liquidity_timing). sigma0's risk basis is not part of eta0_basis, so it is NOT_STATED. Pure."""
+    liquidity_timing). Pure."""
     def row(value, unit, source, *, days=NOT_STATED, interval=NOT_STATED, status=NOT_STATED, basis=NOT_STATED):
         return {"value": value, "unit": unit, "source": source, "fit_days": days, "interval": interval, "status": status, "basis": basis}
     live = {"days": "none (live)", "interval": "none (live)", "status": "LIVE"}
     b = st.get("eta0_basis")
     days = list(b["days"]) if b else NOT_STATED
+    s0 = {"risk_basis": st["sigma0_basis"]} if st.get("sigma0_basis") else NOT_STATED
     fixed, measured = bool(st.get("fixed_inputs")), st.get("risk_source") == "measured"
     df, rt, x = st.get("depth_form"), st.get("risk_table"), extras or {}
     out = {"eta0": row(st["eta0"], ADAPTIVE_UNITS["eta"], st["label"], days=days, basis=b or NOT_STATED),
-           "sigma0": row(st["sigma0"], ADAPTIVE_UNITS["sigma"], st["label"], days=days),
+           "sigma0": row(st["sigma0"], ADAPTIVE_UNITS["sigma"], st["label"], days=days, basis=s0),
            "lambda": row(lam, ADAPTIVE_UNITS["lambda"], "3 eta0 / (sigma0^2 T0^2)", days=days, basis={"normal_horizon_s": st["normal_horizon_s"]}),
            "eta": (row(eta, ADAPTIVE_UNITS["eta"], "settings eta0 (fixed_inputs)", days=days, basis=b or NOT_STATED) if fixed
                    else row(eta, ADAPTIVE_UNITS["eta"], f"depth_form: {df['source']}", status=df["status"], basis=own) if eta_source == "depth_form"
                    else row(eta, ADAPTIVE_UNITS["eta"], eta_source, basis=own, **live)),
-           "sigma": (row(sigma, ADAPTIVE_UNITS["sigma"], "settings sigma0 (fixed_inputs)", days=days) if fixed
+           "sigma": (row(sigma, ADAPTIVE_UNITS["sigma"], "settings sigma0 (fixed_inputs)", days=days, basis=s0) if fixed
                      else row(sigma, ADAPTIVE_UNITS["sigma"], (rt or {}).get("source", "gap with no measured table: 0"), status=(rt or {}).get("status", NOT_STATED), basis={"risk_basis": risk_basis})
                      if measured else row(sigma, ADAPTIVE_UNITS["sigma"], sigma_source, basis={"risk_basis": risk_basis}, **live))}
     if df:
@@ -1241,7 +1251,7 @@ def adaptive_estimates(st: dict, *, eta: float | None, eta_source: str, sigma: f
 
 def adaptive_child(remaining: float, time_left_s: float, dt_s: float, sigma: float | None, eta: float | None, lam: float | None, delta: float | None = 1.0, *,
                    kappa_tau_max: float | None = None, discrete: bool = True, lot: float = 0.0, min_child: float = 0.0, prev: dict | None = None,
-                   change_band: float = 0.0, m: float = 1.0, drift: float = 0.0) -> dict:
+                   change_band: float = 0.0, m: float = 1.0, drift: float = 0.0, path: str | None = None) -> dict:
     """Optimal-execution note of 8 Dec, Step S1: the speed of a parent, re-solved at every slice from where it stands (Almgren-Chriss used as feedback; only the first step is sent). Pure.
     kappa = sqrt(lambda sigma^2 / eta); the horizon is tau = min(T*, time left), T* = (3 delta eta X^(delta-1) / (lambda sigma^2))^(1/(1+delta)) (delta 1: sqrt(3 eta / (lambda sigma^2)); the
     concave form is the note's own derivation, checked only at delta 1). What should remain after this slice: x_next = x sinh(k (tau - dt)) / sinh(k tau), with k the DISCRETE urgency
@@ -1254,7 +1264,10 @@ def adaptive_child(remaining: float, time_left_s: float, dt_s: float, sigma: flo
     N4 (10 Dec; both off at their defaults, the arithmetic then unchanged): `m` (liquidity timing, liquidity_multiplier) multiplies the child before the lot, except on the last decision
     (dt >= tau takes the rest); `drift` (delay drift "use") is a linear holding cost mu in price units per unit per second: the trajectory solves x'' = k^2 x + mu / (2 eta), so
     x(t) = [(X + c) sinh(k (tau - t)) + c sinh(k t)] / sinh(k tau) - c with c = mu / (2 eta k^2) (k tau ~ 0: x(t) = X (tau - t) / tau - mu t (tau - t) / (4 eta)), x_next clamped to [0, X].
-    mu > 0 front-loads. T* is not changed by the drift."""
+    mu > 0 front-loads. T* is not changed by the drift.
+    G1d (12 Dec; None = today, the arithmetic unchanged): `path` "exact" takes x_next from exact_path_rate over the whole time left, with no T* cut (T* is still returned). `eta` stays the book's
+    straight line; the curve eta_d v^delta is set to agree with it at the average rate: eta_d = eta (x / time left)^(1 - delta) (ASSUMED, as G1c's table). Not with m, drift, kappa_tau_max or
+    change_band (the session refuses them together). A deadline too long against the risk to solve: "fallback"."""
     out = {"status": "fallback", "units": ADAPTIVE_UNITS}
     num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(float(v))
     named = {"remaining": remaining, "time_left_s": time_left_s, "dt_s": dt_s, "sigma": sigma, "eta": eta, "lambda": lam, "delta": delta, **({"m": m} if m != 1.0 else {}),
@@ -1268,6 +1281,8 @@ def adaptive_child(remaining: float, time_left_s: float, dt_s: float, sigma: flo
            if not ok]
     if bad:
         return {**out, "reason": "out of range: " + ", ".join(bad)}
+    if path is not None and path not in ADAPTIVE_PATHS:
+        return {**out, "reason": f"path must be one of {ADAPTIVE_PATHS}"}
     risk = lam * sigma * sigma
     kappa = math.sqrt(risk / eta)
     t_star = (3.0 * delta * eta * x ** (delta - 1.0) / risk) ** (1.0 / (1.0 + delta)) if risk > 0 else math.inf
@@ -1275,12 +1290,17 @@ def adaptive_child(remaining: float, time_left_s: float, dt_s: float, sigma: flo
     if prev and change_band > 0 and num(prev.get("kappa")) and all(num(prev.get(k)) and prev[k] > 0 for k in ("sigma", "eta")):
         if abs(sigma / prev["sigma"] - 1.0) < change_band and abs(eta / prev["eta"] - 1.0) < change_band:
             kappa, notes = float(prev["kappa"]), notes + ["held: sigma and eta inside the change band"]
-    tau = min(t_star, left)
+    tau = left if path == "exact" else min(t_star, left)
     if kappa_tau_max is not None and kappa * tau > kappa_tau_max:
         kappa, notes = kappa_tau_max / tau, notes + [f"clamped: kappa x tau {kappa * tau:.6g} > {kappa_tau_max:g}"]
     k = math.acosh(1.0 + kappa * kappa * dt * dt / 2.0) / dt if discrete else kappa
     if dt >= tau:
         x_next = 0.0
+    elif path == "exact":                                              # G1d: the exact path (docstring)
+        try:
+            x_next = exact_path_rate(x, left, dt, sigma, eta * (x / left) ** (1.0 - delta), lam, delta, steps=1)["path"][1]
+        except ValueError as e:
+            return {**out, "reason": str(e)}
     elif drift:                                                       # N4d use: the trajectory with a linear holding cost (docstring)
         mu = float(drift)
         if k * tau < 1e-9:
@@ -1304,6 +1324,54 @@ def adaptive_child(remaining: float, time_left_s: float, dt_s: float, sigma: flo
     child = min(round(child, 12), x)
     return {**out, "status": "ok", "kappa": kappa, "k_discrete": k, "T_star_s": t_star, "tau_s": tau, "kappa_tau": kappa * tau, "x_next": x_next, "child": child, "notes": notes,
             "inputs": {"remaining": x, "time_left_s": left, "dt_s": dt, "sigma": sigma, "eta": eta, "lambda": lam, "delta": delta}}
+
+
+# ---- Block G, 12 Dec (G1a, G1d; switch sor.parent.algo.adaptive_settings.path: exact; absent = the sinh path): the exact path at delta below 1
+ADAPTIVE_PATHS = ("exact",)
+
+
+def exact_path_rate(x: float, time_left_s: float, dt_s: float, sigma: float, eta: float, lam: float, delta: float, steps: int | None = None) -> dict:
+    """G1a: the exact path of the note's problem, minimise the integral of eta v^(1 + delta) + lam sigma^2 x^2 with all of x sent in time_left_s. Its first integral (Beltrami) gives the rate
+    v(x) = ((lam sigma^2 x^2 + c) / (delta eta))^(1 / (1 + delta)), c > 0 the one constant for which the integral of dx / v(x) from 0 to x is the time left. With a = lam sigma^2 and
+    x = sqrt(c / a) sinh(s) that integral is sqrt(c / a) (delta eta / c)^(1 / (1 + delta)) I(S), I(S) = integral of cosh(s)^((delta - 1) / (1 + delta)) from 0 to S, sinh(S) = x sqrt(a / c):
+    smooth, and at delta 1 I(S) = S, the sinh path. S is found by bisection (c falls as S rises), each later position the same way from the time then left.
+    Returns {"c", "rate0", "path": what is left at 0, dt, 2 dt, ... and the end, "children"}; the last slice is shorter when dt does not divide the time left. `steps` stops after that many
+    positions (the controller needs one). eta is the price of v^delta, not the book's straight line. No risk: the even rate, c None. Pure."""
+    import numpy as np
+    X, H, a = float(x), float(time_left_s), float(lam) * float(sigma) ** 2
+    if not (X > 0 and H > 0 and dt_s > 0 and eta > 0 and 0 < delta <= 1 and a >= 0 and math.isfinite(X * H * a * eta)):
+        raise ValueError("exact_path_rate needs x, time_left_s, dt_s, eta > 0, lam sigma^2 >= 0 and 0 < delta <= 1")
+    n = max(1, math.ceil(H / dt_s - 1e-9))
+    left = ([H - i * dt_s for i in range(n)] + [0.0])[:None if steps is None else steps + 1]
+    if a == 0.0:
+        path, c, rate0 = [X * h / H for h in left], None, X / H
+    else:
+        p, e = 1.0 / (1.0 + delta), (delta - 1.0) / (1.0 + delta)
+        nodes, weights = np.polynomial.legendre.leggauss(24)
+
+        def integral(s):                                                 # Gauss-Legendre on panels no wider than 1: the integrand is smooth on that scale
+            m = max(1, math.ceil(s)); w = s / m
+            u = (np.arange(m)[:, None] + (nodes + 1.0) / 2.0) * w
+            return float((np.cosh(u) ** e @ weights).sum() * w / 2.0)
+
+        def bisect(f, lo, hi):                                           # f rises; its root to the last bit
+            while True:
+                mid = (lo + hi) / 2.0
+                if mid <= lo or mid >= hi:
+                    return mid
+                lo, hi = (mid, hi) if f(mid) < 0 else (lo, mid)
+        duration = lambda s: (delta * eta / a) ** p * (math.sinh(s) / X) ** (2.0 * p - 1.0) * integral(s)      # the docstring's integral, powers of sinh(s) / X put together (no overflow)
+        hi = 1.0
+        while duration(hi) < H:
+            hi *= 2.0
+            if hi > 700.0:
+                raise ValueError("exact_path_rate: the deadline is too long against the risk (sinh overflows)")
+        S = bisect(lambda s: duration(s) - H, 1e-12, hi)
+        c = a * (X / math.sinh(S)) ** 2
+        whole = integral(S)
+        path = [X] + [X * math.sinh(bisect(lambda s, h=h: integral(s) - whole * h / H, 0.0, S)) / math.sinh(S) if h > 0 else 0.0 for h in left[1:]]
+        rate0 = ((a * X * X + c) / (delta * eta)) ** p
+    return {"c": c, "rate0": rate0, "path": path, "children": [u - v for u, v in zip(path, path[1:])]}
 
 
 def book_eta(levels, q: float, dt_s: float, ratio: float = 1.0) -> dict:

@@ -410,9 +410,8 @@ class OMS:
             if self.adaptive_enforce:                                    # G8 / G1e (Block G, 11 Dec): also for an OMS built without ExecutionConfig (the config check is the same rule)
                 st = self.hedge_policy.adaptive_settings
                 b = st.get("eta0_basis")
-                basis_side = b["side"] if isinstance(b, dict) else "both"       # a one-sided basis: checked per decision (_hedge_adaptive_decide)
-                chk = adaptive_basis_check(b, dt_s=float(st["dt_s"]), venues=[b["venue"]] if isinstance(b, dict) else [], side=basis_side, delta=float(st.get("delta", 1.0)),
-                                           eta_source=st.get("eta_source", "book"))
+                chk = adaptive_basis_check(b, sigma0_basis=st.get("sigma0_basis"), risk_basis="outright", dt_s=float(st["dt_s"]), venues=[b["venue"]] if isinstance(b, dict) else [], side="both",
+                                           delta=float(st.get("delta", 1.0)), eta_source=st.get("eta_source", "book"))      # side both: a one-sided basis is refused (owner 12 Dec)
                 if chk["enforce_refusal"]:
                     raise ValueError(f"hedge adaptive_schedule enforce refused: {chk['enforce_refusal']} (Block G, 11 Dec); use shadow")
             from .strategies.edge import AdverseFeatures
@@ -5055,10 +5054,10 @@ class OMS:
         if st.get("fixed_inputs"):
             sigma, eta, sigma_src = float(st["sigma0"]), float(st["eta0"]), f"sigma0 (fixed_inputs; measured {sigma_src}: {sigma})"
         lam = 3.0 * float(st["eta0"]) / (float(st["sigma0"]) ** 2 * float(st["normal_horizon_s"]) ** 2)
-        bc = adaptive_basis_check(st.get("eta0_basis"), dt_s=dt, venues=[venue], side="ask" if buy else "bid", delta=float(st.get("delta", 1.0)),
+        bc = adaptive_basis_check(st.get("eta0_basis"), sigma0_basis=st.get("sigma0_basis"), risk_basis="outright", dt_s=dt, venues=[venue], side="ask" if buy else "bid", delta=float(st.get("delta", 1.0)),
                                   eta_source=st.get("eta_source", "book"))       # G8 / G1e (Block G, 11 Dec): this decision's own basis (a BUY hedge walks asks)
         r: dict = {}
-        if self.adaptive_enforce and bc["check"] != "matches":             # G8c: enforce started on a one-sided basis; this hedge walks the other side: today's single hedge
+        if self.adaptive_enforce and bc["check"] != "matches":             # G8c: a venue the checks at start did not see: today's single hedge (a one-sided basis is refused at start)
             why, child = "eta0 basis does not match this decision (" + "; ".join(bc["mismatch"]) + "): everything left now, the fixed path", remaining
         elif left is None or left <= 0:
             why, child = "deadline: no time left before the hedge deadline (or no limit known): everything left now", remaining
@@ -5083,7 +5082,8 @@ class OMS:
             next_ns = ts_ns + int(round(dt * 1e9))
             next_ns = min(next_ns, state["start_ns"] + int(deadline_s * 1e9))     # never past the deadline (cannot bind: a child below what is left means more than dt is left)
         rec = {"parent_id": pid, "mode": hp.adaptive_schedule, "decision": state["decision"], "status": r.get("status", "rule"), "binding": why, "risk_basis": "outright",
-               "eta0_basis": {"stated": st.get("eta0_basis"), "own": bc["own"], "check": bc["check"], **({"mismatch": bc["mismatch"]} if bc["mismatch"] else {})}, "path": bc["path"],
+               "eta0_basis": {"stated": st.get("eta0_basis"), "own": bc["own"], "check": bc["check"], **({"mismatch": bc["mismatch"]} if bc["mismatch"] else {})},
+               "sigma0_basis": {"stated": st.get("sigma0_basis"), "own": "outright", "check": bc["sigma0_check"]}, "path": bc["path"],
                "remaining": str(remaining), "send": str(child), "time_left_s": None if left is None else round(left, 6), "dt_s": dt, "deadline_s": deadline_s, "deadline_from": limits,
                "round_trip_s": float(st["round_trip_s"]), "clock_basis": state["clock_basis"], "clock_start_ts_ns": state["start_ns"], "sigma": sigma, "sigma_source": sigma_src,
                "eta_used": eta, "eta_from": eta_from, "eta_book": eb, **({"depth_form": fe} if fe is not None else {}), "lambda": lam,
