@@ -1,0 +1,859 @@
+[
+ {
+  "day": "29",
+  "window": "s7200",
+  "open_utc": "29 Oct 12:11",
+  "vol30_bps": 5.620006365781128,
+  "gapvol30_bps": 0.6796324954578433,
+  "binance_depth_usd": [
+   607113.8713818021,
+   1470282.2102242284,
+   2717442.429360811
+  ],
+  "max_gap_s": {
+   "bybit": 2.1085386276245117,
+   "binance": 6.401846647262573
+  },
+  "bybit_reconnects": 0,
+  "tape_gaps": [],
+  "excluded": true,
+  "stressed": []
+ },
+ {
+  "day": "29",
+  "window": "s10800",
+  "open_utc": "29 Oct 13:11",
+  "vol30_bps": 6.665102344491616,
+  "gapvol30_bps": 0.9566578274223905,
+  "binance_depth_usd": [
+   579741.0433116037,
+   1481455.9801558228,
+   2943188.8564354344
+  ],
+  "max_gap_s": {
+   "bybit": 0.7300748825073242,
+   "binance": 1.050006628036499
+  },
+  "bybit_reconnects": 0,
+  "tape_gaps": [],
+  "excluded": false,
+  "stressed": []
+ },
+ {
+  "day": "29",
+  "window": "s18000",
+  "open_utc": "29 Oct 15:11",
+  "vol30_bps": 5.744255505522588,
+  "gapvol30_bps": 0.909039123372691,
+  "binance_depth_usd": [
+   648089.5587997283,
+   1603441.6083460818,
+   3182369.029038907
+  ],
+  "max_gap_s": {
+   "bybit": 0.8093612194061279,
+   "binance": 1.005652666091919
+  },
+  "bybit_reconnects": 0,
+  "tape_gaps": [],
+  "excluded": false,
+  "stressed": []
+ },
+ {
+  "day": "29",
+  "window": "s21600",
+  "open_utc": "29 Oct 16:11",
+  "vol30_bps": 5.945057939327792,
+  "gapvol30_bps": 0.8149459787333445,
+  "binance_depth_usd": [
+   659682.4313856489,
+   1667443.080666292,
+   3248903.8101829896
+  ],
+  "max_gap_s": {
+   "bybit": 0.5513749122619629,
+   "binance": 0.8986806869506836
+  },
+  "bybit_reconnects": 0,
+  "tape_gaps": [],
+  "excluded": false,
+  "stressed": []
+ },
+ {
+  "day": "29",
+  "window": "s28800",
+  "open_utc": "29 Oct 18:11",
+  "vol30_bps": 5.490015184606151,
+  "gapvol30_bps": 0.7482935793755646,
+  "binance_depth_usd": [
+   633913.3900993696,
+   1619211.9399165893,
+   3245385.383011146
+  ],
+  "max_gap_s": {
+   "bybit": 1.635925531387329,
+   "binance": 1.775735855102539
+  },
+  "bybit_reconnects": 0,
+  "tape_gaps": [],
+  "excluded": false,
+  "stressed": []
+ },
+ {
+  "day": "29",
+  "window": "s36000",
+  "open_utc": "29 Oct 20:11",
+  "vol30_bps": 20.466856661307958,
+  "gapvol30_bps": 16.228801624887055,
+  "binance_depth_usd": [
+   219497.16666854345,
+   753703.7206379325,
+   1746242.3725420963
+  ],
+  "max_gap_s": {
+   "bybit": 8.260410785675049,
+   "binance": 9.307804107666016
+  },
+  "bybit_reconnects": 0,
+  "tape_gaps": [
+   7.6,
+   6.5,
+   6.2,
+   5.5,
+   5.2
+  ],
+  "excluded": true,
+  "stressed": [
+   "volatile",
+   "gap"
+  ]
+ },
+ {
+  "day": "29",
+  "window": "s39600",
+  "open_utc": "29 Oct 21:11",
+  "vol30_bps": 12.974818489300885,
+  "gapvol30_bps": 1.93866642930627,
+  "binance_depth_usd": [
+   392002.2029627682,
+   909570.8336927604,
+   1940063.0270178022
+  ],
+  "max_gap_s": {
+   "bybit": 1.330925464630127,
+   "binance": 1.154677391052246
+  },
+  "bybit_reconnects": 0,
+  "tape_gaps": [],
+  "excluded": false,
+  "stressed": [
+   "volatile",
+   "gap"
+  ]
+ },
+ {
+  "day": "29",
+  "window": "s43200",
+  "open_utc": "29 Oct 22:11",
+  "vol30_bps": 10.041328883807987,
+  "gapvol30_bps": 1.0591622867959163,
+  "binance_depth_usd": [
+   243497.50400399498,
+   765511.8970987708,
+   1883121.755057689
+  ],
+  "max_gap_s": {
+   "bybit": 1.1442580223083496,
+   "binance": 1.3333792686462402
+  },
+  "bybit_reconnects": 0,
+  "tape_gaps": [],
+  "excluded": false,
+  "stressed": [
+   "volatile"
+  ]
+ },
+ {
+  "day": "30",
+  "window": "s7200",
+  "open_utc": "30 Oct 02:15",
+  "vol30_bps": 6.300685964883808,
+  "gapvol30_bps": 1.041457722585901,
+  "binance_depth_usd": [
+   161350.82237758892,
+   636386.792078606,
+   1846799.0389513075
+  ],
+  "max_gap_s": {
+   "bybit": 0.5728271007537842,
+   "binance": 0.624544620513916
+  },
+  "bybit_reconnects": 0,
+  "tape_gaps": [],
+  "excluded": false,
+  "stressed": []
+ },
+ {
+  "day": "30",
+  "window": "s10800",
+  "open_utc": "30 Oct 03:15",
+  "vol30_bps": 6.305252583256546,
+  "gapvol30_bps": 0.9494179443659202,
+  "binance_depth_usd": [
+   184350.47649508505,
+   722545.9873969202,
+   2067674.2805723676
+  ],
+  "max_gap_s": {
+   "bybit": 1.8840041160583496,
+   "binance": 4.705693483352661
+  },
+  "bybit_reconnects": 0,
+  "tape_gaps": [],
+  "excluded": false,
+  "stressed": []
+ },
+ {
+  "day": "30",
+  "window": "s18000",
+  "open_utc": "30 Oct 05:15",
+  "vol30_bps": 6.3126763347818615,
+  "gapvol30_bps": 1.0364767673505024,
+  "binance_depth_usd": [
+   163381.4688157343,
+   690252.2231743592,
+   2010156.9720812836
+  ],
+  "max_gap_s": {
+   "bybit": 0.6851844787597656,
+   "binance": 0.7275063991546631
+  },
+  "bybit_reconnects": 0,
+  "tape_gaps": [],
+  "excluded": false,
+  "stressed": []
+ },
+ {
+  "day": "30",
+  "window": "s21600",
+  "open_utc": "30 Oct 06:15",
+  "vol30_bps": 5.392085138722741,
+  "gapvol30_bps": 0.8372445195245364,
+  "binance_depth_usd": [
+   149905.76237934735,
+   662741.8497504155,
+   1963740.3175087222
+  ],
+  "max_gap_s": {
+   "bybit": 0.7651660442352295,
+   "binance": 0.848163366317749
+  },
+  "bybit_reconnects": 0,
+  "tape_gaps": [],
+  "excluded": false,
+  "stressed": []
+ },
+ {
+  "day": "30",
+  "window": "s28800",
+  "open_utc": "30 Oct 08:15",
+  "vol30_bps": 6.2500940040907125,
+  "gapvol30_bps": 0.8809607924504104,
+  "binance_depth_usd": [
+   181278.36295323382,
+   884018.9064010741,
+   2226075.65051186
+  ],
+  "max_gap_s": {
+   "bybit": 0.9731600284576416,
+   "binance": 1.0888302326202393
+  },
+  "bybit_reconnects": 0,
+  "tape_gaps": [],
+  "excluded": false,
+  "stressed": []
+ },
+ {
+  "day": "30",
+  "window": "s36000",
+  "open_utc": "30 Oct 10:15",
+  "vol30_bps": 6.221321012249197,
+  "gapvol30_bps": 0.9229893992017559,
+  "binance_depth_usd": [
+   192241.87933459377,
+   853472.0659712346,
+   2057413.2186003742
+  ],
+  "max_gap_s": {
+   "bybit": 0.9276084899902344,
+   "binance": 4.572457313537598
+  },
+  "bybit_reconnects": 0,
+  "tape_gaps": [],
+  "excluded": false,
+  "stressed": []
+ },
+ {
+  "day": "30",
+  "window": "s39600",
+  "open_utc": "30 Oct 11:15",
+  "vol30_bps": 5.763232193611743,
+  "gapvol30_bps": 1.0339976081132052,
+  "binance_depth_usd": [
+   200724.80380835076,
+   921425.0460587104,
+   2285042.1227460974
+  ],
+  "max_gap_s": {
+   "bybit": 0.5226936340332031,
+   "binance": 4.570329666137695
+  },
+  "bybit_reconnects": 0,
+  "tape_gaps": [],
+  "excluded": false,
+  "stressed": []
+ },
+ {
+  "day": "30",
+  "window": "s43200",
+  "open_utc": "30 Oct 12:15",
+  "vol30_bps": 4.7729046452048145,
+  "gapvol30_bps": 0.9769773276639621,
+  "binance_depth_usd": [
+   175101.3598332617,
+   787366.1152290979,
+   1904329.8526560592
+  ],
+  "max_gap_s": {
+   "bybit": 0.639319896697998,
+   "binance": 0.5591700077056885
+  },
+  "bybit_reconnects": 0,
+  "tape_gaps": [],
+  "excluded": false,
+  "stressed": []
+ },
+ {
+  "day": "03",
+  "window": "s7200",
+  "open_utc": "02 Dec 21:47",
+  "vol30_bps": 5.349536746722071,
+  "gapvol30_bps": 1.0601788149384757,
+  "binance_depth_usd": [
+   232281.17570019615,
+   606613.6273171135,
+   1425454.5475418677
+  ],
+  "max_gap_s": {
+   "bybit": 0.7207114696502686,
+   "binance": 0.48215699195861816
+  },
+  "bybit_reconnects": 0,
+  "tape_gaps": [],
+  "excluded": false,
+  "stressed": []
+ },
+ {
+  "day": "03",
+  "window": "s10800",
+  "open_utc": "02 Dec 22:47",
+  "vol30_bps": 7.324859168993221,
+  "gapvol30_bps": 1.1994391575415992,
+  "binance_depth_usd": [
+   192956.9175821554,
+   525083.7700908908,
+   1355295.1613740635
+  ],
+  "max_gap_s": {
+   "bybit": 0.6760663986206055,
+   "binance": 0.7282488346099854
+  },
+  "bybit_reconnects": 0,
+  "tape_gaps": [],
+  "excluded": false,
+  "stressed": [
+   "gap"
+  ]
+ },
+ {
+  "day": "03",
+  "window": "s18000",
+  "open_utc": "03 Dec 00:47",
+  "vol30_bps": 4.485827893108066,
+  "gapvol30_bps": 1.019687101458099,
+  "binance_depth_usd": [
+   231189.77092227145,
+   668927.1378985443,
+   1580266.449385347
+  ],
+  "max_gap_s": {
+   "bybit": 0.7708320617675781,
+   "binance": 0.7614130973815918
+  },
+  "bybit_reconnects": 0,
+  "tape_gaps": [],
+  "excluded": false,
+  "stressed": []
+ },
+ {
+  "day": "03",
+  "window": "s21600",
+  "open_utc": "03 Dec 01:47",
+  "vol30_bps": 4.333291674136284,
+  "gapvol30_bps": 0.8789223756413401,
+  "binance_depth_usd": [
+   203019.4654264617,
+   611728.8479004244,
+   1425622.8636930345
+  ],
+  "max_gap_s": {
+   "bybit": 5.269578695297241,
+   "binance": 0.8354918956756592
+  },
+  "bybit_reconnects": 0,
+  "tape_gaps": [],
+  "excluded": true,
+  "stressed": []
+ },
+ {
+  "day": "03",
+  "window": "s28800",
+  "open_utc": "03 Dec 03:47",
+  "vol30_bps": 5.289706803380241,
+  "gapvol30_bps": 1.002025441150867,
+  "binance_depth_usd": [
+   239876.70465605988,
+   698814.638941931,
+   1633495.0778916082
+  ],
+  "max_gap_s": {
+   "bybit": 0.8813002109527588,
+   "binance": 0.8622682094573975
+  },
+  "bybit_reconnects": 0,
+  "tape_gaps": [],
+  "excluded": false,
+  "stressed": []
+ },
+ {
+  "day": "03",
+  "window": "s36000",
+  "open_utc": "03 Dec 05:47",
+  "vol30_bps": 13.168173437010147,
+  "gapvol30_bps": 2.660340235230257,
+  "binance_depth_usd": [
+   238551.17680203455,
+   629079.6865567041,
+   1372933.1875122034
+  ],
+  "max_gap_s": {
+   "bybit": 0.8545167446136475,
+   "binance": 0.9174647331237793
+  },
+  "bybit_reconnects": 0,
+  "tape_gaps": [],
+  "excluded": false,
+  "stressed": [
+   "volatile",
+   "gap"
+  ]
+ },
+ {
+  "day": "03",
+  "window": "s39600",
+  "open_utc": "03 Dec 06:47",
+  "vol30_bps": 12.203691905034171,
+  "gapvol30_bps": 1.1476252553224697,
+  "binance_depth_usd": [
+   316883.34179079416,
+   823530.0522369399,
+   1741144.3532034047
+  ],
+  "max_gap_s": {
+   "bybit": 0.8516488075256348,
+   "binance": 0.919457197189331
+  },
+  "bybit_reconnects": 0,
+  "tape_gaps": [],
+  "excluded": false,
+  "stressed": [
+   "volatile"
+  ]
+ },
+ {
+  "day": "03",
+  "window": "s43200",
+  "open_utc": "03 Dec 07:47",
+  "vol30_bps": 8.586280295654483,
+  "gapvol30_bps": 1.156879378477216,
+  "binance_depth_usd": [
+   313254.7946177102,
+   861565.9535299034,
+   1801298.647797485
+  ],
+  "max_gap_s": {
+   "bybit": 2.2049903869628906,
+   "binance": 4.213862895965576
+  },
+  "bybit_reconnects": 0,
+  "tape_gaps": [],
+  "excluded": false,
+  "stressed": []
+ },
+ {
+  "day": "04",
+  "window": "s7200",
+  "open_utc": "03 Dec 20:16",
+  "vol30_bps": 12.575694459938148,
+  "gapvol30_bps": 1.1575436608971892,
+  "binance_depth_usd": [
+   188958.15608332577,
+   457762.65454654506,
+   940003.3413967692
+  ],
+  "max_gap_s": {
+   "bybit": 0.6761574745178223,
+   "binance": 0.7500598430633545
+  },
+  "bybit_reconnects": 0,
+  "tape_gaps": [],
+  "excluded": false,
+  "stressed": [
+   "volatile",
+   "thin"
+  ]
+ },
+ {
+  "day": "04",
+  "window": "s10800",
+  "open_utc": "03 Dec 21:16",
+  "vol30_bps": 18.732817057477874,
+  "gapvol30_bps": 3.45551104459543,
+  "binance_depth_usd": [
+   190576.35494737056,
+   488605.2081610287,
+   1031832.5779779752
+  ],
+  "max_gap_s": {
+   "bybit": 3.6342673301696777,
+   "binance": 5.4120213985443115
+  },
+  "bybit_reconnects": 1,
+  "tape_gaps": [],
+  "excluded": true,
+  "stressed": [
+   "volatile",
+   "gap"
+  ]
+ },
+ {
+  "day": "04",
+  "window": "s18000",
+  "open_utc": "03 Dec 23:16",
+  "vol30_bps": 8.201718554686064,
+  "gapvol30_bps": 1.1965322763030946,
+  "binance_depth_usd": [
+   113616.9148435818,
+   352148.99869651167,
+   829368.2801755975
+  ],
+  "max_gap_s": {
+   "bybit": 0.8447823524475098,
+   "binance": 0.8365061283111572
+  },
+  "bybit_reconnects": 0,
+  "tape_gaps": [],
+  "excluded": false,
+  "stressed": [
+   "thin"
+  ]
+ },
+ {
+  "day": "04",
+  "window": "s21600",
+  "open_utc": "04 Dec 00:16",
+  "vol30_bps": 9.084409261482568,
+  "gapvol30_bps": 1.1466875441302575,
+  "binance_depth_usd": [
+   126868.51374036504,
+   375443.21295104263,
+   871869.9837203148
+  ],
+  "max_gap_s": {
+   "bybit": 0.5617775917053223,
+   "binance": 0.6466445922851562
+  },
+  "bybit_reconnects": 0,
+  "tape_gaps": [],
+  "excluded": false,
+  "stressed": [
+   "thin"
+  ]
+ },
+ {
+  "day": "04",
+  "window": "s28800",
+  "open_utc": "04 Dec 02:16",
+  "vol30_bps": 10.438322197075484,
+  "gapvol30_bps": 1.10937970274834,
+  "binance_depth_usd": [
+   170808.16696846692,
+   464114.22473259195,
+   1024273.043349142
+  ],
+  "max_gap_s": {
+   "bybit": 0.7771639823913574,
+   "binance": 0.8565223217010498
+  },
+  "bybit_reconnects": 0,
+  "tape_gaps": [],
+  "excluded": false,
+  "stressed": [
+   "volatile"
+  ]
+ },
+ {
+  "day": "04",
+  "window": "s36000",
+  "open_utc": "04 Dec 04:16",
+  "vol30_bps": 8.45954685792517,
+  "gapvol30_bps": 1.0008467182505238,
+  "binance_depth_usd": [
+   194538.99907953278,
+   542452.6431474828,
+   1115533.329169104
+  ],
+  "max_gap_s": {
+   "bybit": 0.7885653972625732,
+   "binance": 0.8080577850341797
+  },
+  "bybit_reconnects": 0,
+  "tape_gaps": [],
+  "excluded": false,
+  "stressed": []
+ },
+ {
+  "day": "04",
+  "window": "s39600",
+  "open_utc": "04 Dec 05:16",
+  "vol30_bps": 9.010819207455677,
+  "gapvol30_bps": 1.22393608671788,
+  "binance_depth_usd": [
+   198266.77692278978,
+   511764.54530219187,
+   1065280.9754523127
+  ],
+  "max_gap_s": {
+   "bybit": 3.5804030895233154,
+   "binance": 5.512929677963257
+  },
+  "bybit_reconnects": 1,
+  "tape_gaps": [],
+  "excluded": true,
+  "stressed": [
+   "gap"
+  ]
+ },
+ {
+  "day": "04",
+  "window": "s43200",
+  "open_utc": "04 Dec 06:16",
+  "vol30_bps": 12.554857982359753,
+  "gapvol30_bps": 1.1849258318936817,
+  "binance_depth_usd": [
+   189037.39735841696,
+   481613.1548553993,
+   1010261.4226341024
+  ],
+  "max_gap_s": {
+   "bybit": 2.6230974197387695,
+   "binance": 4.52241587638855
+  },
+  "bybit_reconnects": 1,
+  "tape_gaps": [],
+  "excluded": true,
+  "stressed": [
+   "volatile"
+  ]
+ },
+ {
+  "day": "07",
+  "window": "s7200",
+  "open_utc": "07 Dec 09:49",
+  "vol30_bps": 7.848928984065033,
+  "gapvol30_bps": 1.2326763581791864,
+  "binance_depth_usd": [
+   135623.52257301254,
+   377056.9299630842,
+   794668.5093034569
+  ],
+  "max_gap_s": {
+   "bybit": 0.43068504333496094,
+   "binance": 4.455612897872925
+  },
+  "bybit_reconnects": 0,
+  "tape_gaps": [],
+  "excluded": false,
+  "stressed": [
+   "gap",
+   "thin"
+  ]
+ },
+ {
+  "day": "07",
+  "window": "s10800",
+  "open_utc": "07 Dec 10:49",
+  "vol30_bps": 9.348168862665878,
+  "gapvol30_bps": 1.069198501836526,
+  "binance_depth_usd": [
+   131672.253331568,
+   384712.08545164036,
+   817387.9002901866
+  ],
+  "max_gap_s": {
+   "bybit": 0.5451641082763672,
+   "binance": 0.3752017021179199
+  },
+  "bybit_reconnects": 0,
+  "tape_gaps": [],
+  "excluded": false,
+  "stressed": [
+   "thin"
+  ]
+ },
+ {
+  "day": "07",
+  "window": "s18000",
+  "open_utc": "07 Dec 12:49",
+  "vol30_bps": 8.635212964150114,
+  "gapvol30_bps": 1.237486114910907,
+  "binance_depth_usd": [
+   156916.60198691546,
+   410788.22310309304,
+   867019.098725124
+  ],
+  "max_gap_s": {
+   "bybit": 0.331179141998291,
+   "binance": 0.36324453353881836
+  },
+  "bybit_reconnects": 0,
+  "tape_gaps": [],
+  "excluded": false,
+  "stressed": [
+   "gap",
+   "thin"
+  ]
+ },
+ {
+  "day": "07",
+  "window": "s21600",
+  "open_utc": "07 Dec 13:49",
+  "vol30_bps": 12.658764793106505,
+  "gapvol30_bps": 1.2194100102669656,
+  "binance_depth_usd": [
+   145950.4655814566,
+   391279.60549507587,
+   845029.6353256365
+  ],
+  "max_gap_s": {
+   "bybit": 0.37799525260925293,
+   "binance": 0.24588775634765625
+  },
+  "bybit_reconnects": 0,
+  "tape_gaps": [],
+  "excluded": false,
+  "stressed": [
+   "volatile",
+   "gap",
+   "thin"
+  ]
+ },
+ {
+  "day": "07",
+  "window": "s28800",
+  "open_utc": "07 Dec 15:49",
+  "vol30_bps": 9.908485737106025,
+  "gapvol30_bps": 1.163543195177538,
+  "binance_depth_usd": [
+   151512.0518577614,
+   368829.2358497002,
+   790835.5222975097
+  ],
+  "max_gap_s": {
+   "bybit": 0.3084437847137451,
+   "binance": 0.31137633323669434
+  },
+  "bybit_reconnects": 0,
+  "tape_gaps": [],
+  "excluded": false,
+  "stressed": [
+   "thin"
+  ]
+ },
+ {
+  "day": "07",
+  "window": "s36000",
+  "open_utc": "07 Dec 17:49",
+  "vol30_bps": 9.125943888607367,
+  "gapvol30_bps": 1.2081714368688476,
+  "binance_depth_usd": [
+   190328.97884671693,
+   496722.01953199727,
+   1026137.7305579224
+  ],
+  "max_gap_s": {
+   "bybit": 4.502986669540405,
+   "binance": 0.29570841789245605
+  },
+  "bybit_reconnects": 1,
+  "tape_gaps": [],
+  "excluded": true,
+  "stressed": [
+   "gap"
+  ]
+ },
+ {
+  "day": "07",
+  "window": "s39600",
+  "open_utc": "07 Dec 18:49",
+  "vol30_bps": 8.290280607684554,
+  "gapvol30_bps": 1.0821635068041577,
+  "binance_depth_usd": [
+   195781.7284660924,
+   359393.589484217,
+   923418.6906539162
+  ],
+  "max_gap_s": {
+   "bybit": 0.33994555473327637,
+   "binance": 0.3641526699066162
+  },
+  "bybit_reconnects": 0,
+  "tape_gaps": [],
+  "excluded": false,
+  "stressed": [
+   "thin"
+  ]
+ },
+ {
+  "day": "07",
+  "window": "s43200",
+  "open_utc": "07 Dec 19:49",
+  "vol30_bps": 7.779228158212613,
+  "gapvol30_bps": 1.0943670831176646,
+  "binance_depth_usd": [
+   173520.51833070652,
+   300133.5899621818,
+   806416.6069987012
+  ],
+  "max_gap_s": {
+   "bybit": 0.5367331504821777,
+   "binance": 0.24605298042297363
+  },
+  "bybit_reconnects": 1,
+  "tape_gaps": [],
+  "excluded": true,
+  "stressed": [
+   "thin"
+  ]
+ }
+]

@@ -60,9 +60,36 @@ Controller minus TWAP, how the difference varies:
 
 Items 2 to 4 get absolute figures from the 40 TWAP cells (stage 1). Disk is the limit for 5 and 7: a day takes 8 to 11 GB compressed, and the hosts have 14 GB (Singapore), 3.5 GB (Tokyo) and 10 GB (Mac) free.
 
+## Outages and stressed windows: the one-off script
+Run on each host over the N6 grid and tape of its day (arguments: day label, grid npz, tape json). The quartile labels and the run lists were then added on the Mac.
+```python
+# five-day test, 12 Dec: market state and outages of the eight parent hours, from the recorded market only (N6 grids). args: day label, grid npz, tape json
+import sys, json, numpy as np, datetime as dt
+lab, g, tj = sys.argv[1:4]
+d = np.load(g); m = json.load(open(tj))
+ts = lambda s: dt.datetime.strptime(s, "%Y-%m-%d %H:%M:%S").replace(tzinfo=dt.timezone.utc).timestamp()
+first = ts(m["first_book_utc"]); ep = [ts(x) for x in m["epoch_change_utc"]]; gp = [(ts(x["from_utc"]), x["seconds"]) for x in m["gaps_over_5s"]["largest"]]
+tb, tn = d["bybit_t"], d["binance_t"]; mb, mn = d["bybit_mid"], d["binance_mid"]
+at = lambda t, v, q: v[np.clip(np.searchsorted(t, q, "right") - 1, 0, len(t) - 1)]
+out = []
+for w in (7200, 10800, 18000, 21600, 28800, 36000, 39600, 43200):
+    a = first + w + 900; b = a + 3600; q = np.arange(a, b + 1e-6, 30.0)
+    x, y = at(tb, mb, q), at(tn, mn, q); gap = (x - y) / y * 1e4
+    jb, jn = (tb >= a) & (tb < b), (tn >= a) & (tn < b)
+    dn = d["binance_dbid"][jn] + d["binance_dask"][jn]
+    mx = lambda t, j, age: max(float(age[j].max()) if j.any() else 9e9, float(np.diff(np.concatenate(([a], t[j], [b]))).max()))
+    r = {"day": lab, "window": f"s{w}", "open_utc": dt.datetime.fromtimestamp(a, dt.timezone.utc).strftime("%d %b %H:%M"),
+         "vol30_bps": float(np.sqrt(np.mean((np.diff(np.log(x)) * 1e4) ** 2))), "gapvol30_bps": float(np.sqrt(np.mean(np.diff(gap) ** 2))),
+         "binance_depth_usd": [float(v) for v in (dn.mean(0) / 2 * np.median(mn[jn]))], "max_gap_s": {"bybit": mx(tb, jb, d["bybit_age"]), "binance": mx(tn, jn, d["binance_age"])},
+         "bybit_reconnects": sum(a <= e <= b for e in ep), "tape_gaps": [s for t0, s in gp if a <= t0 <= b]}
+    r["excluded"] = bool(r["bybit_reconnects"] or r["tape_gaps"] or max(r["max_gap_s"].values()) > 5)
+    out.append(r)
+print(json.dumps(out))
+```
+
 ## State
-Waiting for the N6 walks to end (another session; Mac, Singapore and Tokyo). No run has started.
+12 Dec, 17:30 IST: the N6 walks have ended on all hosts. Exclusions and lists are fixed. A check run of one window outside the list (`s0`, Tokyo) was started; only its return codes are read.
 
 ## Added in this order
-- New files: `PREREGISTRATION.md`, `RESULTS.md`, `list_vm.txt`, `list_mac.txt`, and `queue_5day.sh` (a run wrapper: the G2 settings for any host; no logic).
+- New files: `PREREGISTRATION.md`, `RESULTS.md`, `list_mac.txt`, `list_03.txt`, `list_04.txt`, `list_07.txt`, `windows.json` (outages and stress labels), and `queue_5day.sh` (a run wrapper: the G2 settings for any host; no logic).
 - New functions: none. New classes: none.

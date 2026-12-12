@@ -1,0 +1,11 @@
+# day 04: WINDOW ARM, outage windows left out (windows.json)
+s7200 twap
+s7200 adaptive
+s18000 twap
+s18000 adaptive
+s21600 twap
+s21600 adaptive
+s28800 twap
+s28800 adaptive
+s36000 twap
+s36000 adaptive

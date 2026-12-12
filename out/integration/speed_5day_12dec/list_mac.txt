@@ -1,4 +1,4 @@
-# DAY WINDOW ARM. 29 s7200 (w1), 29 s28800 (w2) and 30 s7200 (w1) are taken from the Block G G2 cells, not run again
+# DAY WINDOW ARM, outage windows left out (windows.json). 29 s28800 (w2) and 30 s7200 (w1) come from the Block G G2 cells
 29 s10800 twap
 29 s10800 adaptive
 30 s10800 twap
@@ -13,8 +13,6 @@
 30 s21600 adaptive
 30 s28800 twap
 30 s28800 adaptive
-29 s36000 twap
-29 s36000 adaptive
 30 s36000 twap
 30 s36000 adaptive
 29 s39600 twap

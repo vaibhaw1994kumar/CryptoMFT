@@ -22,3 +22,4 @@ From the core repo (`crypto_MFT_arb_platform/src/crypto_stat_arb/`): copied here
 - `core/Dockerfile`, `core/.dockerignore`, `core/.github/workflows/image.yml`: the PoC container (`ENTRYPOINT trading-platform-poc`, `import hft_platform_kit._ems`, `trading_platform_poc.minreq.manifest`).
 - `core/.github/scripts/check_evidence.py`: validated only the PoC's `mr-acceptance` bundle.
 - `core/pyproject.toml.before_t13`, `core/.github/workflows/wheels.yml.before_t13`: the two files before their edit. They keep the removed parts: the old name and commands, the `hft_platform_kit`/`trading_platform_poc` packages, `[tool.cibuildwheel]`, the `acceptance` job and the evidence-bundle release steps.
+- `speed_5day_12dec/list_vm.txt` (12 Dec): the first run list of the five-day speed test, never used; replaced by one list per day after the outage windows were dropped (PREREGISTRATION.md, fifth note).

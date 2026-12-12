@@ -86,3 +86,22 @@ Added before any run, for the report only (none of it changes the verdict):
 - **Days needed** is worked out again from the day-to-day spread measured here.
 
 **12 Dec 2026, fourth note, still before any run.** Block G fixed its own acceptance rule (outer b6c40f4) with the same margin and limits for whole orders, before any cost of the shared G2 cells was read. Those six cells (`twap` and `adaptive` on 29 w1, 29 w2 and 30 w1) are **not unseen evidence**: the 10 Dec N5 cells of the same arms and windows were already read. The windows 30 w2, 03 w1 and 03 w2 were read in S3 with other margin tiers. So the report also shows the verdict figures over the 34 windows that no speed test has read; the verdict rule itself does not change.
+
+**12 Dec 2026, fifth note, after the N6 walks and still before any run.** The exclusions and the stressed windows are fixed here, from the recorded market only (`windows.json`; the script is in RESULTS.md).
+- **8 of the 40 windows are dropped in both arms**, because a book is older than 5 s or the Bybit stream reconnects inside the parent's hour:
+
+| Window | Opens (UTC) | Longest book gap | Bybit reconnects |
+|---|---|---|---|
+| 29 s7200 | 29 Oct 12:11 | 6.4 s | 0 |
+| 29 s36000 | 29 Oct 20:11 | 9.3 s | 0 |
+| 03 s21600 | 03 Dec 01:47 | 5.3 s | 0 |
+| 04 s10800 | 03 Dec 21:16 | 5.4 s | 1 |
+| 04 s39600 | 04 Dec 05:16 | 5.5 s | 1 |
+| 04 s43200 | 04 Dec 06:16 | 4.5 s | 1 |
+| 07 s36000 | 07 Dec 17:49 | 4.5 s | 1 |
+| 07 s43200 | 07 Dec 19:49 | 0.5 s | 1 |
+
+- They are not run at all. 32 windows remain: 6 on day 29, 8 on day 30, 7 on day 03, 5 on day 04, 6 on day 07. `list_vm.txt` is replaced by one list per day.
+- 29 s7200 is S3's w1. So four shared G2 cells are used (29 s28800 and 30 s7200), not six. 29 s7200 and 03 s21600 were dropped on the grid's book age (6.4 s on Binance, 5.3 s on Bybit), although N6's own Bybit list has no gap there: the stricter reading of the rule is applied.
+- Limit: Binance reconnects are not recorded in the N6 files, only Binance book gaps.
+- **Stressed windows** (quartiles over all 40): 30-second volatility of the Bybit mid at or above 9.94 bps; 30-second change of the venue gap at or above 1.20 bps; mean Binance depth within 10 bps at or below USD 0.99m. 15 of the 32 remaining windows meet at least one.
