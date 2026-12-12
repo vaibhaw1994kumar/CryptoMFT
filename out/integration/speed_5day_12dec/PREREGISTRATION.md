@@ -75,3 +75,12 @@ Three sets, always shown together:
 - They come from the margin and the order size, not from a fit to earlier runs. They are for this test; they are not a limit for live trading.
 - p99 is reported and has no limit: one parent has too few increments to estimate it.
 - This replaces "owner, not set" for the tolerances in the Verdict section and in the first note. CHEAPER can now be given, and still cannot adopt the controller.
+
+**12 Dec 2026, third note, still before any run and before any N6 number.** The owner listed the seven open acceptance numbers and wrote: "I think u need to run some experiments on the data to get an answer". So the runs are read in two stages:
+1. **TWAP cells alone, first**, once every cell has finished and the exclusions are fixed: completion, deadline misses, p50 / p95 / p99 cost (pooled over all increments of all windows) and cost per parent. They say nothing about the controller. They turn the relative limits above into absolute figures, which are committed before stage 2.
+2. **Controller against TWAP**, as written above. The arms, windows, margin and verdict rule do not change.
+
+Added before any run, for the report only (none of it changes the verdict):
+- **Stressed windows**, labelled from the recorded market alone, before stage 1: a window is stressed if it is in the top quarter of the 40 by 30-second volatility of the Bybit mid, or by volatility of the cross-venue gap, or in the bottom quarter by depth within 10 bps on the Binance book. The difference from TWAP is shown apart for these windows.
+- **p99** is pooled over all increments, so it can be estimated. Its proposed limit for G7 is 2.0 bps above TWAP's.
+- **Days needed** is worked out again from the day-to-day spread measured here.
