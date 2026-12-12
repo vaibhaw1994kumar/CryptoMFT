@@ -49,11 +49,11 @@ Commits: core **085b6c6**; the outer hashes are in the last section. Starting po
 | G1e | Built |
 | G1a to G1d | **Waits on the owner's yes** to the research function |
 | G3a | Built |
-| G3b | See below |
+| G3b | Done as a one-off read; no code stored |
 | G3c | **Proposal, waits on the owner's yes.** No code |
 | G6 | Built and tested |
 | G7 | Drafted; **the owner's numbers are blank**, so it is not in force |
-| G2 | See below |
+| G2 | Set up and queued; **not read**, because G7 is not in force |
 
 ## G0. Preflight
 - Heads at the start: outer 29c5395, core c3c7f51. Other sessions had uncommitted files in the tree; they are untouched. Both named results files exist.
@@ -156,4 +156,63 @@ The S1 medians are eta 0.00095499 and sigma 0.0041384. The runs exported eta0 0.
 - The tests ran with another session's uncommitted `impact_prep.py` in the tree. It is not in my commit.
 - NOT RUN: the full test suite, G1 and G3 gates.
 
-<!-- G3b, G2 and the closing sections follow -->
+## G3b. The fitted depth form against the book walk
+OBSERVATIONAL. Recorded Binance books, one snapshot every 60 s, both sides: 845 snapshots on 29 Oct, 1,441 on 30 Oct 2026. Both days are IN-SAMPLE to the form (b 2.898, delta 0.44, band 10 bps, N3a). Code: outer 3ec988b, core 085b6c6.
+
+Both costs are averages over the take, in bps from the touch. "Ratio" is the mean form cost over the mean walk cost.
+
+| Size, SOL | Q/D, median (29 / 30 Oct) | Walk, mean bps | Form, mean bps | Ratio | Walk is zero (inside the touch) |
+|---|---|---|---|---|---|
+| 0.5 and 1.5 | under 0.001 | 0 / 0 | 0.02 to 0.03 | not defined | 100% / 100% |
+| 100 | 0.004 / 0.004 | 0.01 / 0.01 | 0.18 / 0.18 | 19 / 18 | 98% / 98% |
+| 175 | 0.006 / 0.007 | 0.02 / 0.02 | 0.23 / 0.24 | 11.6 / 9.7 | 96% / 95% |
+| 750 | 0.027 / 0.031 | 0.13 / 0.28 | 0.43 / 0.45 | 3.3 / 1.6 | 71% / 44% |
+| 1,500 | 0.055 / 0.062 | 0.37 / 0.68 | 0.59 / 0.60 | 1.6 / 0.89 | 33% / 10% |
+| 5,000 | 0.18 / 0.21 | 1.39 / 1.91 | 0.99 / 1.03 | 0.71 / 0.54 | 0.3% / 0.3% |
+| 15,000 | 0.55 / 0.62 | 3.48 / 4.04 | 1.60 / 1.66 | 0.46 / 0.41 | 0.1% / 0% |
+| 50,000 | 1.48 / 1.56 | 7.72 / 7.90 | 2.36 / 2.40 | 0.31 / 0.30 | 0% / 0% |
+
+- **The form does not match the walk at either end.** It is too high for small sizes and 2 to 3 times too low above about 15,000 SOL. The two agree only near 1,500 SOL.
+- At 50,000 SOL only the snapshots with Q/D at or under 1.685 are in the table (650 of 1,690 sides, and 514 of 2,882). In the rest the form refuses the size.
+- **The form cannot fire on the 29 Oct book.** It is used only when a child is larger than the whole displayed book. The recorded book shows 4 to 27 times the depth within 10 bps (minimum 4.1, median 26.8), and the form refuses anything above 1.685 times. So on all 1,690 sides a child past the book would get "missing" and the fixed schedule, never the fitted cost. I did not repeat this check on 30 Oct.
+- The two measure different things: the walk is the displayed book at one instant, the form was fitted to public runs of trades, where hidden and refilled quantity also fills. A gap alone does not say which is right.
+- No code changes from this step, as ordered. The read used `impact_prep.book_tape` and `venue_selector.depth_form_eta` from a scratch script; the proposed `g3b_depth_form_check` would make it repeatable.
+
+## G2. Liquidity timing ablation
+- 15 cells: 29 Oct w1, 29 Oct w2 and 30 Oct w1, each with `twap`, `adaptive`, `adaptive_lt`, `uz_lt`, `mr_lt`. All from one frozen copy (outer 3ec988b, core 085b6c6), on the Mac. `PREREGISTRATION_G.md` fixes the arms; they were committed before the first cell started (outer a7f38b9).
+- Outputs: `/Users/vaibhav/cmft_mac_runs_20261212/g2`. State: still running when this line was written.
+- **No result has been read.** The order allows a read only after G7 is in force, and that needs the owner's numbers.
+- Then: `speed_s3/s3_report.py n1` and `n1table`, as for N5.
+
+## Questions for the owner
+1. **G1a:** may I add one research function for the exact non-linear path to `new_backtest/impact_fit.py`? G1a to G1d wait on it.
+2. **G7 numbers:** the economic margin in bps; the lowest completion; the highest p95 and p99; the most deadline misses; how many independent days; which stressed windows and size bands; the final holdout days. G2 cannot be read without them.
+3. **G3c:** may I build the `interval_band` rule, off by default?
+4. **Risk basis of sigma0:** should `eta0_basis` also state it, with enforce refused on a mismatch? Today a gap sigma0 on an outright controller passes. I recommend yes.
+5. **Helpers:** may the G1c error table, the G3b check and the G8e medians be stored as functions in `impact_fit.py`? Otherwise they stay one-off reads.
+6. **Hedge-leg side mismatch:** is "send the whole hedge now" right, or should a one-sided basis be refused at start?
+7. **G6:** block by time window (built), or by whole day? By whole day, 3 Dec is gone as a holdout.
+
+Also open: the order's source document says to paste its Block R and Block V first. Neither reached this session.
+
+## Commits and gates
+| What | Core | Outer |
+|---|---|---|
+| G8, G1e, G3a, G4, G5, G6, G7 draft | 085b6c6 | 3ec988b |
+| G2 arms and queue | 085b6c6 | a7f38b9 |
+| G3b and this file's closing sections | 085b6c6 | the commit that adds this line |
+
+## Added in this order
+- **New files (results and wrappers only, no logic):**
+  - `RESULTS.md`, `PREREGISTRATION_G.md`: this order's results and acceptance file.
+  - `g8f/run_g8f.sh`, `gates/run_g8f_both.sh`, `gates/run_gates_b1.sh`, `queue_g2_mac.sh`, `list_g2.txt`: run wrappers and the run list.
+- **New source files:** none.
+- **New classes:** none.
+- **New functions:**
+  - `ems/venue_selector.eta0_basis_problem`: checks the shape of an `eta0_basis` block.
+  - `ems/venue_selector.adaptive_basis_check`: compares a stated basis with the controller's own, and gives the enforce refusal. One rule for all three controllers.
+  - `ems/venue_selector.adaptive_estimates`: the cost contract of one record, for both callers.
+  - `session.TradingSession._sor_adaptive_basis`: a parent's own basis, for its two callers.
+- **New constants:** `ETA0_BASIS_REQUIRED`, `ETA0_BASIS_SIDES`, `NONLINEAR_PATH_NOTE`, `NOT_STATED` (venue_selector); `CONTROLLER_FIT_REGISTER` (impact_fit).
+- **New settings keys:** `execution.hedge.adaptive_schedule_settings.eta0_basis`, `sor.parent.algo.adaptive_settings.eta0_basis`. Absent in every profile.
+- **New run arm:** `adaptive_lt` in `speed_s3/run_speed.sh`.
