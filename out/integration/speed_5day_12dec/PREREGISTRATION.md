@@ -1,0 +1,59 @@
+# The basic speed controller against TWAP on five recorded days: pre-registration (12 Dec 2026)
+
+Written and committed before any run of this test. Owner, 12 Dec: "Yes, after N6". Nothing below changes after a result is seen; a change gets a dated note and the old text stays. EXPLORATORY: simulated fills, fill model unvalidated, v1_22 TEST profile.
+
+## Question
+Does the basic adaptive controller (Step S1, `sor.parent.algo.adaptive: enforce`, delta 1) buy a parent more cheaply than the fixed TWAP schedule, on more days than the three tested so far?
+
+## Arms: two, unchanged settings
+- `twap`: the fixed schedule, 12 slices. The baseline.
+- `adaptive`: `run_speed.sh` arm `adaptive` as committed at outer 3ec988b: gap risk, T0 1800 s, eta0 0.0009567 and sigma0 0.0041384 (medians of 29 Oct w1), delta 1.
+
+Nothing is tuned for this test. The liquidity-timing arms (`uz_lt`, `mr_lt`) are not in it: they are Block G's G2.
+
+## Parent
+As S3 and G2: buy USD 500,000 of SOLUSDT on Bybit (rests), hedge on Binance, 3,600 s, 12 slices, cost band 15 bps, 735 SOL strategy size, own takes refill in 3.5 s (ASSUMED). Margin tiers as N5: Bybit public table read 9 Dec, Binance ASSUMED. Fees: Bybit Supreme 0.00 / 3.00 bps, Binance VIP 9.
+
+## Days and order times
+| Day label | Recording | Role |
+|---|---|---|
+| 29 | 29 Oct 2026, 09:57 to 24:00 UTC (catalogued REJECTED, waiver: mechanics and validation) | fit day of eta0 and sigma0 |
+| 30 | 30 Oct 2026 | not used by the settings; S3 and N5 results on it already seen |
+| 03 | Tokyo, 2 Dec 19:32 to 3 Dec 17:56 UTC | not used by the settings; S3 results on two windows already seen |
+| 04 | Singapore, 3 Dec 18:01 to 4 Dec 18:01 UTC | no speed test has used it |
+| 07 | Singapore, 7 Dec 07:34 to 8 Dec 07:34 UTC | no speed test has used it |
+
+Each day has the same eight parents, each in its own replay. The lookback starts 7,200, 10,800, 18,000, 21,600, 28,800, 36,000, 39,600 and 43,200 s after the recording's first print; the parent opens 900 s later. These are the two S3 windows and the six starts fixed on 10 Dec for N2's extension E. The parents' hours do not overlap within a day. Total: 40 pairs of runs. 34 of the 40 windows have never been run with a speed controller.
+
+Coverage limit: only the first 13.3 hours of each recording are used, because a replay always starts at the recording's beginning and 29 Oct is 14 hours long.
+
+## Code
+One frozen copy on every host: core 085b6c6, outer = the commit that adds this file (the `run_speed.sh` settings are those of 3ec988b). The G2 cells `twap` and `adaptive` of 29 w1, 29 w2 and 30 w1 (same core, arms and settings) stand for those three windows and are not run again.
+
+## Exclusions, decided without looking at any cost
+- A window is dropped in BOTH arms if, between the parent's open and its deadline, the Bybit or the Binance book of the recording has a gap over 5 s or the stream reconnects. The lists come from the N6 walks.
+- A pair is dropped if either run fails (rc not 0). It is counted and named; a failed run may be repeated once on the same code.
+- An `adaptive` run counts only if it was exercised (the S3 rule: at least 50% of its slices decided and enforced, at most 50% at the clamp, at most 10% refused as ahead of schedule). Otherwise the window is reported as NOT EXERCISED and dropped.
+
+## Measures
+All in bps of target quantity times arrival mid, adaptive minus TWAP, so minus = the controller is cheaper.
+- **Primary: implementation shortfall per parent, both legs, fees included, unfilled quantity marked at the end mid, WITHOUT funding** (`is_ex_funding_bps`). Funding is left out for every day because the settled rates for the two Singapore days are not complete on disk.
+- Beside it: cost per completed unit, completion, p95 cost per increment, deadline misses, time-weighted unhedged quantity. The shortfall with funding is given for 29, 30 and 03.
+- The unit is the DAY: the mean of its windows' differences, then a 95% t-interval over the days. The windows are listed too; they are not independent evidence.
+
+Three sets, always shown together:
+- A: all five days.
+- B: four days, without 29 Oct (the fit day).
+- C: the two Singapore days (no speed test has used them).
+
+## Verdict, read on set B
+- **CHEAPER**: the mean is at or below minus M, the upper end of the interval is below zero, and completion, deadline misses and p95 are inside the owner's tolerances. M and the tolerances: **owner, not set**.
+- **DEARER**: the lower end of the interval is above zero.
+- **NOT DECIDABLE**: anything else.
+
+**No cost is read before the owner has set M.** Only return codes, exclusions and the exercised rule are checked until then.
+
+## What this test cannot do
+- It cannot adopt the controller. Block G's holdout rule needs a final holdout day that nothing has used, and there is none yet. CHEAPER means "worth recording more days"; it does not mean "switch it on".
+- From the three days already seen, the day-to-day spread of the difference is about 2.1 bps in shortfall and 0.8 bps per completed unit. With four days the interval is then about plus or minus 3.3 bps and 1.2 bps. A smaller true difference will come out as NOT DECIDABLE. More windows per day may narrow this.
+- One recording host per day, one market regime per day, one size, buys only.

@@ -333,10 +333,11 @@ def n1_main(argv):
 
 def n1_table(argv):
     """N1f: arm minus twap per window on the N1 measures, the bootstrap over windows (summarize.py's, descriptive) and the two day means side by side (2 independent days: a
-    day-clustered interval over two clusters is not informative, so none is given). Usage: python s3_report.py n1table <n1.json> <out.json>"""
+    day-clustered interval over two clusters is not informative; 12 Dec, five days: day_t95 is given from 2 days up). Usage: python s3_report.py n1table <n1.json> <out.json>"""
     src, outp = argv
     runs = json.load(open(src))["runs"]
-    M = {"is_bps": lambda r: r["is_bps"], "cost_per_completed_unit_bps": lambda r: (r["increment_cost_bps"] or {}).get("mean"),
+    T95 = {1: 12.706, 2: 4.303, 3: 3.182, 4: 2.776, 5: 2.571, 6: 2.447}                       # two-sided 95% t, by degrees of freedom (days - 1)
+    M = {"is_bps": lambda r: r["is_bps"], "is_ex_funding_bps": lambda r: r["is_bps"] - r["terms_bps"]["funding"], "cost_per_completed_unit_bps": lambda r: (r["increment_cost_bps"] or {}).get("mean"),
          "impact_walk_bps": lambda r: r["terms_bps"]["execution_walk"], "timing_drift_bps": lambda r: r["terms_bps"]["delay_drift"] + r["terms_bps"]["quote_rest_drift"]
          + r["terms_bps"]["routing_drift"] + r["terms_bps"]["notification_processing_drift"], "fees_bps": lambda r: r["terms_bps"]["fees"],
          "opportunity_bps": lambda r: r["terms_bps"]["opportunity"], "increment_p95_bps": lambda r: (r["increment_cost_bps"] or {}).get("p95"),
@@ -355,7 +356,10 @@ def n1_table(argv):
             days = {}
             for w, x in per.items():
                 days.setdefault(w.split("_")[0], []).append(x)
-            res[f"{arm}|{m}"] = {"per_window": per, "day_means": {k: sum(v) / len(v) for k, v in days.items()}, "bootstrap_over_windows": S["bootstrap"](list(per.values())),
+            dm = [sum(v) / len(v) for v in days.values()]                                       # 12 Dec (five days): the day is the unit; None under 2 days
+            h = T95[len(dm) - 1] * _st.stdev(dm) / len(dm) ** 0.5 if 2 <= len(dm) <= 7 else None
+            res[f"{arm}|{m}"] = {"day_t95": None if h is None else {"mean": _st.mean(dm), "ci95": [_st.mean(dm) - h, _st.mean(dm) + h], "days": len(dm)},
+                                 "per_window": per, "day_means": {k: sum(v) / len(v) for k, v in days.items()}, "bootstrap_over_windows": S["bootstrap"](list(per.values())),
                                  "independent_days": len(days)}
     with open(outp, "x") as f:
         json.dump({"label": "N1f, EXPLORATORY; + = arm worse than twap for costs, unhedged and escalation; + = better for P&L and completion", "rows": res}, f, indent=1, default=str)
