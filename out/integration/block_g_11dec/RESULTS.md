@@ -51,8 +51,8 @@ Commits: core **085b6c6**; the outer hashes are in the last section. Starting po
 | G3a | Built |
 | G3b | Done; the check is stored since 12 Dec |
 | G3c | **On hold (owner, 12 Dec).** No code |
-| G6 | Built and tested |
-| G7 | Drafted; **the owner's numbers are blank**, so it is not in force |
+| G6 | Built and tested: by hours for N6, by whole days for the final holdout (12 Dec) |
+| G7 | Rule B set by the owner on 12 Dec (outer b6c40f4). **p99, days, stressed windows, sizes, final holdout and hedge-leg numbers are not set**, so it is not in force |
 | G2 | Set up and queued; **not read**, because G7 is not in force |
 
 ## G0. Preflight
@@ -248,7 +248,7 @@ r=np.concatenate(r); print(len(r),"shown/D10 min",r.min(),"p1",np.percentile(r,1
 - Then: `speed_s3/s3_report.py n1` and `n1table`, as for N5.
 
 ## Questions for the owner
-Answered on 12 Dec: 1, 4, 5 and 6 (yes; strict for 6). Question 3 is on hold. 7: hours for N6, whole days for the final holdout. **2 is still open.**
+Answered on 12 Dec: 1, 4, 5 and 6 (yes; strict for 6). Question 3 is on hold. 7: hours for N6, whole days for the final holdout. **2 is partly answered** (rule B); the rest of it is open.
 
 1. **G1a:** may I add one research function for the exact non-linear path to `new_backtest/impact_fit.py`? G1a to G1d wait on it.
 2. **G7 numbers:** the economic margin in bps; the lowest completion; the highest p95 and p99; the most deadline misses; how many independent days; which stressed windows and size bands; the final holdout days. G2 cannot be read without them.
@@ -362,7 +362,7 @@ OBSERVATIONAL inputs, calculated offline, no replay. Full rows: `g1c/g1c_table.j
 The order asked for kappa x tau from 0.05 to 5. With the T* cut, kappa x tau cannot pass 1.73 at delta 1, so the grid runs over kappa x time left. The kappa x tau of each row is in the JSON.
 
 **What it shows**
-- **At delta 1 the sinh path is exact until T* falls below the time left.** After that the code sends more at first. The worst recorded cost is 1.26% for pair parents and 0.21% for one-leg parents; the order expected about 0.2%. The pair-parent worst case has a very small eta (kappa x time left 18.6).
+- **At delta 1 the sinh path is close to exact until T* falls below the time left** (within 0.43% of X; that rest is the slice correction). After that the code sends more at first. The worst recorded cost is 1.26% for pair parents and 0.21% for one-leg parents; the order expected about 0.2%. The pair-parent worst case has a very small eta (kappa x time left 18.6).
 - **At delta 0.5 and 0.44 the gap is real:** up to 17% of the modelled cost. In money it is small: at most 0.20 bps, and 0.003 bps for the median pair slice.
 
 - **The exact path is not always the cheaper one once it is cut into slices.** At 2 to 13 of the 787 pair slices, depending on delta, the code's path costs less, by at most 1.4% or 0.008 bps. These are slices where the risk is high against the slice length.
@@ -372,6 +372,7 @@ The order asked for kappa x tau from 0.05 to 5. With the T* cut, kappa x tau can
 - **It fails for hedge legs** on both tests (0.19 lot at most), so the hedge leg has no such key. That covers hedges up to 1.5 SOL only. At delta 0.44 the same percentage would pass one lot at about 8 SOL.
 - `adaptive_settings.path: exact` (parents only; absent = today) takes the child from the exact path over the whole time left, with no T* cut. It lifts the G1e refusal for delta other than 1, but not for book_fit.
 - My readings: it is refused together with `kappa_tau_max`, `change_band`, `liquidity_timing`, `delay_drift use`, or an eta source other than the book. A deadline too long to solve falls back to the fixed schedule.
+- It solves the continuous path, so it does not use the discrete urgency of the sinh path (amendment f). At delta 1 the two agree to 1e-9 only with that correction off; with it on, the recorded first children of the pair and one-leg parents differ by up to 0.43% of X even when T* is above the time left.
 - It takes about 4 ms per decision on the Mac, on the parent's slice clock.
 - Its effect on fills or P&L is **not measured**. One smoke run only (below).
 
@@ -382,6 +383,7 @@ The order asked for kappa x tau from 0.05 to 5. With the T* cut, kappa x tau can
 ## G6. Final holdout by whole days
 - `assert_final_score_allowed(..., final_holdout=True)` refuses a candidate if any UTC day it touches is also touched by a registered window. So 2 and 3 Dec can never be a final holdout, not even their unused hours.
 - Without the argument nothing changes: N6's held-out hours from 3 Dec 18:01 UTC stay allowed.
+- **No scorer passes it yet.** The two callers in `impact_fit` give only a window name. Whoever scores the final holdout must pass `final_holdout=True`; the block does not apply by itself.
 
 ## Gates of the follow-up
 | Gate | Result |
@@ -405,11 +407,13 @@ Mechanics only; no cost was read. Outputs: `~/cmft_mac_runs_20261212/b3`. EXPLOR
 | Pair parent `adaptive`, 29 Oct w1, `sigma0_basis: gap`, enforce | rc 0, RECONCILED, gate PASS. 77 of 77 slices match. `session_orders.jsonl` identical to the 10 Dec N5 run |
 | Pair parent `exact_d05`, 29 Oct w1, delta 0.5, `path: exact`, enforce | rc 0, RECONCILED, gate PASS. 77 of 77 slices on the exact path, no fallback. Its orders differ from `adaptive` |
 
+- **`run_speed.sh` from outer cc47221 needs core e8bbf0e or later.** It passes `sigma0_basis`, which core 085b6c6 refuses at start.
+
 ## Commits of the follow-up
 | What | Core | Outer |
 |---|---|---|
 | Rule B in `PREREGISTRATION_G.md` | none | b6c40f4 |
-| sigma0 basis, strict hedge side, exact path, helpers, holdout rule | e8bbf0e | the commit that adds this line |
+| sigma0 basis, strict hedge side, exact path, helpers, holdout rule | e8bbf0e | cc47221 |
 
 
 ## Scripts of the follow-up (one-off, kept here)
