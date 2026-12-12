@@ -62,3 +62,16 @@ Three sets, always shown together:
 **12 Dec 2026, before any run of this test started and before any N6 number was reported.** The owner set the margin: "1 bps per order counts as a win". So **M = 1.0 bps** of implementation shortfall per parent (the primary measure). On a USD 500,000 parent that is USD 50.
 - The tolerances for completion, deadline misses and p95 are still not set. Until they are, the verdict CHEAPER cannot be given: a run that meets M with the interval below zero is reported as "meets the margin, risk limits not set", with those three figures beside it.
 - With M set, the costs may be read once all cells have finished and the exclusions are fixed. No partial reading.
+
+**12 Dec 2026, second note, still before any run and before any N6 number.** The owner on the risk limits: "go with your recommendation for the risk limits". The limits below are the session's recommendation, set on that instruction. All are read on set B, controller against TWAP, and the day is the unit (day means, then their mean).
+
+| Limit | CHEAPER needs | Why this value |
+|---|---|---|
+| Completion | Mean completion at most 2 percentage points below TWAP's | USD 10,000 of a 500,000 order |
+| Deadline misses (the parent expires with more than one lot unfilled) | No more misses than TWAP, counted over the same windows | Finishing on time is the parent's job; a saving must not come from missing it |
+| p95 cost per increment | At most 1.0 bps above TWAP's | The same size as the margin: an average saving must not be bought with a larger loss in the tail |
+
+- They are relative to TWAP, not absolute, because the cost band alone can stop both arms from finishing (30 Oct w1: TWAP bought 16%).
+- They come from the margin and the order size, not from a fit to earlier runs. They are for this test; they are not a limit for live trading.
+- p99 is reported and has no limit: one parent has too few increments to estimate it.
+- This replaces "owner, not set" for the tolerances in the Verdict section and in the first note. CHEAPER can now be given, and still cannot adopt the controller.
