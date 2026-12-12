@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import time
+from array import array
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -97,39 +98,56 @@ def bbo_validity_code(bid, ask, last_ts, now, max_age_s=MAX_AGE_S):
     return code
 
 
+def _ks_row(row):
+    """One grid point's depth row (len(KS) values), checked, for Sampler's flat arrays (N6, 11 Dec)."""
+    if len(row) != len(KS):
+        raise ValueError(f"a depth row needs {len(KS)} values, got {len(row)}")
+    return row
+
+
+def _np1(a):
+    """Sampler's array.array as numpy, as np.array of the former list gave: float64 / int64, and an empty one as an empty float64 array (N6, 11 Dec)."""
+    return np.array(a) if len(a) else np.array([])
+
+
 class Sampler:
     """The 100 ms grid: at each grid time the last book state before the event that crossed it. A grid point is kept only when both sides are non-empty (14 Nov); with `validity` the
     point also carries its validity code and the book's age. With `touch` (Part C2, 2 Dec; opt-in, so the default arrays are unchanged) each kept point also carries the best bid and ask,
     for the spread at a run's start."""
 
     def __init__(self, validity=False, touch=False):
-        self.t, self.mid, self.dbid, self.dask = [], [], [], []
-        self.tr_t, self.tr_p, self.tr_v, self.tr_s, self.tr_xt = [], [], [], [], []
+        # N6 (11 Dec): flat typed arrays (array.array), not lists of Python floats and of 3-float lists: a full day with validity held about 1.8 GB for 14 h (29 Oct), more than the
+        # Singapore host's free memory for a 24 h day. Same values and dtypes out of arrays(); the depth rows are stored flat and reshaped there, as before.
+        self.t, self.mid, self.dbid, self.dask = array("d"), array("d"), array("d"), array("d")
+        self.tr_t, self.tr_p, self.tr_v, self.tr_s, self.tr_xt = array("d"), array("d"), array("d"), [], array("d")      # tr_s stays a list: the sign's type is the caller's (prep_march)
         self.nxt = None
         self.validity = validity
-        self.vcode, self.age = [], []
-        self.extra = {k: [] for k in ("reach_bid", "reach_ask", "reach_held_bid", "reach_held_ask", "dbid_held", "dask_held")}
-        self.touch, self.bid, self.ask = touch, [], []
+        self.vcode, self.age = array("q"), array("d")
+        self.extra = {k: array("d") for k in ("reach_bid", "reach_ask", "reach_held_bid", "reach_held_ask", "dbid_held", "dask_held")}
+        self.touch, self.bid, self.ask = touch, [], []                    # March only, as before
 
     def tick(self, ts, book_ready, mid, bid_d, ask_d, vcode=None, age=None, extra=None, touch=None):
         if self.nxt is None:
             self.nxt = ts
         while ts >= self.nxt:
             if book_ready:
-                self.t.append(self.nxt); self.mid.append(mid()); self.dbid.append(bid_d()); self.dask.append(ask_d())
+                self.t.append(self.nxt); self.mid.append(mid()); self.dbid.extend(_ks_row(bid_d())); self.dask.extend(_ks_row(ask_d()))
                 if self.validity:
                     self.vcode.append(vcode(self.nxt)); self.age.append(age(self.nxt))
                     ex = extra() if extra is not None else {}
                     for k in self.extra:
-                        self.extra[k].append(ex.get(k, [float("nan")] * len(KS) if k.startswith("d") else float("nan")))
+                        if k.startswith("d"):
+                            self.extra[k].extend(_ks_row(ex.get(k, [float("nan")] * len(KS))))
+                        else:
+                            self.extra[k].append(ex.get(k, float("nan")))
                 if self.touch:
                     bb, ba = touch() if touch is not None else (float("nan"), float("nan"))
                     self.bid.append(bb); self.ask.append(ba)
             self.nxt += GRID
 
     def arrays(self):
-        out = dict(t=np.array(self.t), mid=np.array(self.mid), dbid=np.array(self.dbid).reshape(-1, len(KS)), dask=np.array(self.dask).reshape(-1, len(KS)),
-                   tr_t=np.array(self.tr_t), tr_xt=np.array(self.tr_xt if self.tr_xt else self.tr_t), tr_p=np.array(self.tr_p), tr_v=np.array(self.tr_v), tr_s=np.array(self.tr_s))
+        out = dict(t=_np1(self.t), mid=_np1(self.mid), dbid=_np1(self.dbid).reshape(-1, len(KS)), dask=_np1(self.dask).reshape(-1, len(KS)),
+                   tr_t=_np1(self.tr_t), tr_xt=_np1(self.tr_xt if self.tr_xt else self.tr_t), tr_p=_np1(self.tr_p), tr_v=_np1(self.tr_v), tr_s=_np1(self.tr_s))
         if self.validity:
             out["vcode"] = np.array(self.vcode, dtype=np.uint8)
             out["age"] = np.array(self.age, dtype=float)
@@ -544,7 +562,9 @@ def book_tape(session_dir, venue="bybit", *, day="2026-10-29", n_levels=10, ever
     through prep_capture's one walk (its observer). Returns numpy arrays: t (receive time, s), bid_px, bid_qty, ask_px, ask_qty [n x n_levels] (NaN / 0 past the book's depth) and the prints
     pt, pp, pq, ps (ps = the aggressor: +1 buy, -1 sell). The book is the one standing before the event at that time (the observer runs before the event is applied). Read only.
     N6 (11 Dec): also epoch_t, the receive times at which the venue's book or trade stream changed its connection_epoch (a reconnect; for censoring), and, with `capture_npz`, the same walk
-    writes prep_capture's 100 ms validity grid there (a NEW file), so one walk of a day gives both the S4 tape and the N3 grid."""
+    writes prep_capture's 100 ms validity grid there (a NEW file), so one walk of a day gives both the S4 tape and the N3 grid.
+    12 Dec: one snapshot per second at most, at the first event that reaches it, so `t` always rises. A three-venue recording's events step back in receive time by up to about 1 s, and the
+    old test (a DIFFERENT second) then wrote a second twice and out of order, which every lookup by time (searchsorted) needs sorted. The same arrays on a recording in time order."""
     from crypto_stat_arb.models import TradeEvent
     snap, prints, last, epochs, epoch_t = [], [], [None], {}, []
 
@@ -559,7 +579,7 @@ def book_tape(session_dir, venue="bybit", *, day="2026-10-29", n_levels=10, ever
             if p > 0 and q > 0:
                 prints.append((ts, p, q, 1 if ev.aggressor_side == "BUY" else -1))
         k = int(ts // every_s)
-        if k != last[0]:
+        if last[0] is None or k > last[0]:                                  # > and not != (12 Dec): a three-venue recording is not in receive-time order across venues
             v = views[venue]
             b, a = v.levels("bid", n_levels), v.levels("ask", n_levels)
             if b and a and validity_code(v, ts, depth=False) == 0:
@@ -1019,9 +1039,15 @@ def n6_save_tape(tape, out_npz, meta_extra=None):
     return meta
 
 
-def n6_load_tape(npz_path):
+def n6_load_tape(npz_path, every_s=1.0):
+    """A saved tape. A tape written before 12 Dec from a three-venue recording holds some seconds twice and out of order (see book_tape); only the rows that reach a new second are kept,
+    which are exactly the rows book_tape now writes (tested). Nothing changes for a tape already in order."""
     z = np.load(npz_path, allow_pickle=False)
-    return {k: z[k] for k in z.files}
+    tape = {k: z[k] for k in z.files}
+    k = tape["t"] // every_s
+    keep = np.ones(len(k), bool)
+    keep[1:] = k[1:] > np.maximum.accumulate(k)[:-1]
+    return tape if keep.all() else {n: (v[keep] if n in ("t", "bid_px", "bid_qty", "ask_px", "ask_qty") else v) for n, v in tape.items()}
 
 
 def _n6_summary(rows, qty):

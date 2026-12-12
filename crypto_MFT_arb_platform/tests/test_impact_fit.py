@@ -1315,6 +1315,35 @@ class N6MultiDay11Dec(unittest.TestCase):
     def kw(self, **x):
         return dict(dict(qty=4.0, horizon_s=400.0, steps=4, inv_levels=4, tick=0.01, delay_s=0.005, maker_bps=0.0, taker_bps=3.0, episode_step_s=500.0), **x)
 
+    def test_book_tape_writes_each_second_once_when_receive_times_step_back(self):
+        """12 Dec: a three-venue recording steps back in receive time across venues. Seconds reached in file order: 1, 2, (1), 2, 3, (2), 3, 4: one row for each new second, in order,
+        with the book standing at the first event that reached it; and n6_load_tape keeps the same rows of a tape written by the old rule."""
+        import tempfile
+        from unittest import mock
+        from crypto_stat_arb.models import MarketEvent
+        from new_backtest import session_replay as SR
+
+        def snap(venue, ts, bid, ask):
+            return MarketEvent.from_dict({"event_type": "BOOK_SNAPSHOT", "venue": venue, "instrument_id": "SOLUSDT", "exchange_ts_ns": int(ts * 1e9), "receive_ts_ns": int(ts * 1e9),
+                                          "sequence": 1, "bids": [[str(bid), "5"]], "asks": [[str(ask), "5"]]})
+        evs = [snap("BYBIT", 1.0, 99.90, 99.91), snap("BYBIT", 2.0, 99.80, 99.81), snap("BINANCE", 1.9, 99.0, 99.01), snap("BYBIT", 2.1, 99.70, 99.71), snap("BYBIT", 3.0, 99.60, 99.61),
+               snap("BINANCE", 2.9, 99.0, 99.01), snap("BYBIT", 3.1, 99.50, 99.51), snap("BYBIT", 4.0, 99.40, 99.41)]
+        with mock.patch.object(SR, "iter_recorded_events", lambda _d: iter(evs)):
+            tape = self.P.book_tape("rec", "bybit", day="2026-12-03", log=lambda *a: None)
+        self.assertEqual([float(x) for x in tape["t"]], [2.0, 3.0, 4.0])                        # nothing at 1.0: no book stands before the first event
+        self.assertEqual([float(x) for x in tape["bid_px"][:, 0]], [99.90, 99.70, 99.50])       # the book before the event that reached the second
+        old = {**tape, "t": np.array([2.0, 1.9, 2.1, 3.0, 2.9, 3.1, 4.0])}
+        pick = [0, 0, 0, 1, 1, 1, 2]
+        for k in ("bid_px", "bid_qty", "ask_px", "ask_qty"):
+            old[k] = tape[k][pick]
+        with tempfile.TemporaryDirectory() as d:
+            for name, tp in (("old", old), ("new", tape)):
+                self.P.n6_save_tape(tp, f"{d}/{name}.npz")
+                got = self.P.n6_load_tape(f"{d}/{name}.npz")
+                self.assertEqual(sorted(got), sorted(tape))
+                for k in tape:
+                    np.testing.assert_array_equal(got[k], tape[k], err_msg=f"{name} {k}")
+
     def test_prep_capture_skips_a_venue_the_replay_does_not_feed_and_is_otherwise_unchanged(self):
         """Two Bybit snapshots and a Binance snapshot, with and without an OKX print between them: the grids are equal and the OKX event is never seen by the observer."""
         from unittest import mock
