@@ -243,7 +243,8 @@ r=np.concatenate(r); print(len(r),"shown/D10 min",r.min(),"p1",np.percentile(r,1
 
 ## G2. Liquidity timing ablation
 - 15 cells: 29 Oct w1, 29 Oct w2 and 30 Oct w1, each with `twap`, `adaptive`, `adaptive_lt`, `uz_lt`, `mr_lt`. All from one frozen copy (outer 3ec988b, core 085b6c6), on the Mac. `PREREGISTRATION_G.md` fixes the arms; they were committed before the first cell started (outer a7f38b9).
-- Outputs: `/Users/vaibhav/cmft_mac_runs_20261212/g2`. State: 10 of 15 cells finished at 17:07 IST on 12 Dec, all rc 0; the rest were running.
+- Outputs: `/Users/vaibhav/cmft_mac_runs_20261212/g2`. State: **all 15 cells finished** on 12 Dec at 17:40 IST: rc 0, RECONCILED, 0 gate failures.
+- **Eight cells place exactly the orders of the 10 Dec N5 runs** (`twap`, `adaptive`, `uz_lt`, `mr_lt` on 29 w1 and 29 w2, by `session_orders.jsonl`). They repeat those runs and add no new evidence. The three `adaptive_lt` cells and the five 30 w1 cells have no stored copy on this Mac to compare with.
 - **No result has been read.** The order allows a read only after G7 is in force, and that needs the owner's numbers.
 - Then: `speed_s3/s3_report.py n1` and `n1table`, as for N5.
 

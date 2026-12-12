@@ -58,4 +58,4 @@ Unfilled quantity is marked at the end mid, as in N1a. Completion is its own gua
 
 ## Reading G2
 - **What it can give.** Three windows on two days already used. It can rule an arm out. It cannot pass gate 3 or 5, and it cannot lead to adoption.
-- **Shared cells.** The five-day test uses the costs of G2's `twap` and `adaptive` cells under its own file, only after this version is committed. No cost of a G2 cell was read before the rule was fixed. **They are still not unseen evidence:** the 10 Dec N5 cells of the same arms and windows were read, and on 29 w1 the G2 orders are identical to them. The other nine G2 cells stay unread until this file is in force.
+- **Shared cells.** The five-day test uses the costs of G2's `twap` and `adaptive` cells under its own file, only after this version is committed. No cost of a G2 cell was read before the rule was fixed. **They are still not unseen evidence:** the 10 Dec N5 cells of the same arms and windows were read, and on 29 w1 and 29 w2 the G2 orders are identical to them. The other nine G2 cells stay unread until this file is in force.
