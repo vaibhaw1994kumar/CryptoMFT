@@ -81,7 +81,7 @@ The price fell on four of the five days (2-3 Dec -6.6%, 3-4 Dec -6.6%, 7-8 Dec -
 - The formula trades ahead of TWAP and carries less of the move: p95 63.7 against 91.8 on 3-4 Dec, the same on 7-8 Dec.
 - **For the five-day TWAP test:** the same days and the same per-order measure are used there, so a difference between two arms that buy at different speeds will be led by the hour's price move. Script: `n6/n6_posthoc_price_move.py`; output: `n6/n6_posthoc_price_move.json`.
 
-## N3 held-out check (OBSERVATIONAL; `n6/n3_verdict_abc.json`)
+## N3 held-out check (OBSERVATIONAL; `n6/n3_verdict.json`, all parts)
 
 | Quantity | FIT 29 Oct | 3-4 Dec | 7-8 Dec | Verdict by the registered rule |
 |---|---|---|---|---|
@@ -91,7 +91,7 @@ The price fell on four of the five days (2-3 Dec -6.6%, 3-4 Dec -6.6%, 7-8 Dec -
 | Delay drift at 1 s | 0.83 [0.69, 0.95] | 1.50 [1.41, 1.59] | 1.40 [1.29, 1.52] | FAILS, both days |
 | Delay drift at 10 s | 1.00 [0.88, 1.14] | 1.67 [1.55, 1.80] | 1.38 [1.27, 1.50] | FAILS, both days |
 | Gap half-life, 1 s bins | 9.6 s [3.4, 15.6] | 2.0 s [1.4, 2.6] | 1.9 s [1.7, 2.2] | FAILS, both days |
-| Own refill, Q >= 100 SOL | NOT IDENTIFIED | running | running | pending |
+| Own refill, Q >= 100 SOL | NOT IDENTIFIED (34,041 sweeps used) | NOT IDENTIFIED (81,022) | NOT IDENTIFIED (57,260) | HOLDS, both days: again no refill time can be read |
 
 - The depth form carries over. The 29 Oct curve, unchanged, beats the null on both days, but by little: mean absolute error 0.715 against 0.749, and 0.538 against 0.558 bps.
 - The delay drift is 1.4 to 2.3 times the 29 Oct value. **The 29 Oct numbers understate the cost of a late hedge.** One possible part of it, not tested: SOL went from about 99 to about 66 USD, so one tick is about 1.5 times as many bps. The registered caveat (another host's clock) covers 0.1 s, not 1 s and 10 s.
@@ -100,7 +100,7 @@ The price fell on four of the five days (2-3 Dec -6.6%, 3-4 Dec -6.6%, 7-8 Dec -
 ## Cut or not done
 
 - 8 quantity levels (cut in the pre-registration). Five days, not the seven of the 9 Dec rule D3. No selection day.
-- Own refill: running on Singapore; this table is completed when it ends.
+- Own refill: ended on Singapore 13 Dec 10:28 UTC, both days rc 0, files checked by sha256. "HOLDS" means only that it is again NOT IDENTIFIED: after a large sweep the depth in the band moves for other reasons (price moves) more than it refills, so public data gives no refill time on any of the three days.
 - Gates for 5a61d84: tests/test_impact_fit.py 90 passed and 1 skipped on the committed state; G0 PASS. impact_prep is not on the replay path, so the v1_18 identity was not run. The full suite, G1 and G3 were not run.
 
 ## Added in this order
