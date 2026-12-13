@@ -1,0 +1,99 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Runs of 12 and 13 December</title>
+<style>
+:root{--bg:#fbfbf9;--fg:#1c2126;--mut:#5d6670;--line:#dcdfe1;--head:#eef0ef;--ok:#1d6b45;--run:#1d55a0;--bad:#a3341f}
+@media(prefers-color-scheme:dark){:root{--bg:#15181b;--fg:#e4e7e9;--mut:#9aa4ad;--line:#32383d;--head:#1f2428;--ok:#6cc79a;--run:#86b4f0;--bad:#ee9280}}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:980px;margin:0 auto;padding:32px 16px 64px}
+h1{font-size:26px;line-height:1.25;margin:0 0 4px}h2{font-size:19px;margin:36px 0 8px}p{margin:8px 0;max-width:74ch}li{max-width:72ch;margin:4px 0}
+.mut{color:var(--mut)}.ok{color:var(--ok);font-weight:600}.run{color:var(--run);font-weight:600}.bad{color:var(--bad);font-weight:600}
+.t{overflow-x:auto;margin:10px 0}table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;vertical-align:top;padding:7px 10px;border-bottom:1px solid var(--line)}
+th{background:var(--head);font-weight:600}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}code{font-size:13px}
+</style></head><body><main>
+<h1>Runs of 12 and 13 December 2026</h1>
+<p class="mut">Singapore, Tokyo and the Mac. State at 21:24 IST on 13 December. All times are IST. Every cost figure is EXPLORATORY: simulated fills on recorded SOLUSDT data. No real order was sent.</p>
+
+<h2>In short</h2>
+<ul>
+<li><b>Five-day speed test:</b> 41 of 60 replays done, none failed. The last 19 run on Singapore, one at a time. No cost has been read yet, as planned.</li>
+<li><b>Learnt table (N6):</b> did not pass. It cost more than both other methods on both test days, so it will not be built.</li>
+<li><b>Late-hedge cost (N3):</b> prices moved against a late hedge 1.4 to 2.3 times more than on 29 October, the day the figures came from.</li>
+<li><b>Concurrency C0&ndash;C5:</b> built and switched off. Testing is <b>not finished</b>: the final timings and the full test suite are running now.</li>
+<li><b>Interruptions:</b> the Mac restarted or shut down three times. Nothing finished was lost; unfinished replays were started again.</li>
+</ul>
+
+<h2>What ran, by machine</h2>
+<div class="t"><table><tr><th>Machine</th><th>Job</th><th class="n">Runs</th><th>When</th><th>Result</th></tr>
+<tr><td rowspan="4"><b>Singapore</b></td><td>Five-day test: scored replays, 4 and 7 Dec</td><td class="n">3 of 22</td><td>13 Dec, from 19:51</td><td><span class="ok">3 done</span>, <span class="run">4th running</span></td></tr>
+<tr><td>Five-day test: check replays (not scored)</td><td class="n">4</td><td>13 Dec, 14:17&ndash;19:50</td><td><span class="ok">3 done</span>, <span class="bad">1 stopped</span> for low memory, then repeated and passed</td></tr>
+<tr><td>N6: reading two recorded days, 3 and 7 Dec</td><td class="n">2</td><td>12 Dec, 16:30&ndash;17:17</td><td class="ok">2 done</td></tr>
+<tr><td>N3: order book refill check, same days</td><td class="n">2</td><td>13 Dec, 15:18&ndash;15:58</td><td class="ok">2 done</td></tr>
+<tr><td rowspan="4"><b>Tokyo</b></td><td>Five-day test: scored replays, 3 Dec</td><td class="n">14</td><td>12 Dec, 17:42&ndash;20:56</td><td class="ok">14 done</td></tr>
+<tr><td>Five-day test: check replays</td><td class="n">2</td><td>12 Dec, until 17:41</td><td class="ok">2 done</td></tr>
+<tr><td>N6: reading the 2 Dec recording, old code against new</td><td class="n">3</td><td>12 Dec, 16:12&ndash;17:18</td><td><span class="ok">3 done</span>, results identical</td></tr>
+<tr><td>Concurrency: final timings, 20 settings &times; 5</td><td class="n">3 of 100</td><td>13 Dec, from 21:21</td><td class="run">running, about 1 h 40 min in all</td></tr>
+<tr><td rowspan="7"><b>Mac</b></td><td>Five-day test: scored replays, 29 and 30 Oct</td><td class="n">24</td><td>12 Dec 17:40 &ndash; 13 Dec 18:50</td><td><span class="ok">24 done</span>; interrupted three times</td></tr>
+<tr><td>Block G (G2): five speed methods, three windows</td><td class="n">15</td><td>12 Dec, until 17:40</td><td><span class="ok">15 done</span>; costs not read, some pass limits are still yours to set</td></tr>
+<tr><td>Block G: follow-up checks</td><td class="n">3</td><td>12 Dec, until 17:07</td><td class="ok">3 done</td></tr>
+<tr><td>N6: two recorded days, then the evaluation</td><td class="n">3</td><td>12 Dec 16:42 &ndash; 13 Dec 15:21</td><td><span class="ok">done</span>; verdict: not passed</td></tr>
+<tr><td>Concurrency: timing runs on the Mac</td><td class="n">86</td><td>13 Dec, 00:31&ndash;16:31</td><td>30 usable, 56 thrown out because the Mac was busy; the gateway ones among the 30 are out of date, see below</td></tr>
+<tr><td>Identity check: old profile v1_18, 3 hours</td><td class="n">4</td><td>12 and 13 Dec</td><td><span class="ok">26 of 26 files equal</span> at each check reported; one more on the latest code <span class="run">running</span></td></tr>
+<tr><td>Concurrency: full test suite, latest code</td><td class="n">1</td><td>13 Dec, from 21:22</td><td class="run">running, 13% at 21:25, no failure so far</td></tr>
+</table></div>
+
+<h2>Five-day speed test</h2>
+<p>It compares the standard even-paced order (TWAP) with the adaptive speed controller. You set the rule on 12 December: the controller must be at least 1 bps cheaper per order and stay inside the risk limits.</p>
+<div class="t"><table><tr><th>Day</th><th>Machine</th><th class="n">Done</th><th class="n">Planned</th><th class="n">Time per replay, min</th></tr>
+<tr><td>29 Oct</td><td>Mac</td><td class="n">10</td><td class="n">10</td><td class="n">16&ndash;53</td></tr>
+<tr><td>30 Oct</td><td>Mac</td><td class="n">14</td><td class="n">14</td><td class="n">14&ndash;49</td></tr>
+<tr><td>3 Dec</td><td>Tokyo</td><td class="n">14</td><td class="n">14</td><td class="n">26&ndash;107</td></tr>
+<tr><td>4 Dec</td><td>Singapore</td><td class="n">3</td><td class="n">10</td><td class="n">20&ndash;38</td></tr>
+<tr><td>7 Dec</td><td>Singapore</td><td class="n">0</td><td class="n">12</td><td class="n">&ndash;</td></tr>
+<tr><td><b>Total</b></td><td></td><td class="n"><b>41</b></td><td class="n"><b>60</b></td><td></td></tr></table></div>
+<p>Four more results come from the Block G replays, so the final comparison uses 64.</p>
+<ul>
+<li><b>Expected end:</b> tomorrow morning, if each replay keeps taking 20 to 40 minutes.</li>
+<li><b>A known flaw in the profile used:</b> in the Singapore check replay, a 0.01 SOL leftover that no exchange could close blocked 237 later orders, so the order ended partly filled. None of the first 38 scored replays had this. A scored replay that does will stay in and be named.</li>
+<li><b>The memory problem is fixed:</b> that leftover also wrote 4.7 million repeated log rows. With the log-only switch on there were 4, and the replay took 26 minutes instead of 65. Orders and fills were the same.</li>
+</ul>
+
+<h2>Learnt table against the simpler methods (N6)</h2>
+<p>Buying 735 SOL on Bybit in one hour. Average cost per order in bps, fees included. A minus sign means the order was filled better than the starting price.</p>
+<div class="t"><table><tr><th>Method</th><th class="n">3&ndash;4 Dec</th><th class="n">7&ndash;8 Dec</th></tr>
+<tr><td>Learnt table</td><td class="n">3.13</td><td class="n">3.30</td></tr><tr><td>Even pace (TWAP)</td><td class="n">&minus;13.57</td><td class="n">&minus;9.94</td></tr><tr><td>Speed formula</td><td class="n">&minus;10.31</td><td class="n">&minus;7.81</td></tr><tr><td>Buy everything at once</td><td class="n">4.41</td><td class="n">4.38</td></tr></table></div>
+<p><b>Read this with care.</b> The price was falling on both days, so any method that waits looks good. Most of the gap is the market's direction, not better trading. With the price move taken out, the table still costs about 1.5 to 3.7 bps more, but that figure has no error range. The five-day test uses some of the same days, so its report will show each hour's price move beside the result.</p>
+
+<h2>Cost of a late hedge (N3)</h2>
+<div class="t"><table><tr><th>Price move against us after</th><th class="n">29 Oct, bps</th><th class="n">3&ndash;4 Dec, bps</th><th class="n">7&ndash;8 Dec, bps</th></tr>
+<tr><td>0.1 second</td><td class="n">0.23</td><td class="n">0.51</td><td class="n">0.47</td></tr><tr><td>1 second</td><td class="n">0.83</td><td class="n">1.50</td><td class="n">1.40</td></tr><tr><td>10 seconds</td><td class="n">1.00</td><td class="n">1.67</td><td class="n">1.38</td></tr></table></div>
+<p>The October figures understate what a slow hedge costs. Part of this may be the lower SOL price (about 66 against 99 USD), which makes each price step larger in bps. That was not tested. The order book depth curve did hold on both new days, and book refill time could again not be measured.</p>
+
+<h2>Concurrency (C0&ndash;C5): built and tested?</h2>
+<p><b>Built: yes. Fully tested: not yet.</b> Every part sits behind a switch that is off, no profile uses one, and nothing is committed.</p>
+<div class="t"><table><tr><th>Part</th><th>What it does</th><th>Built</th><th>Test state</th></tr>
+<tr><td>C0</td><td>Study of the existing code</td><td class="ok">done</td><td>&ndash;</td></tr>
+<tr><td>C1</td><td>Measures hedge delay in a busy burst</td><td class="ok">yes</td><td>Mac runs done; <span class="run">final Tokyo runs under way</span></td></tr>
+<tr><td>C2</td><td>Pulls quotes when the hedge exchange's data is late</td><td class="ok">yes</td><td>Rebuilt on 13 Dec to your revised text; its table of limits comes from the Tokyo runs</td></tr>
+<tr><td>C3</td><td>Sends orders without freezing the program</td><td class="ok">yes</td><td>A fault that left a fill unhedged for about half a second was found and fixed; <span class="run">timings being repeated</span></td></tr>
+<tr><td>C4</td><td>Handles fills first; allows for late prices</td><td class="ok">yes</td><td><span class="run">Final timings under way</span></td></tr>
+<tr><td>C5</td><td>Copies the program's own queueing in replays</td><td class="ok">yes</td><td><span class="bad">Did not pass</span> its accuracy rule: typical delay matched (11.1 against 10.9 ms), slowest 5% did not (76.8 against 47.0 ms)</td></tr>
+<tr><td>Added</td><td>Hedges a fill on a moved quote at once (Bybit only)</td><td class="ok">yes</td><td>Tests pass, and all 19 deliberate breaks were caught; needs one testnet check before use</td></tr></table></div>
+<p><b>Hedge delay today, all switches off</b> (Mac, stand-in exchanges, injected fills, provisional):</p>
+<div class="t"><table><tr><th>Fills</th><th class="n">Count</th><th class="n">Typical, ms</th><th class="n">Slowest 5% from, ms</th><th class="n">Worst, ms</th></tr>
+<tr><td>All</td><td class="n">186</td><td class="n">38.1</td><td class="n">79.0</td><td class="n">169.0</td></tr><tr><td>Quote was never moved, no request waiting</td><td class="n">65</td><td class="n">10.3</td><td class="n">40.1</td><td class="n">72.7</td></tr><tr><td>Quote had been moved: exchange asked first</td><td class="n">101</td><td class="n">42.8</td><td class="n">91.4</td><td class="n">169.0</td></tr></table></div>
+<p>More than half the fills were on moved quotes and waited about 30 ms longer. That is the delay the added fix aims at. I leave out the figures with the order gateway on, because they were taken before its fault was fixed. In the 59 later Mac runs the order books were right and every fill was hedged exactly once.</p>
+
+<h2>Problems and open points</h2>
+<ul>
+<li><b>The Mac keeps stopping:</b> about 19:45 on 12 Dec, overnight, and about 17:27 on 13 Dec. Cause unknown. The last one also stopped the Tokyo timings before they began; they started at 21:21.</li>
+<li><b>Disk space:</b> Tokyo has 2.8 GB free (95% full), Singapore about 14 GB.</li>
+<li><b>A rare gap in today's code:</b> if part of a quote fills just before a move takes effect, that fill can be missed and never hedged. Shown in a test, never seen live. The new switch closes it.</li>
+</ul>
+
+<h2>What comes next</h2>
+<ol><li>Tonight: the Tokyo timings and the full test suite finish. The C0&ndash;C5 session then completes its results file and asks for your yes to commit.</li>
+<li>Tomorrow morning: the last Singapore replays finish.</li>
+<li>After that: the standard arm's costs are read first to fix the limits, then the two methods are compared.</li></ol>
+
+<h2>Sources</h2>
+<p class="mut">In <code>out/integration/</code>: <code>speed_5day_12dec/RESULTS.md</code>, <code>optexec_11dec/N6_RESULTS.md</code>, <code>block_g_11dec/RESULTS.md</code>, <code>concurrency_12dec/RESULTS.md</code> and <code>AMENDED_QUOTE_STUDY.md</code>. Run counts and times come from each machine's own completion files.</p>
+</main></body></html>
