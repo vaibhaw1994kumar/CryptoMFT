@@ -1,0 +1,31 @@
+{
+ "book_seconds": 86400,
+ "prints": 627280,
+ "first_book_utc": "2026-12-07 07:34:52",
+ "last_book_utc": "2026-12-08 07:34:52",
+ "hours_spanned": 23.999855398601955,
+ "epoch_changes": 7,
+ "epoch_change_utc": [
+  "2026-12-07 08:46:16",
+  "2026-12-07 18:12:33",
+  "2026-12-07 20:47:50",
+  "2026-12-07 21:25:21",
+  "2026-12-07 21:52:45",
+  "2026-12-08 06:23:39",
+  "2026-12-08 06:25:39"
+ ],
+ "gaps_over_5s": {
+  "count": 1,
+  "total_s": 16.390928506851196,
+  "largest": [
+   {
+    "from_utc": "2026-12-08 06:23:23",
+    "seconds": 16.4
+   }
+  ]
+ },
+ "day": "2026-12-07",
+ "venue": "bybit",
+ "recording": "rec3v_sg7",
+ "capture_npz": "/home/vaibhav/cmft_n6_20261212T105941/out/grid/data_capture_2026-12-07.npz"
+}

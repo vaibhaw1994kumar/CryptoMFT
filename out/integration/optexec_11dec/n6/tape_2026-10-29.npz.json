@@ -1,0 +1,43 @@
+{
+ "book_seconds": 50516,
+ "prints": 544531,
+ "first_book_utc": "2026-10-29 09:56:52",
+ "last_book_utc": "2026-10-30 00:00:00",
+ "hours_spanned": 14.052104378342628,
+ "epoch_changes": 0,
+ "epoch_change_utc": [],
+ "gaps_over_5s": {
+  "count": 6,
+  "total_s": 38.87342071533203,
+  "largest": [
+   {
+    "from_utc": "2026-10-29 20:04:08",
+    "seconds": 7.9
+   },
+   {
+    "from_utc": "2026-10-29 20:47:18",
+    "seconds": 7.6
+   },
+   {
+    "from_utc": "2026-10-29 20:43:45",
+    "seconds": 6.5
+   },
+   {
+    "from_utc": "2026-10-29 20:47:37",
+    "seconds": 6.2
+   },
+   {
+    "from_utc": "2026-10-29 20:47:07",
+    "seconds": 5.5
+   },
+   {
+    "from_utc": "2026-10-29 20:43:26",
+    "seconds": 5.2
+   }
+  ]
+ },
+ "day": "2026-10-29",
+ "venue": "bybit",
+ "recording": "e9b81728a3054812a48035a1b3e02d42",
+ "capture_npz": "/Users/vaibhav/cmft_n6_mac/out/grid/data_capture_2026-10-29.npz"
+}

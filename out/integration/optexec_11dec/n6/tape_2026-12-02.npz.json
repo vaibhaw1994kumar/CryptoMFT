@@ -1,0 +1,18 @@
+{
+ "book_seconds": 80686,
+ "prints": 1102499,
+ "first_book_utc": "2026-12-02 19:32:33",
+ "last_book_utc": "2026-12-03 17:57:24",
+ "hours_spanned": 22.413900025222038,
+ "epoch_changes": 0,
+ "epoch_change_utc": [],
+ "gaps_over_5s": {
+  "count": 0,
+  "total_s": 0.0,
+  "largest": []
+ },
+ "day": "2026-12-02",
+ "venue": "bybit",
+ "recording": "rec3v",
+ "capture_npz": "/home/ec2-user/cmft_n6_20261212T104109/out/grid_fix/data_capture_2026-12-02.npz"
+}

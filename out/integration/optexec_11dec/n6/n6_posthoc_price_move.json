@@ -1,0 +1,210 @@
+{
+ "label": "POST-HOC, EXPLORATORY; decides nothing",
+ "by_day": {
+  "2026-10-29": {
+   "episodes": 66,
+   "day_open_to_close_bps": -467.7137870855141,
+   "hour_move_mean_bps": -3.7751645100910256,
+   "hours_falling_share": 0.5757575757575758,
+   "even_schedule_mid_move_bps": 2.3439900302906143,
+   "arms": {
+    "table": {
+     "mean": 3.8685344463529416,
+     "slope_on_hour_move": 0.025566017179869904,
+     "cost_at_zero_move": 3.9650503670747645,
+     "falling_hours": 3.0311697811149854,
+     "rising_hours": 5.004957920604452,
+     "cost_minus_even_schedule_mid": 1.524544416062326
+    },
+    "twap_offline": {
+     "mean": 4.157062742833162,
+     "slope_on_hour_move": 0.4777389824341936,
+     "cost_at_zero_move": 5.960605994405726,
+     "falling_hours": -18.398375461423385,
+     "rising_hours": 34.76801459146706,
+     "cost_minus_even_schedule_mid": 1.8130727125425474
+    },
+    "formula": {
+     "mean": 1.8851024892283177,
+     "slope_on_hour_move": 0.3503944058664515,
+     "cost_at_zero_move": 3.207899014789773,
+     "falling_hours": -14.548599189403665,
+     "rising_hours": 24.1879833388003,
+     "cost_minus_even_schedule_mid": -0.45888754106229707
+    },
+    "sweep": {
+     "mean": 3.915978665939217,
+     "slope_on_hour_move": -0.0011903861260695206,
+     "cost_at_zero_move": 3.9114847624827753,
+     "falling_hours": 3.9737552101777314,
+     "rising_hours": 3.8375676416155193,
+     "cost_minus_even_schedule_mid": 1.5719886356486021
+    }
+   }
+  },
+  "2026-10-30": {
+   "episodes": 129,
+   "day_open_to_close_bps": 77.45852305437894,
+   "hour_move_mean_bps": 7.371264390098379,
+   "hours_falling_share": 0.4728682170542636,
+   "even_schedule_mid_move_bps": 1.9042212101639053,
+   "arms": {
+    "table": {
+     "mean": 4.287051840366217,
+     "slope_on_hour_move": 0.03241759515126377,
+     "cost_at_zero_move": 4.048093175615078,
+     "falling_hours": 2.0608907358711535,
+     "rising_hours": 6.284049301751493,
+     "cost_minus_even_schedule_mid": 2.382830630202313
+    },
+    "twap_offline": {
+     "mean": 4.708764683520483,
+     "slope_on_hour_move": 0.4979149261825059,
+     "cost_at_zero_move": 1.0385021188529104,
+     "falling_hours": -28.32951137778858,
+     "rising_hours": 34.34604173851832,
+     "cost_minus_even_schedule_mid": 2.8045434733565786
+    },
+    "formula": {
+     "mean": 4.889541394665971,
+     "slope_on_hour_move": 0.3935018782801685,
+     "cost_at_zero_move": 1.988935011862534,
+     "falling_hours": -21.269590404456405,
+     "rising_hours": 28.35582139093752,
+     "cost_minus_even_schedule_mid": 2.9853201845020676
+    },
+    "sweep": {
+     "mean": 4.172495438990313,
+     "slope_on_hour_move": -0.0002326594930674206,
+     "cost_at_zero_move": 4.174210433626578,
+     "falling_hours": 4.227068848699836,
+     "rising_hours": 4.123539880280299,
+     "cost_minus_even_schedule_mid": 2.2682742288264084
+    }
+   }
+  },
+  "2026-12-02": {
+   "episodes": 128,
+   "day_open_to_close_bps": -659.915960597921,
+   "hour_move_mean_bps": -27.853329617489464,
+   "hours_falling_share": 0.640625,
+   "even_schedule_mid_move_bps": -12.170459084798365,
+   "arms": {
+    "table": {
+     "mean": 2.6218835486644716,
+     "slope_on_hour_move": -0.0012367578774977828,
+     "cost_at_zero_move": 2.587435723845498,
+     "falling_hours": 2.464912370445121,
+     "rising_hours": 2.901701735925053,
+     "cost_minus_even_schedule_mid": 14.792342633462836
+    },
+    "twap_offline": {
+     "mean": -8.609941592460068,
+     "slope_on_hour_move": 0.4528576410410848,
+     "cost_at_zero_move": 4.003651553255993,
+     "falling_hours": -50.450576454930605,
+     "rising_hours": 65.97553794498741,
+     "cost_minus_even_schedule_mid": 3.5605174923382963
+    },
+    "formula": {
+     "mean": -8.114850852367827,
+     "slope_on_hour_move": 0.2765805673412181,
+     "cost_at_zero_move": -0.41116114442063245,
+     "falling_hours": -34.089545436785386,
+     "rising_hours": 38.187865580724335,
+     "cost_minus_even_schedule_mid": 4.055608232430538
+    },
+    "sweep": {
+     "mean": 4.24614238063654,
+     "slope_on_hour_move": 0.0005977623970207094,
+     "cost_at_zero_move": 4.262792053713696,
+     "falling_hours": 4.1778658975578065,
+     "rising_hours": 4.367852633081238,
+     "cost_minus_even_schedule_mid": 16.4166014654349
+    }
+   }
+  },
+  "2026-12-03": {
+   "episodes": 93,
+   "day_open_to_close_bps": -660.913181382311,
+   "hour_move_mean_bps": -34.04101641511757,
+   "hours_falling_share": 0.6989247311827957,
+   "even_schedule_mid_move_bps": -16.000332303104152,
+   "arms": {
+    "table": {
+     "mean": 3.126970166533606,
+     "slope_on_hour_move": 0.0050997690264469485,
+     "cost_at_zero_move": 3.3005714876761956,
+     "falling_hours": 3.0541120149187586,
+     "rising_hours": 3.2961051613537853,
+     "cost_minus_even_schedule_mid": 19.127302469637762
+    },
+    "twap_offline": {
+     "mean": -13.569648595842764,
+     "slope_on_hour_move": 0.4523612456718513,
+     "cost_at_zero_move": 1.8291879936357607,
+     "falling_hours": -36.832947709656445,
+     "rising_hours": 40.43443863265326,
+     "cost_minus_even_schedule_mid": 2.430683707261388
+    },
+    "formula": {
+     "mean": -10.30715070838073,
+     "slope_on_hour_move": 0.29801560309795366,
+     "cost_at_zero_move": -0.1623966713621259,
+     "falling_hours": -26.551400464922583,
+     "rising_hours": 27.40271479787714,
+     "cost_minus_even_schedule_mid": 5.693181594723426
+    },
+    "sweep": {
+     "mean": 4.406071710156205,
+     "slope_on_hour_move": -0.0003778130335116726,
+     "cost_at_zero_move": 4.393210570480588,
+     "falling_hours": 4.412865111716391,
+     "rising_hours": 4.3903013136772016,
+     "cost_minus_even_schedule_mid": 20.40640401326036
+    }
+   }
+  },
+  "2026-12-07": {
+   "episodes": 105,
+   "day_open_to_close_bps": -433.835980969276,
+   "hour_move_mean_bps": -24.204053477024097,
+   "hours_falling_share": 0.6,
+   "even_schedule_mid_move_bps": -12.325491038312926,
+   "arms": {
+    "table": {
+     "mean": 3.2971830614424125,
+     "slope_on_hour_move": 0.026832781162387544,
+     "cost_at_zero_move": 3.9466451316341256,
+     "falling_hours": 2.19396843027716,
+     "rising_hours": 4.952005008190291,
+     "cost_minus_even_schedule_mid": 15.622674099755336
+    },
+    "twap_offline": {
+     "mean": -9.935527272365277,
+     "slope_on_hour_move": 0.45688469635831996,
+     "cost_at_zero_move": 1.1229343511254128,
+     "falling_hours": -30.869538036157543,
+     "rising_hours": 21.465488873323128,
+     "cost_minus_even_schedule_mid": 2.389963765947647
+    },
+    "formula": {
+     "mean": -7.806066914607639,
+     "slope_on_hour_move": 0.3338884995187053,
+     "cost_at_zero_move": 0.2753881831064332,
+     "falling_hours": -23.78487533230456,
+     "rising_hours": 16.16214571193774,
+     "cost_minus_even_schedule_mid": 4.519424123705285
+    },
+    "sweep": {
+     "mean": 4.378516402333238,
+     "slope_on_hour_move": 0.0004209905008366544,
+     "cost_at_zero_move": 4.388706078928808,
+     "falling_hours": 4.314987140121342,
+     "rising_hours": 4.47381029565108,
+     "cost_minus_even_schedule_mid": 16.704007440646162
+    }
+   }
+  }
+ }
+}

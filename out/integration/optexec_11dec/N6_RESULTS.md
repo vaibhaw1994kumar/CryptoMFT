@@ -31,4 +31,82 @@ Added while coding, inside the jobs above (named here after the code, before any
 3. **What stays.** The 100 ms grid is written on a rising clock and is in order. At a grid time a late event of the other venue is not yet in the book, so on the three-venue days the grid's short horizons (0.1 s) carry that extra error; the pre-registration already says a failure at 0.1 s may be the host, not the market.
 4. **Where the days were read.** 29 and 30 Oct on the Mac, 2-3 Dec on Tokyo (its copy to Singapore stopped in a Mac reboot), the two held-out days on Singapore. Same code, checked by sha256. No setting of the pre-registration changed.
 
-<!-- results follow -->
+## Data read
+
+| Day | Role | Host | Hours | Bybit reconnects | Bybit book gaps over 5 s | Episodes censored / embargoed / used |
+|---|---|---|---|---|---|---|
+| 29 Oct | fit | Mac | 14.05 | 0 | 6 | 12 / 0 / 66 |
+| 30 Oct | fit | Mac | 24.00 | 0 | 3 | 9 / 0 / 129 |
+| 2-3 Dec | fit | Tokyo | 22.41 | 0 | 0 | 0 / 0 / 128 |
+| 3-4 Dec | held out | Singapore | 24.00 | 8 | 0 | 39 / 6 / 93 |
+| 7-8 Dec | held out | Singapore | 24.00 | 7 | 1 (16.4 s) | 33 / 0 / 105 |
+
+Files fetched to the Mac were checked by sha256. The 2-3 Dec tape is the re-walk with the fixed code; the repaired old tape is identical to it. Tape hashes: `n6/tapes.sha256`.
+
+## N6 verdict: NOT MET (13 Dec 2026)
+
+EXPLORATORY: offline, simulated resting fills from recorded public prints, fill rule unvalidated. BUY 735 SOL on Bybit SOLUSDT in one hour, fees maker 0.00 / taker 3.00 bps (v1_20), delay 5.9 ms. Fit on three days, read on two. Command: `run_n6.sh`; code: impact_prep at outer 5a61d84, the rest outer e3e5fd1 / core 085b6c6. Full output: `n6/n6_result.json`.
+
+Primary configuration (8 decision points x 4 quantity levels), shortfall per parent in bps of the arrival mid, fees in (+ = a cost):
+
+| Arm | 3-4 Dec mean | p95 | 7-8 Dec mean | p95 |
+|---|---|---|---|---|
+| learnt table | 3.13 | 9.9 | 3.30 | 28.8 |
+| TWAP (offline) | -13.57 | 91.8 | -9.94 | 50.9 |
+| formula | -10.31 | 63.7 | -7.81 | 50.8 |
+| best constant on the fit days (+1 tick) | 3.93 | 5.0 | 2.98 | 3.9 |
+| take it all at once | 4.41 | 5.4 | 4.38 | 5.3 |
+
+| Table minus | 3-4 Dec | 7-8 Dec | Pooled (2 independent days, descriptive) |
+|---|---|---|---|
+| TWAP | +16.70 [-0.11, +29.35] | +13.23 [+0.70, +26.85] | +14.86 [+5.03, +24.62] |
+| formula | +13.43 [+2.85, +22.41] | +11.10 [+0.06, +22.77] | +12.20 [+4.67, +19.70] |
+| best constant | -0.80 [-2.26, +1.27] | +0.32 [-1.53, +2.30] | -0.21 [-1.64, +1.30] |
+| take at once | -1.28 [-3.68, +1.44] | -1.08 [-2.96, +0.87] | -1.17 [-2.77, +0.42] |
+
+The table fails the first check (a lower mean) against both arms on both days. It passes the p95 guard everywhere, and completion is 1 in every arm by construction. The secondary configuration (4 x 4) gives the same verdict. **The core switch `learnt_policy` is not built.** The table is also not told apart from a fixed "+1 tick" rule or from taking the whole order at once.
+
+### How much of this is the price move (POST-HOC, written after the verdict; decides nothing)
+
+The price fell on four of the five days (2-3 Dec -6.6%, 3-4 Dec -6.6%, 7-8 Dec -4.3%, 29 Oct -4.7%). A buyer who waits gains in a falling market. In the held-out hours used, the mean hourly move was -34.0 and -24.2 bps, and 70% and 60% of the hours fell. The table trades almost at once, so it took none of that; TWAP and the formula took about half and a third of each hour's move.
+
+| | 3-4 Dec, falling hours | rising hours | at zero move (line fit, no interval) | 7-8 Dec, falling | rising | at zero move |
+|---|---|---|---|---|---|---|
+| table | 3.05 | 3.30 | 3.30 | 2.19 | 4.95 | 3.95 |
+| TWAP | -36.8 | +40.4 | 1.83 | -30.9 | +21.5 | 1.12 |
+| formula | -26.6 | +27.4 | -0.16 | -23.8 | +16.2 | 0.28 |
+
+- So the 11 to 17 bps gaps above are mostly the direction of these two days, NOT evidence that TWAP or the formula executes 11 to 17 bps better. In rising hours both lose to the table by 11 to 37 bps.
+- With the hour's move taken out, the table still costs more than both (about 1.5 to 3.7 bps), so it does not win that way either. That figure has no interval.
+- The formula trades ahead of TWAP and carries less of the move: p95 63.7 against 91.8 on 3-4 Dec, the same on 7-8 Dec.
+- **For the five-day TWAP test:** the same days and the same per-order measure are used there, so a difference between two arms that buy at different speeds will be led by the hour's price move. Script: `n6/n6_posthoc_price_move.py`; output: `n6/n6_posthoc_price_move.json`.
+
+## N3 held-out check (OBSERVATIONAL; `n6/n3_verdict_abc.json`)
+
+| Quantity | FIT 29 Oct | 3-4 Dec | 7-8 Dec | Verdict by the registered rule |
+|---|---|---|---|---|
+| Binance depth form, b | 2.90 [2.07, 3.96] | 2.94 [2.40, 6.09] | 3.63 [2.82, 6.40] | HOLDS, both days |
+| Binance depth form, delta | 0.44 [0.40, 0.48] | 0.37 [0.33, 0.55] | 0.49 [0.43, 0.67] | CONSISTENT, both days |
+| Delay drift at 0.1 s, bps | 0.23 [0.19, 0.26] | 0.51 [0.48, 0.54] | 0.47 [0.43, 0.51] | FAILS, both days |
+| Delay drift at 1 s | 0.83 [0.69, 0.95] | 1.50 [1.41, 1.59] | 1.40 [1.29, 1.52] | FAILS, both days |
+| Delay drift at 10 s | 1.00 [0.88, 1.14] | 1.67 [1.55, 1.80] | 1.38 [1.27, 1.50] | FAILS, both days |
+| Gap half-life, 1 s bins | 9.6 s [3.4, 15.6] | 2.0 s [1.4, 2.6] | 1.9 s [1.7, 2.2] | FAILS, both days |
+| Own refill, Q >= 100 SOL | NOT IDENTIFIED | running | running | pending |
+
+- The depth form carries over. The 29 Oct curve, unchanged, beats the null on both days, but by little: mean absolute error 0.715 against 0.749, and 0.538 against 0.558 bps.
+- The delay drift is 1.4 to 2.3 times the 29 Oct value. **The 29 Oct numbers understate the cost of a late hedge.** One possible part of it, not tested: SOL went from about 99 to about 66 USD, so one tick is about 1.5 times as many bps. The registered caveat (another host's clock) covers 0.1 s, not 1 s and 10 s.
+- The gap between the venues closes about five times faster than on 29 Oct. The registered caveat applies: this also depends on each host's feed delays.
+
+## Cut or not done
+
+- 8 quantity levels (cut in the pre-registration). Five days, not the seven of the 9 Dec rule D3. No selection day.
+- Own refill: running on Singapore; this table is completed when it ends.
+- Gates for 5a61d84: tests/test_impact_fit.py 90 passed and 1 skipped on the committed state; G0 PASS. impact_prep is not on the replay path, so the v1_18 identity was not run. The full suite, G1 and G3 were not run.
+
+## Added in this order
+
+- New files: `N6_PREREGISTRATION.md`, `N6_RESULTS.md`, `run_n6.sh` (the fixed command), `n6/` (outputs, and the post-hoc script `n6_posthoc_price_move.py`, used once). New classes: none.
+- New functions, `impact_prep.py`: `s4_formula_inputs` and `_s4_formula_sigma_eta` (the formula's inputs offline), `n6_run`, `n6_save_tape`, `n6_load_tape`, `_n6_summary` (several days through one entry), `s4_block_boot` (moved out of the CLI), `_ks_row`, `_np1` (flat arrays for memory).
+- New functions, `impact_fit.py`: `n3_holdout`, `n3_holdout_verdict` and their small helpers (the held-out check), `_n3_sweeps` (moved out of `n3_walks`).
+- Changed on 12 Dec: `book_tape` (one snapshot per second, in order) and `Sampler` (memory), with one new test.
+

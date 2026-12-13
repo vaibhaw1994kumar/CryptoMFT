@@ -1,0 +1,201 @@
+{
+ "label": "OBSERVATIONAL (public prints and recorded books at the recording host's receive time, no trader ids), EXPLORATORY",
+ "rule": "per quantity and day: HOLDS if the held-out point estimate lies inside the FIT 95% interval; CONSISTENT if not, but the two 95% intervals overlap; FAILS otherwise. Refill HOLDS if the held-out status is again NOT IDENTIFIED. A fit holds overall only if it holds on every held-out day (pre-registered 11 Dec).",
+ "fit_day": "2026-10-29",
+ "by_day": {
+  "2026-12-03": {
+   "a_b": {
+    "fit": 2.8984042436576045,
+    "fit_ci95": [
+     2.065936823557356,
+     3.9595792223656994
+    ],
+    "held_out": 2.9374067654388414,
+    "held_out_ci95": [
+     2.3955203887713967,
+     6.085953896904952
+    ],
+    "verdict": "HOLDS"
+   },
+   "a_delta": {
+    "fit": 0.44,
+    "fit_ci95": [
+     0.4,
+     0.48
+    ],
+    "held_out": 0.37,
+    "held_out_ci95": [
+     0.33,
+     0.55
+    ],
+    "verdict": "CONSISTENT"
+   },
+   "a_fit_curve_on_held_out": {
+    "mae": 0.7149332154386837,
+    "null_mae": 0.7488727618251002,
+    "minus_null_ci95": [
+     -0.038975168885227326,
+     -0.028225304780195817
+    ],
+    "beats_null": true
+   },
+   "b_after_0.1s": {
+    "fit": 0.22562422630295922,
+    "fit_ci95": [
+     0.18834725850321546,
+     0.26379092524110725
+    ],
+    "held_out": 0.5083602243803294,
+    "held_out_ci95": [
+     0.4786338286907473,
+     0.5369652847272846
+    ],
+    "n": 290137,
+    "verdict": "FAILS"
+   },
+   "b_after_1s": {
+    "fit": 0.8288625940516339,
+    "fit_ci95": [
+     0.6914696692885254,
+     0.9506637425877748
+    ],
+    "held_out": 1.5033574405073022,
+    "held_out_ci95": [
+     1.4116533309290495,
+     1.5919936720877594
+    ],
+    "n": 290119,
+    "verdict": "FAILS"
+   },
+   "b_after_10s": {
+    "fit": 1.003737565195601,
+    "fit_ci95": [
+     0.8775930143033441,
+     1.1357135529231372
+    ],
+    "held_out": 1.6699957260116227,
+    "held_out_ci95": [
+     1.551296924379565,
+     1.7958102763652777
+    ],
+    "n": 289898,
+    "verdict": "FAILS"
+   },
+   "c_half_life_1s": {
+    "fit": 9.562756660355978,
+    "fit_ci95": [
+     3.3569458874365967,
+     15.62271017575186
+    ],
+    "held_out": 2.015254591720681,
+    "held_out_ci95": [
+     1.44138866843453,
+     2.5595275143987117
+    ],
+    "share_draws_without_a_half_life": 0.0,
+    "verdict": "FAILS"
+   }
+  },
+  "2026-12-07": {
+   "a_b": {
+    "fit": 2.8984042436576045,
+    "fit_ci95": [
+     2.065936823557356,
+     3.9595792223656994
+    ],
+    "held_out": 3.6305990791215215,
+    "held_out_ci95": [
+     2.8166175858867164,
+     6.404110947158212
+    ],
+    "verdict": "HOLDS"
+   },
+   "a_delta": {
+    "fit": 0.44,
+    "fit_ci95": [
+     0.4,
+     0.48
+    ],
+    "held_out": 0.49,
+    "held_out_ci95": [
+     0.43,
+     0.67
+    ],
+    "verdict": "CONSISTENT"
+   },
+   "a_fit_curve_on_held_out": {
+    "mae": 0.538498741595058,
+    "null_mae": 0.5579403515493451,
+    "minus_null_ci95": [
+     -0.023284533679490613,
+     -0.015113659024421517
+    ],
+    "beats_null": true
+   },
+   "b_after_0.1s": {
+    "fit": 0.22562422630295922,
+    "fit_ci95": [
+     0.18834725850321546,
+     0.26379092524110725
+    ],
+    "held_out": 0.470283275575428,
+    "held_out_ci95": [
+     0.43453966806341804,
+     0.5082002863774663
+    ],
+    "n": 160629,
+    "verdict": "FAILS"
+   },
+   "b_after_1s": {
+    "fit": 0.8288625940516339,
+    "fit_ci95": [
+     0.6914696692885254,
+     0.9506637425877748
+    ],
+    "held_out": 1.404885260532501,
+    "held_out_ci95": [
+     1.2931424897735955,
+     1.5198686171962446
+    ],
+    "n": 160621,
+    "verdict": "FAILS"
+   },
+   "b_after_10s": {
+    "fit": 1.003737565195601,
+    "fit_ci95": [
+     0.8775930143033441,
+     1.1357135529231372
+    ],
+    "held_out": 1.3836872377615201,
+    "held_out_ci95": [
+     1.2653516254988173,
+     1.4992768436902366
+    ],
+    "n": 160612,
+    "verdict": "FAILS"
+   },
+   "c_half_life_1s": {
+    "fit": 9.562756660355978,
+    "fit_ci95": [
+     3.3569458874365967,
+     15.62271017575186
+    ],
+    "held_out": 1.9489776554428906,
+    "held_out_ci95": [
+     1.6840703414916711,
+     2.2176483082676857
+    ],
+    "share_draws_without_a_half_life": 0.0,
+    "verdict": "FAILS"
+   }
+  }
+ },
+ "overall": {
+  "a_b": "HOLDS (2 days)",
+  "a_delta": "CONSISTENT (2 days)",
+  "b_after_0.1s": "FAILS (2 days)",
+  "b_after_1s": "FAILS (2 days)",
+  "b_after_10s": "FAILS (2 days)",
+  "c_half_life_1s": "FAILS (2 days)"
+ }
+}
