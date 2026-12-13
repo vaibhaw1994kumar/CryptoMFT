@@ -100,3 +100,4 @@ print(json.dumps(out))
 - Day 03 (Tokyo): 14 of 14 cells ended rc 0, 12:39 to 15:26 UTC.
 - 29 and 30 Oct (Mac): the Mac restarted at about 19:45 IST, after 2 of 24 cells had ended (rc 0). The 3 unfinished cells' files were moved to `~/cmft_5day_mac/stopped_by_restart/`. The queue was started again at 23:15 IST with the same code, list and settings; it skips the 2 finished cells and runs the 22 others from their start.
 - Days 04 and 07 (Singapore): prepared, not started.
+- 13 Dec: the Mac shut down overnight (it started again at 10:57 IST) with 20 of its 24 cells ended, all rc 0. The 4 left are `s43200` of 29 and 30 Oct, both arms. The 3 unfinished cells' files went to `~/cmft_5day_mac/stopped_by_shutdown_13dec/`. `wait_go.sh` starts the 4 once no timing test of the concurrency session has run on the Mac for 15 minutes.
