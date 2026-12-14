@@ -279,11 +279,14 @@ class PrivateStreamRouter:
             return None
         hit = self._index.get(key)
         if hit is None:
-            for plan in self.oms.plans.values():
-                for order in plan.children:
-                    self._index.setdefault((order.venue, order.order_id), (plan.parent_id, order.order_id))
-            hit = self._index.get(key)
-            if hit is None:
+            for plans in ((self.oms.plans.values(),) if self.oms.residual_policy.running_totals == "recompute" else (self.oms._plan_kept_for(client_id), self.oms.plans.values())):      # 14 Dec: the kept list of orders first
+                for plan in plans:
+                    for order in plan.children:
+                        self._index.setdefault((order.venue, order.order_id), (plan.parent_id, order.order_id))
+                hit = self._index.get(key)
+                if hit is not None:
+                    break
+            else:
                 self._unknown.add(key)
                 return None
         plan = self.oms.plans.get(hit[0])

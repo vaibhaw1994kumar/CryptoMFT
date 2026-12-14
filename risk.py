@@ -2005,9 +2005,10 @@ class RiskEngine:
         balance_tolerance: Decimal = Decimal("0"),
         instruments: Any | None = None,
         venue_balances: tuple[VenueBalanceSnapshot, ...] = (),
+        touched: Iterable[str] | None = None,
     ) -> ReconciliationReport:
-        """Reconcile OMS, fill ledger and testnet REST/private account state."""
-        issues = list(ledger.audit_order_fills(plans))
+        """Reconcile OMS, fill ledger and testnet REST/private account state. `touched` (14 Dec, oms.running_totals on): the plans something happened to since the last call; None = all are looked at."""
+        issues = list(ledger.audit_order_fills(plans) if touched is None else ledger.audit_order_fills(plans, touched))
         economics = getattr(ledger, "economics", None)
         for snapshot in venue_balances:
             # Venue-reported asset balances against the economic ledger (ECO05).
@@ -2025,7 +2026,8 @@ class RiskEngine:
                         "code": "BALANCE_FREE_MISMATCH", "severity": "ERROR", "venue": snapshot.venue,
                         "asset": snapshot.asset, "local": str(local_free), "venue_reported": str(snapshot.free),
                     })
-        local_orders = {
+        kept_orders = None if touched is None or issues or venue_orders or require_venue_orders else ledger.audited_orders()          # nothing below looks an order up: only their number is read
+        local_orders = kept_orders if kept_orders is not None else {
             order.order_id: order
             for plan in plans.values() for order in plan.children
         }

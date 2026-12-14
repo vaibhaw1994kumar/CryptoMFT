@@ -709,26 +709,37 @@ class Ledger:
             },
         }
 
-    def audit_order_fills(self, plans: dict[str, ParentPlan]) -> list[dict[str, object]]:
+    def audit_order_fills(self, plans: dict[str, ParentPlan], touched: Iterable[str] | None = None) -> list[dict[str, object]]:
         """Return correlation, duplication and accounting defects without mutation.
 
         2i item 6 (owner 17 Nov): INCREMENTAL. The OMS calls this at every plan close, and it used to rescan every ledger event (and every economic event) each time, so a long session slowed down
         with its own length. The events seen so far are now remembered (their ids, fill ids and per-order fill totals, the fill issues they raised, and the events that were orphans when last
         checked); each call reads only the events recorded since the last one. The issues returned are the same, in the same order, as the full scan's: duplicate event ids (sorted), then per
         event in ledger order (orphan, then fill issues), then fill accounting per order. Orphan status is re-checked on every call (an order or an out-of-plan booking may appear later)."""
+        # 14 Dec (oms.running_totals on): `touched`, the plans something happened to since the last call. Only their orders, the orders of the new fills and those that did not match before are compared;
+        # with anything to report the full scan below writes the report.
         cache = self._audit
         events = self.events
         if cache is None or cache["pos"] > len(events):
-            cache = self._audit = {"pos": 0, "econ_pos": 0, "id_counts": Counter(), "dups": set(), "fill_ids": set(), "fill_totals": {}, "fill_issues": [], "orphans": {}, "out_of_plan": set()}
-        econ = self.economics.events
-        for e in econ[cache["econ_pos"]:]:
+            cache = self._audit = {"pos": 0, "econ_pos": 0, "id_counts": Counter(), "dups": set(), "fill_ids": set(), "fill_totals": {}, "fill_issues": [], "orders": None, "differ": set(), "orphans": {}, "out_of_plan": set()}
+        econ = self.economics.events_from(cache["econ_pos"])
+        for e in econ:
             if e.event_type in (EconomicEventType.BORROW_FORCED_CLOSE, EconomicEventType.LIQUIDATION):
                 cache["out_of_plan"].add(e.order_id)
-        cache["econ_pos"] = len(econ)
-        orders = {
-            order.order_id: order
-            for plan in plans.values() for order in plan.children
-        }
+        cache["econ_pos"] += len(econ)
+        kept = touched is not None
+        if not kept or cache["orders"] is None:
+            orders = {
+                order.order_id: order
+                for plan in plans.values() for order in plan.children
+            }
+            cache["orders"] = orders if kept else None
+            look = orders
+        else:
+            look = {order.order_id: order for pid in touched if pid in plans for order in plans[pid].children}
+            orders = cache["orders"]
+            orders.update(look)
+            look.update((order_id, orders[order_id]) for order_id in cache["differ"])
         out_of_plan = cache["out_of_plan"]
 
         def orphan(event: dict) -> bool:
@@ -755,9 +766,15 @@ class Ledger:
                 cache["fill_issues"].append((index, {"code": "DUPLICATE_FILL", "severity": "ERROR", "fill_id": fill_id, "order_id": order_id}))
             cache["fill_ids"].add(fill_id)
             cache["fill_totals"][order_id] = cache["fill_totals"].get(order_id, Decimal("0")) + Decimal(str(event.get("fill_quantity", "0")))
+            if kept and order_id in orders:
+                look[order_id] = orders[order_id]
         cache["pos"] = len(events)
         for index in [k for k, event in cache["orphans"].items() if not orphan(event)]:
             del cache["orphans"][index]                     # its order exists now (or it is an out-of-plan booking): no longer an orphan
+        if kept:
+            cache["differ"] = {order_id for order_id, order in look.items() if cache["fill_totals"].get(order_id, Decimal("0")) != order.filled_quantity}
+            full = self.audit_order_fills_full(plans) if cache["differ"] or cache["dups"] or cache["orphans"] or cache["fill_issues"] else []
+            return full if self.running_totals != "check" else _checked_total("the audit of the fills", full, self.audit_order_fills_full(plans))
         issues: list[dict[str, object]] = [{"code": "DUPLICATE_LEDGER_EVENT", "severity": "ERROR", "ledger_event_id": event_id} for event_id in sorted(cache["dups"])]
         per_event = [(index, 0, {"code": "ORPHAN_LEDGER_EVENT", "severity": "ERROR", "ledger_event_id": event["ledger_event_id"], "order_id": str(event.get("order_id") or "")})
                      for index, event in cache["orphans"].items()]
@@ -774,6 +791,10 @@ class Ledger:
                     "order_quantity": str(order.filled_quantity),
                 })
         return issues
+
+    def audited_orders(self) -> dict[str, object] | None:
+        """The orders the last audit kept, by id (None: it kept none)."""
+        return self._audit["orders"] if self._audit is not None else None
 
     def audit_order_fills_full(self, plans: dict[str, ParentPlan]) -> list[dict[str, object]]:
         """The full rescan (the rule before 17 Nov), kept as the reference the incremental audit is tested against."""

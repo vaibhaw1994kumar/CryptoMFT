@@ -270,6 +270,10 @@ class EconomicLedger:
     def events(self) -> list[EconomicEvent]:
         return [b.event for b in self._booked]
 
+    def events_from(self, position: int) -> list[EconomicEvent]:
+        """The events booked from this place on (`events` copies the whole list)."""
+        return [b.event for b in self._booked[position:]]
+
     def ordered(self, as_of_ns: int | None = None) -> list[EconomicEvent]:
         rows = sorted(self._booked, key=lambda b: (b.event.effective, b.ordinal))
         return [b.event for b in rows if as_of_ns is None or b.event.effective <= as_of_ns]

@@ -3,7 +3,7 @@ from __future__ import annotations
 from decimal import Decimal
 import json
 from pathlib import Path
-from collections import deque
+from collections import Counter, deque
 from collections.abc import Callable, Iterable, Iterator, Mapping
 import math
 import time
@@ -491,11 +491,16 @@ class OMS:
         self.pair_checks = 0                                            # reads compared in check mode
         # 14 Dec (oms.running_totals, OFF = recompute): the unfinished plans. `_live_dirty` None = nothing kept yet: the first read looks at every plan (after a restart too).
         self._live_dirty: dict[str, None] | None = None
+        self._audit_dirty: dict[str, None] | None = None               # the same, for the check after a plan closes (_release_check)
         self._live_seq: dict[str, int] = {}                             # plan -> its place in self.plans
         self._live: dict[str, ParentPlan] = {}
         self._live_list: list[ParentPlan] = []
         self._live_unwinds: dict[str, int] = {}                         # plan -> its UNWIND children (residual_risk_snapshot counts them over the whole session)
         self._live_unwind_total = 0
+        self._plan_of_order: dict[str, str] = {}                       # order -> its plan, finished or not (_plans_with)
+        self._live_carried: dict[str, Decimal] = {}                    # closed plan -> the residual it leaves open (carried_residual_base), zeros left out
+        self._carried_places: dict[str, int] = {}                      # closed plan -> the decimal places of its residual, and how many plans have so many: the kept sum prints as the full one
+        self._carried_count: Counter[int] = Counter()
         self._chain_seq: dict[str, int] = {}                            # plan -> its place in self.hedge_chains
         self.live_checks = 0                                            # reads compared in check mode
         self.ledger.running_totals = self.residual_policy.running_totals
@@ -1351,7 +1356,10 @@ class OMS:
             for order in plan.children
         )
         dust_adj = self._dust_plan_adj.get(plan.parent_id)
+        was = plan.residual_base
         plan.residual_base = raw_residual if not dust_adj else raw_residual + dust_adj      # dust carry: what the limits read; the MARK below stays on the raw residual so plan P&L equals the equity P&L
+        if plan.residual_base != was:
+            self._pair_touch(plan.parent_id)
         plan.gross_pnl = sum(
             -order.filled_quantity * order.average_price
             if order.side == Side.BUY
@@ -1454,7 +1462,16 @@ class OMS:
         return moved
 
     def carried_residual_base(self, exclude: ParentPlan | None = None) -> Decimal:
-        """Signed residual left open by closed plans (derived, so restart-safe)."""
+        """Signed residual left open by closed plans (derived, so restart-safe). 14 Dec (oms.running_totals on): from the plans that leave one (live_plans keeps them)."""
+        if self.residual_policy.running_totals != "recompute":
+            self.live_plans()
+            left_out = exclude.parent_id if exclude is not None and self.plans.get(exclude.parent_id) is exclude else None
+            places = min((e for e, n in self._carried_count.items() if n > (e == self._carried_places.get(left_out))), default=0)
+            kept = sum((x for pid, x in self._live_carried.items() if pid != left_out), Decimal((0, (0,), min(0, places))))
+            return kept if self.residual_policy.running_totals != "check" else _checked_total("the carried residual", kept, self._carried_residual_full(exclude))
+        return self._carried_residual_full(exclude)
+
+    def _carried_residual_full(self, exclude: ParentPlan | None) -> Decimal:
         return sum(
             (
                 self._counted_residual(plan) for plan in self.plans.values()
@@ -2186,11 +2203,18 @@ class OMS:
             return True
         return self._residual_within_bound(plan)
 
-    def _release_and_close(self, plan: ParentPlan, ts_ns: int) -> ParentPlan:
-        internal_report = self.risk.reconcile(
+    def _release_check(self, ts_ns: int) -> ReconciliationReport:
+        """The ledger and the orders agree (no venue read). 14 Dec (oms.running_totals on): only the plans touched since the last check are looked at again."""
+        touched = None
+        if self.residual_policy.running_totals != "recompute":
+            touched, self._audit_dirty = list(self.plans if self._audit_dirty is None else self._audit_dirty), {}
+        return self.risk.reconcile(
             plans=self.plans, ledger=self.ledger, now_ns=ts_ns,
-            require_venue_orders=False,
+            require_venue_orders=False, **({} if touched is None else {"touched": touched}),
         )
+
+    def _release_and_close(self, plan: ParentPlan, ts_ns: int) -> ParentPlan:
+        internal_report = self._release_check(ts_ns)
         self.ledger.record(
             "RMS_INTERNAL_RECONCILIATION", ts_ns,
             parent_id=plan.parent_id,
@@ -3224,7 +3248,8 @@ class OMS:
             # FILL_TRIGGERED: the plan is judged by the maker and the LAST child of each hedge chain (an earlier rejected attempt that was retried does not count),
             # and it is FILLED only when the hedges together cover the whole maker size
             relevant = [o for o in plan.children if o.order_id == spec["maker_order_id"]]
-            for ids in self._chain_children.values():
+            recompute = self.residual_policy.running_totals == "recompute"
+            for ids in self._chain_children.values() if recompute else [self._chain_children[c] for c in self.hedge_chains.get(plan.parent_id, ()) if c in self._chain_children]:     # a chain's orders are its plan's
                 if ids and any(o.order_id == ids[-1] for o in plan.children):
                     relevant.append(next(o for o in plan.children if o.order_id == ids[-1]))
             states = {order.state for order in relevant}
@@ -4931,6 +4956,8 @@ class OMS:
             self._pair_dirty[pid] = None
         if self._live_dirty is not None:
             self._live_dirty[pid] = None
+        if self._audit_dirty is not None:
+            self._audit_dirty[pid] = None
 
     def _plan_settled(self, plan: ParentPlan) -> bool:
         """Nothing more happens to this plan by itself: CLOSED, every child order ended for sure (a TIMED_OUT one may still be live), every hedge chain ended."""
@@ -4950,9 +4977,21 @@ class OMS:
                 plan = self.plans[pid]
                 self._live_seq.setdefault(pid, len(self._live_seq))
                 unwinds = sum(order.order_role == "UNWIND" for order in plan.children)
+                self._plan_of_order.update((order.order_id, pid) for order in plan.children)
                 self._live_unwind_total += unwinds - self._live_unwinds.get(pid, 0)
                 if unwinds:
                     self._live_unwinds[pid] = unwinds
+                carried = self._counted_residual(plan) if plan.state == PlanState.CLOSED and pid not in self._quote_plans else None
+                if carried:
+                    self._live_carried[pid] = carried
+                else:
+                    self._live_carried.pop(pid, None)
+                was, now = self._carried_places.pop(pid, None), None if carried is None else carried.as_tuple().exponent
+                if was is not None:
+                    self._carried_count[was] -= 1
+                if now is not None:
+                    self._carried_places[pid] = now
+                    self._carried_count[now] += 1
                 if self._plan_settled(plan):
                     self._live.pop(pid, None)
                 else:
@@ -4972,9 +5011,14 @@ class OMS:
             self._chain_seq = {pid: i for i, pid in enumerate(self.hedge_chains)}
         return sorted((plan.parent_id for plan in self.live_plans() if plan.parent_id in self._chain_seq), key=self._chain_seq.__getitem__)
 
+    def _plan_kept_for(self, order_id: str) -> list[ParentPlan]:
+        self.live_plans()                                              # brings the list up to date
+        plan = self.plans.get(self._plan_of_order.get(order_id, ""))
+        return [plan] if plan is not None else []
+
     def _plans_with(self, order_id: str) -> Iterator[ParentPlan]:
-        """The plan that holds this order, if any: the unfinished plans are looked at first (oms.running_totals on), then every plan."""
-        for plans in ((self.plans.values(),) if self.residual_policy.running_totals == "recompute" else (self.live_plans(), self.plans.values())):
+        """The plan that holds this order, if any: with oms.running_totals on from the kept list of orders, and only an order it does not have is looked for in every plan."""
+        for plans in ((self.plans.values(),) if self.residual_policy.running_totals == "recompute" else (self._plan_kept_for(order_id), self.plans.values())):
             for plan in plans:
                 if any(order.order_id == order_id for order in plan.children):
                     yield plan
