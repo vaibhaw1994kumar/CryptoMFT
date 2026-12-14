@@ -105,3 +105,18 @@ Added before any run, for the report only (none of it changes the verdict):
 - 29 s7200 is S3's w1. So four shared G2 cells are used (29 s28800 and 30 s7200), not six. 29 s7200 and 03 s21600 were dropped on the grid's book age (6.4 s on Binance, 5.3 s on Bybit), although N6's own Bybit list has no gap there: the stricter reading of the rule is applied.
 - Limit: Binance reconnects are not recorded in the N6 files, only Binance book gaps.
 - **Stressed windows** (quartiles over all 40): 30-second volatility of the Bybit mid at or above 9.94 bps; 30-second change of the venue gap at or above 1.20 bps; mean Binance depth within 10 bps at or below USD 0.99m. 15 of the 32 remaining windows meet at least one.
+
+**14 Dec 2026, sixth note: all 60 cells have ended (rc 0), stage 1 (TWAP alone) is read, and NO `adaptive` cost has been read.** No rule changes. The relative limits become these figures, fixed here before stage 2. All on set B (30 Oct, 3, 4 and 7 Dec; 26 windows).
+
+| Measure | TWAP | CHEAPER needs the controller at |
+|---|---|---|
+| Shortfall without funding, mean of the day means | 4.60 bps | 3.60 bps or less, and the upper end of the interval of the difference below zero |
+| Completion, mean of the day means | 93.9% | 91.9% or more |
+| Deadline misses | 9 of 26 | 9 or fewer |
+| p95 cost per increment, mean of the day means | 8.83 bps | 9.83 bps or less |
+| p95 pooled over the 401 increments (shown beside it) | 8.87 bps | no separate limit |
+| p99 pooled (reported only) | 10.94 bps | no limit; the figure proposed for G7 would be 12.94 |
+
+- **Which p95 decides:** the day means, as the second note says. The pooled figure is shown; if the two disagree, the report says so.
+- **Deadline miss:** `PARENT_EXPIRED` with more than the parent's own lot (0.1 SOL) left, the definition already in `step8b/summarize.py`. Remainders under one lot (0.01 to 0.09 SOL) cannot be sent on Bybit and are not misses.
+- **Known weakness of the primary measure, written before stage 2:** the unfilled part of a pair order is marked on both legs, so it costs only the change of the venue gap, which is close to zero. An order that stops early therefore looks cheap (30 Oct `s7200`: 16% bought, 0.62 bps). The completion limit and the cost per completed unit are read beside the shortfall for this reason.

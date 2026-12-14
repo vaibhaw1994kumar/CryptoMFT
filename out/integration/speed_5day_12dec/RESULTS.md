@@ -110,3 +110,53 @@ print(json.dumps(out))
 - 13 Dec, Mac: the last 4 cells ended rc 0 (12:49 to 13:20 UTC). All 24 Mac cells are done. None has a `PARENT_RESIDUAL_BREACH` (24 Mac and 14 Tokyo cells, from each manifest's event counts); 29 Oct `s21600` TWAP and `s39600` adaptive each have one `RESIDUAL_LIMIT_BREACH` on one plan, which did not become a parent breach.
 - 13 Dec, Singapore check run with the log-only switch: rc 0 and RECONCILED in 26 minutes (the stopped run had taken 65). The first comparison held the real cells because `session_fills` differed. The only field that differs is `ledger_event_id`, which is built from the row's number in the ledger (`ledger.py` `record`), so it moves when repeated rows are skipped. Without that field, orders (945 rows), fills (1,320), intent fills (1,320), decision events (700), intent journal (2,782) and maker observations (1,358) are identical. The cause of the memory and time is now CONFIRMED: 4.7 million repeated ledger rows (`UNWIND_VENUE_SKIPPED` 1,577,292, `UNWIND_VENUE_AVAILABLE` 1,577,280, `RESIDUAL_DETECTED` 788,660, `RISK_REDUCING_STOP_OVERRIDE` 777,258) became 4. The comparison script was changed to leave that one field out, run again, and passed at 14:21 UTC; the 22 real cells started then, one at a time.
 - 13 Dec, what the check cell shows for the reading (the cell itself, `s0`, is not scored): after the one `PARENT_RESIDUAL_BREACH`, 237 further sends were refused. If a scored cell has such a breach it stays in, as registered (no rule changes), and the report names it, because its completion and cost then reflect the hold.
+
+- 14 Dec: all 60 new cells ended rc 0 (Mac 24, Tokyo 14, Singapore 22; the last at 04:04 UTC). With the 4 shared G2 cells: 32 windows, both arms. No run failed and none was repeated for a failure of its own. No cell has a `PARENT_RESIDUAL_BREACH`; three have a `RESIDUAL_LIMIT_BREACH` on one plan (29 Oct `s21600` TWAP, 29 Oct `s39600` adaptive, 4 Dec `s18000` adaptive). All 32 adaptive cells are EXERCISED: every slice decided and enforced, none at the clamp, none refused as ahead of schedule.
+
+## Stage 1: TWAP alone (14 Dec, read before any adaptive cost)
+EXPLORATORY. USD 500,000 parent, buys, 3,600 s, v1_22 TEST, simulated fills; Bybit Supreme 0.00 / 3.00 bps, Binance VIP 9; margin tiers ASSUMED on Binance. Costs in bps, + = a cost. Measured by `s3_report.py n1` (raw recorded mids). In all 32 cells the fills match the ledger exactly, the unexplained residual is 0.00 bps and no fill lacks a mid. The price move is Bybit's mid over the order's hour.
+
+| Window | Shortfall without funding | Cost per completed unit | Increments | p95 | Completion | Deadline | Price move, bps | Stressed |
+|---|---|---|---|---|---|---|---|---|
+| 29 s10800 | 5.09 | 4.76 | 14 | 7.46 | 100.0% | no | +8 |  |
+| 29 s18000 | 4.42 | 4.24 | 13 | 7.44 | 100.0% | no | +32 |  |
+| 29 s21600 | 2.89 | 2.89 | 12 | 7.27 | 97.7% | no | -102 |  |
+| 29 s28800 | 4.35 | 4.16 | 13 | 9.52 | 100.0% | no | -52 |  |
+| 29 s39600 | 1.96 | 1.76 | 13 | 8.66 | 100.0% | no | +59 | yes |
+| 29 s43200 | 4.90 | 4.29 | 16 | 6.76 | 100.0% | no | -73 | yes |
+| 30 s7200 | 0.62 | 3.88 | 2 | 4.29 | 16.0% | MISSED, 4450.0 SOL left | +122 |  |
+| 30 s10800 | 4.16 | 4.08 | 13 | 8.31 | 94.1% | MISSED, 311.1 SOL left | +178 |  |
+| 30 s18000 | 5.88 | 5.58 | 13 | 10.08 | 100.0% | no | +40 |  |
+| 30 s21600 | 1.43 | 1.34 | 14 | 5.49 | 100.0% | no | -17 |  |
+| 30 s28800 | 5.31 | 5.18 | 13 | 8.52 | 100.0% | no | -15 |  |
+| 30 s36000 | 3.12 | 3.06 | 13 | 6.10 | 100.0% | no | +54 |  |
+| 30 s39600 | 4.18 | 4.15 | 13 | 7.42 | 100.0% | no | -24 |  |
+| 30 s43200 | 5.24 | 4.63 | 16 | 9.46 | 100.0% | no | -25 |  |
+| 03 s7200 | 4.85 | 3.82 | 12 | 7.51 | 100.0% | no | -13 |  |
+| 03 s10800 | 2.28 | 2.53 | 23 | 5.65 | 100.0% | no | -118 | yes |
+| 03 s18000 | 2.11 | 2.87 | 21 | 5.99 | 66.3% | MISSED, 2372.1 SOL left | +54 |  |
+| 03 s28800 | 6.11 | 4.85 | 33 | 8.24 | 100.0% | no | -90 |  |
+| 03 s36000 | 4.52 | 3.69 | 20 | 8.74 | 100.0% | no | -92 | yes |
+| 03 s39600 | 5.51 | 4.85 | 18 | 10.28 | 100.0% | no | -134 | yes |
+| 03 s43200 | 5.04 | 4.24 | 22 | 7.55 | 100.0% | no | -10 |  |
+| 04 s7200 | 5.23 | 4.88 | 16 | 10.94 | 100.0% | no | +4 | yes |
+| 04 s18000 | 4.77 | 3.88 | 16 | 10.77 | 100.0% | no | -91 | yes |
+| 04 s21600 | 2.97 | 4.53 | 12 | 8.19 | 66.3% | MISSED, 2443.2 SOL left | +74 | yes |
+| 04 s28800 | 6.18 | 5.66 | 15 | 8.87 | 100.0% | no | -41 | yes |
+| 04 s36000 | 4.93 | 3.67 | 19 | 8.37 | 100.0% | no | -71 |  |
+| 07 s7200 | 4.01 | 3.79 | 13 | 6.98 | 100.0% | no | -116 | yes |
+| 07 s10800 | 5.75 | 5.02 | 15 | 9.17 | 99.3% | MISSED, 59.3 SOL left | +11 | yes |
+| 07 s18000 | 3.49 | 3.63 | 12 | 11.27 | 98.3% | MISSED, 139.3 SOL left | -75 | yes |
+| 07 s21600 | 7.49 | 7.68 | 12 | 12.47 | 97.6% | MISSED, 200.7 SOL left | -57 | yes |
+| 07 s28800 | 6.82 | 6.71 | 13 | 13.93 | 98.3% | MISSED, 138.1 SOL left | -205 | yes |
+| 07 s39600 | 5.38 | 5.42 | 12 | 10.51 | 96.3% | MISSED, 307.0 SOL left | -86 | yes |
+
+| Set | Windows | Shortfall (day means) | Per completed unit | Completion | Misses | p95 (day means) | Pooled p50 / p95 / p99 |
+|---|---|---|---|---|---|---|---|
+| A, five days | 32 | 4.47 | 4.28 | 95.0% | 9 | 8.63 | 3.81 / 8.66 / 10.94 (n 482) |
+| B, without 29 Oct | 26 | 4.60 | 4.43 | 93.9% | 9 | 8.83 | 3.86 / 8.87 / 10.94 (n 401) |
+| C, Singapore days | 11 | 5.15 | 4.95 | 95.8% | 6 | 10.07 | 4.78 / 10.51 / 12.47 (n 155) |
+
+- TWAP misses its deadline in 9 of 32 windows. Three orders stop far short (30 Oct `s7200` 16%, 3 Dec `s18000` and 4 Dec `s21600` 66%); in all three the price rose. The cost band is the LIKELY cause (as found for 30 Oct w1), not checked here for the other two.
+- 29 Oct `s21600`: the parent ended with nothing left to buy, but 109.6 SOL of it was bought on neither leg net at the end; it is the cell with the residual limit breach. LIKELY an unwind, not checked. It counts as 97.7% complete and not as a miss.
+- The limits for stage 2 are in `PREREGISTRATION.md`, sixth note.
