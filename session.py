@@ -18,7 +18,7 @@ from typing import Any, Callable
 
 from .alignment import CrossVenueEligibilityPolicy
 from .book_gate import BookIntegrityGate
-from .config import AppConfig
+from .config import AppConfig, OWN_LAG_HEDGE_VENUE_ACTIONS
 from .execution import DispatchPolicy, StrategyDirectedRouter, VenueExecutionAdapter
 from .latency import LatencyModel, latency_model_from_config
 from .economics import opening_balance_events
@@ -801,7 +801,7 @@ class TradingSession:
         if any(not isinstance(hold, bool) or (hold and self.breaker is None) for hold in holds):
             raise ValueError("sor.parent.breaker_hold must be true or false, and true needs the session's circuit breaker (a PAUSED or TRIPPED breaker holds the parent's new-risk slices); absent = off")
         ops = dict(getattr(cfg, "operations", None) or {})                    # 8 Dec gaps, batch 5 (EMS #8 and #4 / #9): record only, absent = off
-        for key in ("session_states", "order_verdict_record", "hedge_path_timing"):
+        for key in ("session_states", "order_verdict_record", "hedge_path_timing", "hedge_contention_record"):
             if not isinstance(ops.get(key, False), bool):
                 raise ValueError(f"operations.{key} must be true or false; absent = off")
         self._session_state: str | None = "STARTING" if ops.get("session_states") else None
@@ -809,6 +809,13 @@ class TradingSession:
         self._order_verdicts = bool(ops.get("order_verdict_record"))
         if ops.get("hedge_path_timing"):                     # 8 Dec gaps, batch 6 (Step 13c): the stage hedge_fill_to_submit_ns in the wall-clock stages; record only, absent = off
             self.oms.stage_hook = lambda stage, ns: self.stage_timer.add(stage, ns)     # read at each call: a harness may replace the timer after start (step13c/run_burst_timing.py)
+        self.feed_lag_provider: Callable[[str], dict[str, Any]] | None = None         # the paper session sets it to the live feed's book_feed_lag; a replay has no live queue (None)
+        self._last_request: dict[str, Any] | None = None
+        if ops.get("hedge_contention_record"):               # concurrency order of 12 Dec, C1: record only, absent = off. Rows go to timestamp_sink (paper_timestamps.jsonl), totals to the stage timer
+            self.oms.contention_hook = self._note_hedge_contention
+        self._contention_record = bool(ops.get("hedge_contention_record"))
+        self.loop_block_hook: Callable[[int], None] | None = None                        # C2: the paper session sets it to the live feed's note_loop_block, so a lag read after a request is not read low
+        self.wire_request_hook()
         self.order_verdicts: dict[str, int] = {}
         rh = (getattr(cfg, "sor", None) or {}).get("route_health")                # 8 Dec gaps, batch 6 (EMS #1 health inputs): absent = off (the checks and records as before)
         self._route_health = None
@@ -996,6 +1003,8 @@ class TradingSession:
                 self.oms.hidden_venues = self._hidden_venues       # the OMS's eligibility re-check sees the same books as the strategy
         wall_strategy = self.wall_ns()
         self.stage_timer.add("feed_to_strategy_ns", wall_strategy - wall_start)
+        if self._own_lag_hedge == "withdraw_quotes":
+            self._withdraw_for_own_lag(now)         # 12 Dec C2 (feed_health.actions.own_lag, OFF): first, the rules below would price the quote on a book that is behind
         self._withdraw_invalid_quotes(now)          # quote validity (default off: a strategy without `quotes_to_withdraw`, or with it switched off, returns nothing)
         self._reprice_quotes(now)                   # S0 (default off): only for a quote validity did not just withdraw
         last: Opportunity | None = None
@@ -2212,10 +2221,14 @@ class TradingSession:
             self.dislocation.finish(now_ns, books, self._dislocation_health)
         return self.dislocation.report()
 
+    _own_lag_hedge: str | None = None
+
     def _init_feed_health(self, cfg: dict | None) -> None:
         self.feed_health: FeedHealthMonitor | None = None
         self._feed_health_cfg = cfg
         self.feed_health_counters: dict[str, int] = {}
+        own_lag = None if cfg is None else cfg["actions"].get("own_lag")
+        self._own_lag_hedge = own_lag if own_lag in OWN_LAG_HEDGE_VENUE_ACTIONS else None      # 12 Dec C2: the action reads the hedge venue's lag; None (every profile) = as before
         if cfg is None:
             return
         ms = lambda key: int(cfg[key] * 1_000_000)
@@ -2239,7 +2252,7 @@ class TradingSession:
         order = {"HEALTHY": 0, "DEGRADED": 1, "UNSAFE": 2}
         actions = self._feed_health_cfg["actions"]
         withdraw_level = actions["withdraw_quotes_on"]
-        hedge_venues = {v for v in self.cfg.venues if v not in self.maker_venues} if self.maker_venues else set(self.cfg.venues)
+        hedge_venues = self._hedge_venues()
         for row in rows:
             worse = order[row["state"]] > order[row["previous"]]
             self.feed_health_counters[f"to_{row['state']}"] = self.feed_health_counters.get(f"to_{row['state']}", 0) + 1
@@ -2260,9 +2273,41 @@ class TradingSession:
                 self.feed_health_counters["quotes_withdrawn_by_feed_health"] = self.feed_health_counters.get("quotes_withdrawn_by_feed_health", 0) + withdrawn
                 self.feed_health_counters["withdraw_actions"] = self.feed_health_counters.get("withdraw_actions", 0) + 1
 
+    def _hedge_venues(self) -> set:
+        return {v for v in self.cfg.venues if v not in self.maker_venues} if self.maker_venues else set(self.cfg.venues)
+
+    def _own_lag_behind(self, venue: str) -> bool:
+        """12 Dec C2: is our processing of this venue's book more than own_lag_ms behind? Live (and a replay with timing.host_queue): the wait of the oldest frame not handled yet, read now; without
+        such a source the lag of the venue's last handled book message."""
+        lag = self._feed_lag(venue)["lag_ns"]
+        return (self.feed_health.own_lag_book_ns.get(venue, 0) if lag is None else lag) > self.feed_health.policy.own_lag_ns
+
+    def _withdraw_for_own_lag(self, now: int) -> None:
+        """12 Dec C2 (feed_health.actions.own_lag withdraw_quotes): every resting maker quote that would be hedged on a venue whose book is behind is withdrawn. Hedges, unwinds and exits are never held."""
+        behind = {v for v in self._hedge_venues() if self._own_lag_behind(v)}
+        if not behind:
+            return
+        for plan in list(self.oms.plans.values()):
+            if plan.state == PlanState.CLOSED:
+                continue
+            for child in plan.children:
+                venue = self._other_leg(plan, child)
+                if venue in behind and child.post_only and child.order_role == "PRIMARY" and child.state in (OrderState.ACKNOWLEDGED, OrderState.PARTIAL) and child.quantity > child.filled_quantity:
+                    if self.oms.withdraw_quote(child.order_id, now, f"feed_health:own_lag:{venue}", None):
+                        self.quotes_withdrawn += 1
+                        self.feed_health_counters["quotes_withdrawn_by_own_lag"] = self.feed_health_counters.get("quotes_withdrawn_by_own_lag", 0) + 1
+
+    @staticmethod
+    def _other_leg(plan, child) -> str:
+        o = plan.opportunity
+        return o.sell_venue if child.venue == o.buy_venue else o.buy_venue
+
     def _feed_health_blocks(self, now: int) -> bool:
         actions = self._feed_health_cfg["actions"]
         if actions.get("own_lag", "none") == "no_new_quotes" and self.feed_health.own_lag_active:           # owner 16 Nov (d): our own processing is behind: throttle, no new quotes
+            self.feed_health_counters["signals_blocked_by_own_lag"] = self.feed_health_counters.get("signals_blocked_by_own_lag", 0) + 1
+            return True
+        if self._own_lag_hedge is not None and any(self._own_lag_behind(v) for v in self._hedge_venues()):     # 12 Dec C2 (OFF): the hedge venue's book is behind, whatever the other feeds say
             self.feed_health_counters["signals_blocked_by_own_lag"] = self.feed_health_counters.get("signals_blocked_by_own_lag", 0) + 1
             return True
         level = actions["block_new_quotes_on"]
@@ -3800,6 +3845,29 @@ class TradingSession:
         self._pump_quote_callbacks(now_ns)
         return applied
 
+    def start_order_gateway(self, loop, clock_ns: Callable[[], int]) -> None:
+        """12 Dec C3 (oms.order_gateway): order requests leave the event loop from here on (execution.StrategyDirectedRouter.start_gateway)."""
+        self.oms.quote_retest = self._quote_retest
+        self.router.start_gateway(loop, clock_ns, self.on_gateway_reply)
+
+    def _quote_retest(self, request, now_ns: int) -> str | None:
+        if self._own_lag_hedge is not None and (plan := self.oms.plans.get(request.parent_order_id)) is not None and self._own_lag_behind(venue := self._other_leg(plan, request)):
+            return f"feed_health:own_lag:{venue}"
+        for strategy in self.strategies:
+            check = getattr(strategy, "quote_still_valid", None)
+            why = check(request, now_ns, self.books) if check is not None else None
+            if why is not None:
+                return why
+        return None
+
+    def on_gateway_reply(self, now_ns: int) -> None:
+        """A venue answered a request of the order gateway: the OMS takes it as it takes a late report, then what a tick runs after a venue answer (closed plans, quote callbacks)."""
+        self.oms.gateway_answered(now_ns)
+        self.oms.advance_time(now_ns, self.books)
+        self.last_event_ts_ns = max(self.last_event_ts_ns, now_ns)
+        self._notify_closed_plans()
+        self._pump_quote_callbacks(now_ns)
+
     def private_stream_up(self, venue: str, now_ns: int) -> None:
         self.oms.advance_time(now_ns, self.books)
         self.private_stream.on_up(venue, now_ns)
@@ -4219,6 +4287,35 @@ class TradingSession:
                 "chains": len(rows), "intervals": summary, "rows": rows,
                 "limitations": ["CROSS intervals use a venue-side time; in a replay it is the latency model's, never measured",
                                 "the core latency report (latency_report.json, order_timestamps.jsonl) is written on the paper and run_backtest paths only; this file is built from the same router trace"]}
+
+    def _note_order_request(self, row: dict[str, Any]) -> None:
+        """C1: one order request (place, amend, cancel, query) as the event loop saw it. With only an own-lag action or oms.hedge_lag_cap on, nothing is recorded: the live feed is told how long the loop was held."""
+        if self.loop_block_hook is not None:
+            self.loop_block_hook(row["blocked_ns"])
+        if not self._contention_record:
+            return
+        self._last_request = row
+        self.stage_timer.add(f"order_request_blocked_ns:{row['venue']}:{row['action']}", row["blocked_ns"])
+        if self.timestamp_sink is not None:
+            self.timestamp_sink({"record_type": "ORDER_REQUEST_TIMING", **row})
+
+    def wire_request_hook(self) -> None:
+        """12 Dec C1 and C2: the router tells this session how long each order request held the loop, when something reads it (the record, an own-lag action on the hedge venue, oms.hedge_lag_cap)."""
+        if self._contention_record or self._own_lag_hedge is not None or self.oms.hedge_lag_cap is not None:
+            self.oms.router.request_hook = self._note_order_request
+
+    def _feed_lag(self, venue: str) -> dict[str, Any]:
+        return self.feed_lag_provider(venue) if self.feed_lag_provider is not None else {"lag_ns": None, "queued_frames": None}
+
+    def _note_hedge_contention(self, plan, chain, child, attempt: int, ts_ns: int) -> None:
+        """C1: one hedge, when its cap has been computed and before it is sent: the hedge venue's lag and queued frames as this process sees them, and the request that ended last."""
+        lag = self._feed_lag(child.venue)
+        last = self._last_request
+        self.stage_timer.add("hedge_cap_feed_lag_ns", lag["lag_ns"] or 0)
+        if self.timestamp_sink is not None:
+            self.timestamp_sink({"record_type": "HEDGE_CONTENTION", "ts_ns": ts_ns, "parent_id": plan.parent_id, "chain_id": chain.chain_id, "order_id": child.order_id, "venue": child.venue,
+                                 "attempt": attempt, "cap_perf_ns": time.perf_counter_ns(), "hedge_feed_lag_ns": lag["lag_ns"], "hedge_feed_queued_frames": lag["queued_frames"],
+                                 "last_request": None if last is None else {k: last[k] for k in ("venue", "action", "start_ns", "end_ns", "blocked_ns")}})
 
     def latency_report(self) -> dict[str, Any]:
         return {

@@ -305,7 +305,7 @@ WIRE_SCHEMA_VERSION_MONO = "1.1.0"           # W1: 1.0.0 plus the optional recei
 class _ArrivalBox:
     """One book connection's arrival queue (A9 fix b): frames stamped when the reader task took them from the connection, in arrival order."""
 
-    __slots__ = ("queue", "event", "error", "task", "last_arrival_mono_ns")
+    __slots__ = ("queue", "event", "error", "task", "last_arrival_mono_ns", "full")
 
     def __init__(self) -> None:
         self.queue: deque = deque()
@@ -313,6 +313,7 @@ class _ArrivalBox:
         self.error: BaseException | None = None
         self.task: asyncio.Task | None = None
         self.last_arrival_mono_ns: int | None = None
+        self.full = False                                     # settings.arrival_buffer_frames: the book reader stopped at the limit; the processor discards the queue and resynchronises
 
 
 @dataclass(slots=True)
@@ -463,6 +464,10 @@ class LiveFeedSettings:
     # frames off the socket as they arrive and stamps wall and monotonic time; the stamps are RECORDED (the wire record's receive_mono_ns, the trace row's arrival_ts_ns) and counted (trade_arrival_stats),
     # while the trade's receive_ts_ns, which every decision and replay reads, stays the processing stamp. So the trade delay can be split into the venue's part and our queueing, and nothing else changes.
     trade_arrival_stamp: bool = False
+    # Owner 12 Dec (concurrency additions, 2): the most frames an arrival queue may hold (oms.session_limits.arrival_buffer_frames). None (the default): no count limit, only the age rule. Book queue at
+    # the limit: the age rule's own path (discard, count, FEED_BACKLOG, book stale, resync from a fresh snapshot); never a silent drop. Trade queue at the limit: the reader stops taking, so the rest
+    # waits in the connection as it does with trade_arrival_stamp off: no trade is dropped, the pauses are counted (trade_arrival_stats), and frames taken after a pause carry a late arrival stamp.
+    arrival_buffer_frames: int | None = None
     # W1 (owner 17 Nov): the recorder writes a `feed_health` block into each part manifest (per venue: frames, canonical events, delay statistics, silences, reconnects, backlog, exchange-time substitutions).
     # Off (the default): the part manifest is exactly as before.
     feed_health_block: bool = False
@@ -566,6 +571,8 @@ class LiveFeedSettings:
             raise ValueError("ohlc_interval_seconds must be positive")
         if self.trade_stale_seconds <= 0:
             raise ValueError("trade_stale_seconds must be positive")
+        if self.arrival_buffer_frames is not None and (not isinstance(self.arrival_buffer_frames, int) or isinstance(self.arrival_buffer_frames, bool) or self.arrival_buffer_frames < 1):
+            raise ValueError("arrival_buffer_frames must be a whole number of frames, at least 1")
         if self.monitor_interval_seconds <= 0:
             raise ValueError("monitor_interval_seconds must be positive")
         if self.recorder_flush_writes < 1 or self.recorder_flush_interval_seconds < 0:
@@ -1949,6 +1956,14 @@ class LiveOrderBookService:
         self._last_book_mono_ns: dict[str, int | None] = {}
         # Last frame of any kind on each venue's BOOK connection (monotonic). Together with the last applied update it is the book stream's liveness; trade frames never touch it.
         self._last_book_frame_mono_ns: dict[str, int | None] = {}
+        self.private_first = False                          # 12 Dec C4a (session.private_first, OFF): the paper session sets it; see _private_turn
+        self._market_turn = asyncio.Lock()
+        self._book_url: dict[str, tuple[str, str | None]] = {}
+        self._frame_in_hand: str | None = None
+        self._deferred_listener: list[tuple] = []           # 12 Dec C4b (oms.hedge_lag_cap, OFF): events applied to the book inside a hedge, their listener call still owed; see apply_queued_book_frames
+        self._deferring = False
+        self.lag_cap_stats = {"calls": 0, "frames_applied": 0, "calls_with_lag_left": 0, "max_spent_ns": 0}
+        self._loop_blocks: deque[int] = deque()              # 12 Dec C2: monotonic start of each loop block the readers have not caught up with (note_loop_block); empty unless the session reports its requests
         self._arrival: dict[str, _ArrivalBox] = {}           # A9 fix b: the arrival queue per book connection (only with settings.arrival_stamp)
         self._arrival_in_flight: tuple[int, int] | None = None       # (wall, monotonic) arrival stamps of the frame being processed
         self.arrival_stats: dict[str, dict[str, int]] = {}
@@ -2594,6 +2609,8 @@ class LiveOrderBookService:
                         while not self.stop_event.is_set():
                             frame = await asyncio.wait_for(
                                 websocket.recv(), timeout=self.settings.derivative_stale_seconds)
+                            if self.private_first:
+                                await self._private_turn()
                             self._process_derivative_frame(venue, url, frame, channel="markPrice")
                 elif venue == "OKX":
                     url = self._okx_url()
@@ -2610,6 +2627,8 @@ class LiveOrderBookService:
                             while not self.stop_event.is_set():
                                 frame = await asyncio.wait_for(
                                     websocket.recv(), timeout=self.settings.derivative_stale_seconds)
+                                if self.private_first:
+                                    await self._private_turn()
                                 self._process_derivative_frame(venue, url, frame, channel="okx-derivatives")
                         finally:
                             ping.cancel()
@@ -2628,6 +2647,8 @@ class LiveOrderBookService:
                         while not self.stop_event.is_set():
                             frame = await asyncio.wait_for(
                                 websocket.recv(), timeout=self.settings.derivative_stale_seconds)
+                            if self.private_first:
+                                await self._private_turn()
                             self._process_derivative_frame(venue, url, frame, channel=topic)
                 else:
                     raise ValueError(f"no derivatives connector for {venue}")
@@ -3228,35 +3249,148 @@ class LiveOrderBookService:
             box = self._arrival[venue] = _ArrivalBox()
             self.arrival_stats.setdefault(venue, {"frames": 0, "max_backlog_frames": 0, "max_arrival_to_processing_ns": 0, "backlog_resyncs": 0, "backlog_frames_discarded": 0})
             box.task = asyncio.create_task(self._arrival_reader(venue, websocket, box))
-        while not box.queue:
-            if box.error is not None:
-                raise box.error
-            box.event.clear()
-            await box.event.wait()
-        frame, wall, mono = box.queue.popleft()
+        while True:                                            # 13 Dec (C4): once, unless a hedge takes the frame for its own book refresh while this one waits its turn (apply_queued_book_frames)
+            while not box.queue and not box.full:
+                if box.error is not None:
+                    raise box.error
+                box.event.clear()
+                await box.event.wait()
+            self._refuse_backlog(venue, box)
+            stats, behind = self.arrival_stats[venue], len(box.queue)
+            await asyncio.sleep(0)                            # let the reader take what has arrived meanwhile before this frame is processed: the stamps of the frames behind it are then true arrival times
+            if self.private_first:
+                await self._private_turn()
+            if box.queue:                                     # it stays in the queue until here: nobody can apply the frame behind it first
+                break
+        frame, wall, mono = box.queue.popleft()[:3]
+        stats["frames"] += 1
+        stats["max_backlog_frames"] = max(stats["max_backlog_frames"], behind)
+        return frame, (wall, mono)
+
+    def _refuse_backlog(self, venue: str, box: _ArrivalBox) -> None:
+        """Part of _next_book_frame: raises ResyncRequired when the queue is too old or full."""
         stats = self.arrival_stats[venue]
-        waited_ns = self.monotonic_ns() - mono
-        if waited_ns > self.config.max_book_age_ns:
+        waited_ns = self.monotonic_ns() - box.queue[0][2] if box.queue else 0
+        if waited_ns > self.config.max_book_age_ns or box.full:
             # The processor is more than the book age limit behind the connection. Applying a backlog frame by frame would flip the book between STALE and VALID on every frame (and log each flip): the queue is
             # discarded, the book marked stale and the connection resynchronised from a fresh snapshot, exactly as a silent stream is. Counted (backlog_resyncs, backlog_frames_discarded) and logged as FEED_BACKLOG.
-            discarded = len(box.queue) + 1
+            discarded = len(box.queue)
             box.queue.clear()
             stats["backlog_resyncs"] += 1
+            if box.full:                                      # owner 12 Dec: the count limit, not the age
+                stats["limit_resyncs"] = stats.get("limit_resyncs", 0) + 1
             stats["backlog_frames_discarded"] += discarded
             book = self.books[venue]
             self._connector_log(
-                "FEED_BACKLOG", StructuredLogLevel.WARNING, "book frames waited longer than the book age limit for processing: backlog discarded, connection resynchronised", venue=venue,
-                payload={"waited_ms": waited_ns / 1e6, "age_limit_ms": self.config.max_book_age_ns / 1e6, "frames_discarded": discarded},
+                "FEED_BACKLOG", StructuredLogLevel.WARNING, ("the book's arrival queue reached its limit" if box.full else "book frames waited longer than the book age limit for processing") + ": backlog discarded, connection resynchronised", venue=venue,
+                payload={"waited_ms": waited_ns / 1e6, "age_limit_ms": self.config.max_book_age_ns / 1e6, "frames_discarded": discarded, **({"frame_limit": self.settings.arrival_buffer_frames} if box.full else {})},
             )
-            book.mark_stale_age(waited_ns, self.config.max_book_age_ns)
+            book.mark_stale_age(max(waited_ns, self.config.max_book_age_ns + 1) if box.full else waited_ns, self.config.max_book_age_ns)
             self.stats[venue].stale_disconnects += 1
             self.book_gate.allow(tuple(self.books.values()), self.clock_ns(), self._book_ages())
             self._publish_book(book, None)
             raise ResyncRequired("feed_backlog")
-        stats["frames"] += 1
-        stats["max_backlog_frames"] = max(stats["max_backlog_frames"], len(box.queue) + 1)
-        await asyncio.sleep(0)                                # let the reader take what has arrived meanwhile before this frame is processed: the stamps of the frames behind it are then true arrival times
-        return frame, (wall, mono)
+
+    def book_feed_lag(self, venue: str) -> dict[str, int | None]:
+        """Concurrency order of 12 Dec, C1 (read only): how far this process is behind the venue's BOOK connection right now. `queued_frames` = frames taken from the connection and not applied yet;
+        `lag_ns` = how long the oldest of them has waited (0 with an empty queue). A frame that arrived while the loop was blocked is stamped only when the reader runs again: for those (and before
+        the reader has run) the wait is counted from the start of the block (`note_loop_block`), an UPPER bound. With arrival stamps off the lag cannot be read (None)."""
+        box = self._arrival.get(venue)
+        if box is None or not self.settings.arrival_stamp:
+            return {"lag_ns": None, "queued_frames": None}
+        since = [box.queue[0][-1]] if box.queue else []
+        if self._loop_blocks:
+            since.append(self._loop_blocks[0])
+        return {"lag_ns": max(0, self.monotonic_ns() - min(since)) if since else 0, "queued_frames": len(box.queue)}
+
+    async def _private_turn(self) -> None:
+        """12 Dec C4a (session.private_first): one market frame at a time, and between two of them the event loop turns twice: a private message already received from the venue when the turn starts
+        (socket read: one turn; its task: the next) is applied before the frame that waits here. A market frame processed meanwhile by another stream is impossible: it needs this lock."""
+        async with self._market_turn:
+            for _ in range(self.PRIVATE_FIRST_TURNS):
+                await asyncio.sleep(0)
+
+    PRIVATE_FIRST_TURNS = 2
+
+    def apply_queued_book_frames(self, venue: str, budget_ns: int) -> dict[str, int]:
+        """12 Dec C4b (oms.hedge_lag_cap), called from inside a hedge's dispatch: the frames of this venue's book that have arrived and wait are recorded and applied to the book now, in order, for at most
+        `budget_ns` (the frame under way is finished). Book only: the session's listener (the decision step) is called for them afterwards, on the loop, before any later frame. It stops before a
+        frame that would break the book (_keeps_the_book). Should one break it all the same, the rest of the queue is dropped and the connection resynchronises, as the normal path does. Returns the
+        frames applied, the lag left and the time spent."""
+        start = time.perf_counter_ns()
+        box, applied = self._arrival.get(venue), 0
+        in_hand, outer = self._frame_in_hand, self._arrival_in_flight
+        if box is not None and not self._deferring and in_hand != venue:          # a frame of this venue taken up and not applied yet (a timer fired first): a later one may not pass it
+            self._deferring = True
+            try:
+                while box.queue and time.perf_counter_ns() - start < budget_ns:
+                    frame, wall, mono = box.queue[0][:3]
+                    if self.monotonic_ns() - mono > self.config.max_book_age_ns or self.books[venue].state != BookState.VALID:
+                        break                                                     # the normal path discards a backlog that old and resynchronises
+                    if not self._keeps_the_book(venue, frame):
+                        break                                                     # 13 Dec: that frame is left to the normal path: the hedge goes out on the newest good book
+                    box.queue.popleft()
+                    self.arrival_stats[venue]["frames"] += 1
+                    state = self._process_websocket_frame(venue, self._book_url[venue][0], frame, channel=self._book_url[venue][1], arrival=(wall, mono))
+                    applied += 1
+                    if state in (BookState.GAP_DETECTED, BookState.CHECKSUM_FAILED, BookState.INVALID_DATA):
+                        box.queue.clear()
+                        box.error = ResyncRequired(self.books[venue].invalid_reason)
+                        box.event.set()
+                        break
+            finally:
+                self._deferring, self._arrival_in_flight, self._frame_in_hand = False, outer, in_hand
+            if self._deferred_listener:
+                asyncio.get_running_loop().call_soon(self._flush_deferred_listener)
+        left = self.book_feed_lag(venue)["lag_ns"] or 0
+        if in_hand == venue and outer is not None:
+            left = max(left, self.monotonic_ns() - outer[1])
+        spent = time.perf_counter_ns() - start
+        st = self.lag_cap_stats
+        st["calls"], st["frames_applied"], st["calls_with_lag_left"], st["max_spent_ns"] = st["calls"] + 1, st["frames_applied"] + applied, st["calls_with_lag_left"] + bool(left), max(st["max_spent_ns"], spent)
+        return {"applied": applied, "lag_ns": left, "spent_ns": spent}
+
+    def _keeps_the_book(self, venue: str, frame: str | bytes) -> bool:
+        """13 Dec (C4b): would the book still be VALID (no gap, not crossed) after this frame? The book's own rules, run on a copy; nothing is recorded or changed. A frame that cannot be read: no."""
+        try:
+            payload = json.loads(frame)
+            if not self._is_book_payload(venue, payload):
+                return True                                       # a control message: it does not touch the book
+            event = self._normalize(venue, payload, self.clock_ns(), "look_ahead")
+        except (KeyError, TypeError, ValueError, ArithmeticError):              # a number that is none raises decimal.InvalidOperation, an ArithmeticError
+            return self._is_okx_pong(venue, frame)
+        book = self.books[venue]
+        ahead = replace(book, bids=dict(book.bids), asks=dict(book.asks), pending_deltas=dict(book.pending_deltas), stats=replace(book.stats))
+        return ahead.apply(event) == BookState.VALID
+
+    def _flush_deferred_listener(self) -> None:
+        """The listener calls owed by apply_queued_book_frames, in order: the decision step of each event runs on the book as it is now (the newest), never inside the hedge."""
+        while self._deferred_listener:
+            event, book, state, accepted, row = self._deferred_listener.pop(0)
+            self.deferred_canonical_row = row
+            try:
+                if self.pre_event_listener is not None:
+                    self.pre_event_listener(event)
+                if self.event_listener is not None:
+                    self.event_listener(event, book, state, accepted)
+            finally:
+                self.deferred_canonical_row = None
+
+    deferred_canonical_row: int | None = None               # the recorder's row of the event being delivered late (the paper session's row list), or None
+
+    LOOP_TURNS_TO_CATCH_UP = 3                              # socket read, reader wake-up, frames taken: after this many turns of the loop everything that arrived during a block is in the arrival queue
+
+    def note_loop_block(self, blocked_ns: int) -> None:
+        """12 Dec C2: an order request has just held the event loop for `blocked_ns`. Read only by book_feed_lag; nothing on the book path changes."""
+        self._loop_blocks.append(self.monotonic_ns() - blocked_ns)
+        loop = asyncio.get_running_loop()
+
+        def turn(left: int) -> None:
+            if left:
+                loop.call_soon(turn, left - 1)
+            elif self._loop_blocks:
+                self._loop_blocks.popleft()
+        loop.call_soon(turn, self.LOOP_TURNS_TO_CATCH_UP)
 
     async def _arrival_reader(self, venue: str, websocket: WebSocketLike, box: _ArrivalBox) -> None:
         """Takes frames from the connection as they arrive and stamps them. A frame already buffered by the connection is taken without a pause, so one turn drains everything that has arrived; the reader yields to the
@@ -3264,6 +3398,10 @@ class LiveOrderBookService:
         taken = 0
         try:
             while True:
+                if self.settings.arrival_buffer_frames is not None and len(box.queue) >= self.settings.arrival_buffer_frames:
+                    box.full = True
+                    box.event.set()
+                    return                                    # the processor discards what waits and resynchronises; nothing is dropped out of the middle
                 last = box.last_arrival_mono_ns
                 book = self.books[venue]
                 if book.state != BookState.VALID or last is None:
@@ -3278,7 +3416,7 @@ class LiveOrderBookService:
                     raise ResyncRequired("market_data_stale") from exc
                 wall, mono = self.clock_ns(), self.monotonic_ns()
                 box.last_arrival_mono_ns = mono
-                box.queue.append((frame, wall, mono))
+                box.queue.append((frame, wall, mono, self._loop_blocks[0]) if self._loop_blocks else (frame, wall, mono))      # the 4th value: it may have waited since the block began
                 box.event.set()
                 taken += 1
                 if taken % 64 == 0:
@@ -3316,7 +3454,7 @@ class LiveOrderBookService:
         if box is None or box.task is None:
             box = self._trade_arrival[venue] = _ArrivalBox()
             self.trade_arrival_stats.setdefault(venue, {"frames": 0, "max_backlog_frames": 0, "max_arrival_to_processing_ns": 0})
-            box.task = asyncio.create_task(self._trade_arrival_reader(websocket, box))
+            box.task = asyncio.create_task(self._trade_arrival_reader(venue, websocket, box))
         while not box.queue:
             if box.error is not None:
                 raise box.error
@@ -3328,13 +3466,27 @@ class LiveOrderBookService:
         stats["max_backlog_frames"] = max(stats["max_backlog_frames"], len(box.queue) + 1)
         stats["max_arrival_to_processing_ns"] = max(stats["max_arrival_to_processing_ns"], self.monotonic_ns() - mono)
         await asyncio.sleep(0)                                # as for book frames: let the reader stamp what has arrived meanwhile before this frame is processed
+        if self.private_first:
+            await self._private_turn()
         return frame, (wall, mono)
 
-    async def _trade_arrival_reader(self, websocket: WebSocketLike, box: _ArrivalBox) -> None:
+    async def _trade_queue_full(self, venue: str, box: _ArrivalBox) -> None:
+        """The trade queue is at its limit: take nothing more until half of it is processed. Nothing is dropped: what arrives meanwhile waits in the connection. Counted, and logged once per pause."""
+        stats, started = self.trade_arrival_stats[venue], self.monotonic_ns()
+        stats["limit_pauses"] = stats.get("limit_pauses", 0) + 1
+        self._connector_log("TRADE_BACKLOG", StructuredLogLevel.WARNING, "the trade arrival queue reached its limit: frames wait in the connection, none is dropped", venue=venue,
+                            payload={"frame_limit": self.settings.arrival_buffer_frames, "frames_waiting": len(box.queue)})
+        while len(box.queue) > self.settings.arrival_buffer_frames // 2:
+            await asyncio.sleep(0.001)
+        stats["limit_paused_ns"] = stats.get("limit_paused_ns", 0) + self.monotonic_ns() - started
+
+    async def _trade_arrival_reader(self, venue: str, websocket: WebSocketLike, box: _ArrivalBox) -> None:
         """Takes trade frames off the connection as they arrive and stamps them; the trade stream's own stale rule (trade_stale_seconds since the last frame). No book rule applies to trades."""
         taken = 0
         try:
             while True:
+                if self.settings.arrival_buffer_frames is not None and len(box.queue) >= self.settings.arrival_buffer_frames:
+                    await self._trade_queue_full(venue, box)
                 frame = await asyncio.wait_for(websocket.recv(), timeout=self.settings.trade_stale_seconds)
                 wall, mono = self.clock_ns(), self.monotonic_ns()
                 box.last_arrival_mono_ns = mono
@@ -3602,10 +3754,14 @@ class LiveOrderBookService:
         channel: str | None = None,
         arrival: tuple[int, int] | None = None,
     ) -> BookState | None:
+        if self._deferred_listener and not self._deferring:
+            self._flush_deferred_listener()                   # 12 Dec C4b: owed decision steps come before a later frame
+        self._book_url[venue], self._frame_in_hand = (url, channel), venue
         try:
             return self._process_websocket_frame_body(venue, url, original_frame, channel=channel, arrival=arrival)
         finally:
             self._arrival_in_flight = None                    # the arrival stamps belong to this frame only
+            self._frame_in_hand = None
 
     def _process_websocket_frame_body(
         self,
@@ -3802,7 +3958,7 @@ class LiveOrderBookService:
         self.recorder.record_event(wire, raw, event, self.arrival_ordinal)
         self.last_record_write_ns = time.perf_counter_ns() - started
         self._note_record_write(event.venue, "book", self.last_record_write_ns)
-        if self.pre_event_listener is not None:
+        if self.pre_event_listener is not None and not self._deferring:
             # Timers (in-flight arrivals) run against the book *before* this update.
             self.pre_event_listener(event)
         book = self.books[event.venue]
@@ -3819,6 +3975,7 @@ class LiveOrderBookService:
         self._reconcile_before(event, book)
         state = book.apply(event)
         state = self._reconcile_after(event, book, state)
+        self._frame_in_hand = None
         if state == BookState.VALID and previous_state != BookState.VALID:
             self.stats[event.venue].book_syncs += 1
             self._clear_reconnect_storm(event.venue)
@@ -3855,7 +4012,9 @@ class LiveOrderBookService:
                 source_event_id=event.event_id, raw_ref=event.raw_ref,
                 payload={"state": state.value, "sequence": book.sequence},
             )
-        if self.event_listener is not None:
+        if self.event_listener is not None and self._deferring:
+            self._deferred_listener.append((event, book, state, accepted, self.recorder.canonical_count))         # 12 Dec C4b: inside a hedge: owed, see _flush_deferred_listener
+        elif self.event_listener is not None:
             self.event_listener(event, book, state, accepted)
         if self.incidents is not None:                         # W2b: after the frame is recorded, applied and seen by the session: the files and the books agree at this point
             if state != previous_state and state in (BookState.GAP_DETECTED, BookState.INVALID_DATA, BookState.PRICE_ANOMALY, BookState.CHECKSUM_FAILED):

@@ -940,6 +940,8 @@ class SimulatedVenueFeeder:
         session.resync_if_due(now)
         market_first = getattr(self, "market_first_ties", False)           # W12 item 2c (switch session_equal_time_policy, OFF): the timers due AT the event's time run after the venue has it
         session.oms.advance_time(now - 1 if market_first else now, session.books)
+        if getattr(getattr(session.router, "latency_model", None), "host", None) is not None:                                               # 12 Dec C5 (timing.host_queue): after the reports due before it, before those due at its own time under market_first
+            session.router.latency_model.host_message("book", now, f"book:{event.venue}")
         fv = self._feed_name[event.venue]
         view, state, adapter, ets = self.views[fv], self.states[fv], self.adapters.get(event.venue), self.ets_of(event.exchange_ts_ns)
         if self.raw_books is not None and apply_core:                     # A5: the shift first (it may re-price the core book), then the raw copy and the core book (raw + shift) apply the event
@@ -1011,6 +1013,8 @@ class SimulatedVenueFeeder:
             return False
         market_first = getattr(self, "market_first_ties", False)           # W12 item 2c (OFF): as for a book event
         session.oms.advance_time(now - 1 if market_first else now, session.books)
+        if getattr(getattr(session.router, "latency_model", None), "host", None) is not None:          # 12 Dec C5: as in on_book
+            session.router.latency_model.host_message("trade", now, f"trade:{trade.venue}")
         session.note_venue_message(trade.venue, now)                      # a print proves the feed alive: its books' age runs from it (owner 8 Nov, Q-G1)
         if getattr(session, "feed_health", None) is not None:             # W1: the trade stream's rate and delay (observation; its silence is not a fault)
             session.feed_health_trade(trade, now)

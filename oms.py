@@ -317,6 +317,8 @@ class OMS:
         # the router holds for either order is still in flight (a blackholed request waits for the reconnect), retried while the venue does not answer, and no new decision (amend, withdrawal) is
         # taken on that quote until it has answered.
         self._amend_query_owed: dict[str, list] = {}
+        self._gateway_owed: set[str] = set()                    # 13 Dec (C3): orders owed an immediate venue query whose own request is still out; empty without the gateway
+        self._ask_again: set[str] = set()                      # 13 Dec (C3): orders owed a question while an older one about them was already out: its answer does not settle it; empty without the gateway
         self._requery_orders: set[str] = set()
         self._reject_after_fill_alarmed: set[str] = set()
         # UNWIND_EXHAUSTED_ALARM: parent_id -> alarm payload. Persistent: blocks new risk until reset_unwind_exhausted_alarm().
@@ -455,6 +457,11 @@ class OMS:
         self.cancel_live_only = False         # owner 6 Dec (cancel sweep; oms.session_limits.cancel_sweep_live_only): the sweep uses order_may_be_live (a never-sent CREATED child of a CLOSED plan gets no CANCEL); False = as before
         self.stage_hook = None                # 8 Dec gaps, batch 6 (Step 13c): the session's StageTimer.add when operations.hedge_path_timing is on; record only, None = off
         self._hedge_path_t0: dict[str, tuple[int, int]] = {}      # chain id -> (wall clock ns at the chain's opening, its event time ns)
+        self.quote_retest = None              # 12 Dec C3 (oms.order_gateway): the session's (request, now_ns) -> why a waiting quote is no longer valid, or None; read only with the gateway running
+        self.hedge_lag_cap: dict | None = None        # 12 Dec C4b (oms.hedge_lag_cap, config.hedge_lag_cap_from_profile): None = the cap as before
+        self.hedge_book_refresh = None         # C4b: (venue, budget_ns) -> {applied, lag_ns, spent_ns}: the live feed (or the replay's host queue) applies queued frames of that venue's BOOK
+        self._hedge_lag_now: dict | None = None
+        self.contention_hook = None           # concurrency order of 12 Dec, C1 (operations.hedge_contention_record): called once per hedge send, after its cap is computed; record only, None = off
         self.hedge_path_deferred = 0          # first hedge sends at a later event time than the chain's opening (not a processing delay: not timed)
         self.venue_health: dict | None = None    # batch 6 (EMS #1 health inputs): {venue: deque of (answer time ns, send-to-answer ns or None, rejected)} when sor.route_health is set; None = off
         self._health_seen: set[str] = set()      # order ids whose first answer is counted
@@ -474,6 +481,14 @@ class OMS:
         self._close_alloc: dict[str, list[list[Any]]] = {}               # closing plan -> [[pair id, reserved quantity], ...] in allocation order
         self._close_released: set[str] = set()
         self.close_stats: dict[str, int] = {"reserved": 0, "capped": 0, "nothing_closable": 0, "released": 0, "reduce_only_by_position": 0, "not_reduce_only_by_position": 0}
+        # 14 Dec (oms.pair_positions, OFF = recompute): the pairs' legs kept up to date. `_pair_dirty` None = nothing kept yet: the first read works everything out from the plans (after a restart too).
+        self._pair_dirty: dict[str, None] | None = None
+        self._pair_seq: dict[str, int] = {}                             # plan -> its place in self.plans (the order the answers come in)
+        self._pair_net: dict[str, dict[str, dict[str, Decimal]]] = {}   # instrument -> open pair -> venue -> signed leg
+        self._pair_used: dict[str, tuple[dict[str, list[Decimal]], dict[str, Decimal]]] = {}      # closing plan -> (_close_consumed, the sign of its fills per venue)
+        self._pair_closers: dict[str, dict[str, None]] = {}             # pair -> the closing plans that reserve it
+        self._pair_open_closes: dict[str, None] = {}                    # closing plans not CLOSED
+        self.pair_checks = 0                                            # reads compared in check mode
         self._one_leg_plans: set[str] = set()                              # 11 Dec (sor.parent.one_leg): the children of a one-leg parent, a subset of _quote_plans (no hedge, no unwind; fills are the parent's position)
         self._quote_plans: set[str] = set()                                # CR-MQ part 2 (owner 13 Nov): plans that are a market-making quote (one post-only child, no hedge); marked at creation, rebuilt from the plan store
         self._hedge_specs: dict[str, dict[str, Any]] = {}                  # FILL_TRIGGERED: the declared hedge leg of a plan (no ChildOrder until a maker fill)
@@ -521,6 +536,8 @@ class OMS:
         # Owner 23 Nov (cancel race): owed cancels (order id -> {resends, first_ts_ns, reason}) and the number of cancels each order has been sent through _cancel_working_orders. Both stay empty with
         # cancel_owed_resends 0 (every profile today): the old behaviour, byte for byte.
         self.cancel_owed_resends = self.order_timeout_policy.cancel_owed_resends
+        self.stream_amended_fills = frozenset(self.order_timeout_policy.stream_amended_fills)      # 13 Dec (oms.stream_amended_fills): empty = off
+        self._fill_checks: dict[str, list] = {}                                                 # order id -> [due ns, parent id, asks]: an ended quote whose last fill came from the stream, its venue answer still owed
         self._cancel_owed: dict[str, dict] = {}
         self._cancel_attempts: dict[str, int] = {}
         self.alignment_rejections = 0
@@ -740,6 +757,7 @@ class OMS:
             )
         previous_state = plan.state.value
         plan.transition(state, ts_ns, reason)
+        self._pair_touch(plan.parent_id)
         if state == PlanState.CLOSED and plan.parent_id in self._close_alloc and plan.parent_id not in self._close_released:
             self._close_release(plan, ts_ns)
         self.ledger.record(
@@ -2454,6 +2472,8 @@ class OMS:
                 touch = book.best_ask if req.side == Side.BUY else book.best_bid
                 if (req.side == Side.BUY and touch > req.price) or (req.side == Side.SELL and touch < req.price):
                     why = "price_moved_past_limit"
+            if why is None and req.post_only and self.quote_retest is not None and self.router.gateway is not None:
+                why = self.quote_retest(req, now_ns)                        # 12 Dec C3: a quote that waited for its lane goes out only if the strategy would still rest it
         if why is not None:
             self.realism_counters["expired_at_release"] = self.realism_counters.get("expired_at_release", 0) + 1
             self.expired_at_release.append({"order_id": req.order_id, "venue": req.venue, "reason": why, "queued_ns": now_ns - pending.enqueued_ts_ns, "ts_ns": now_ns})
@@ -2478,6 +2498,11 @@ class OMS:
             touched.add(plan.parent_id)
             if routing.throttle_action == ThrottleAction.DELIVERED:
                 callback = routing.callbacks[0]
+                if getattr(self.router.latency_model, "host", None) is not None:          # 12 Dec C5 (timing.host_queue): the report is a message of the host's queue
+                    self.router.latency_model.host_message("report", routing.release_ts_ns or now_ns, f"report:{order.venue}")
+                    if order.order_role == "PRIMARY" and callback.cumulative_filled_quantity > order.filled_quantity:
+                        amended = bool(order.replaces_order_id or self._lineage_of.get(order.order_id))
+                        self.router.latency_model.host_fill_report(order.venue, plan.parent_id, amended, hedge_first=amended and self.amended_fill_known(plan, order))
                 observed_ts = self._next_execution_ts(routing.release_ts_ns or now_ns)
                 payload = {
                     "parent_id": plan.parent_id, "order_id": order.order_id,
@@ -2835,7 +2860,9 @@ class OMS:
     ) -> None:
         state = status.state
         reason = status.reason
-        cumulative = status.cumulative_filled_quantity
+        cumulative, average = status.cumulative_filled_quantity, status.average_price
+        if status.venue_cumulative is not None and order.venue in self.stream_amended_fills:                  # 13 Dec: measured against the whole quote, so a fill the stream already gave adds nothing
+            cumulative, average = self.lineage_fill(plan, order, status.venue_cumulative, average)
         if state is None:
             if order.filled_quantity > 0:
                 # Venue has no record of this order, but we already hold a confirmed
@@ -2862,7 +2889,7 @@ class OMS:
             venue=order.venue, instrument_id=order.instrument_id, state=state,
             event_ts_ns=status.venue_ts_ns or ts_ns, observed_ts_ns=ts_ns,
             cumulative_filled_quantity=cumulative,
-            average_price=status.average_price, reason=reason,
+            average_price=average, reason=reason,
             venue_order_id=status.venue_order_id, liquidity=getattr(status, "liquidity", ""),
         ))
         if order.filled_quantity:
@@ -2893,6 +2920,8 @@ class OMS:
             self._purge_settled_owed_cancels(now_ns)                  # owner 23 Nov: empty with cancel_owed_resends 0, so nothing runs
         policy = self.order_timeout_policy
         handled = self._check_amend_queries(now_ns) if self._amend_query_owed else 0
+        if self._fill_checks:
+            handled += self._check_stream_fills(now_ns)
         for order_id, entry in sorted(
             self._report_deadlines.items(), key=lambda item: (item[1][0], item[0])
         ):
@@ -2913,6 +2942,11 @@ class OMS:
             ):
                 self._report_deadlines.pop(order_id, None)
                 continue
+            if self.router.gateway is not None and self.router.has_pending_order(order_id):
+                if order_id in self._requery_orders:                              # 13 Dec: a stream message owes this order a question: asked when its own request answers (gateway_answered), not an interval later
+                    self._gateway_owed.add(order_id)
+                entry[0] = now_ns + policy.query_interval_ns                       # 12 Dec C3: the request itself is still queued or out: no verdict and no question before its own answer (the stream may speak first)
+                continue
             if order.replaces_order_id and order.state in (OrderState.SENT, OrderState.CREATED):
                 # An amend the venue has not confirmed in time: the replacement is UNKNOWN (TIMED_OUT, which later venue evidence clears: a late success is still honoured), the OLD order is queried,
                 # and nothing is sent. The replacement itself is not queried: "not found" would only mean the venue has not processed the amend yet.
@@ -2921,6 +2955,9 @@ class OMS:
                 self.mark_order_timed_out(plan.parent_id, order_id, self._next_execution_ts(now_ns), reason="amend unconfirmed: the venue's answer did not arrive in time")
                 continue
             if self.router.has_pending_order(order_id):
+                entry[0] = now_ns + policy.query_interval_ns
+                continue
+            if self.router.query_deferred(order.venue, order_id, now_ns):        # 12 Dec C3 (gateway on): asked off the loop; gateway_answered makes this deadline due again when the answer is in
                 entry[0] = now_ns + policy.query_interval_ns
                 continue
             handled += 1
@@ -2951,6 +2988,12 @@ class OMS:
                     self.realism_counters["resolved_by_query"] += 1
                     self._report_deadlines.pop(order_id, None)
                     self._requery_orders.discard(order_id)
+                    if order_id in self._ask_again:                               # 13 Dec (C3): this answer was asked before the message that owes the question: it is asked again at once
+                        self._ask_again.discard(order_id)
+                        if order.state not in TERMINAL_ORDER_STATES:
+                            self._watch_order(order, query_ts, immediate=True, count_unknown=False)
+                            self.router.query_deferred(order.venue, order_id, now_ns)
+                            continue
                     self._deferred_close.pop(plan.parent_id, None)
                     self._finalize_plan(plan, self._next_execution_ts(query_ts), self._books)
                     if order_id in self._restart_dispatched:                      # restart fix 3: unknown to the venue after the wait = never placed (empty when off)
@@ -2983,6 +3026,7 @@ class OMS:
         candidates.extend(self._hedge_timer_candidates())
         candidates.extend(self._lifetime_deadlines.values())
         candidates.extend(entry[0] for entry in self._amend_query_owed.values())
+        candidates.extend(entry[0] for entry in self._fill_checks.values())
         return min(candidates) if candidates else None
 
     def _order_lifetime_of(self, plan) -> int | None:
@@ -3305,6 +3349,7 @@ class OMS:
             self.ledger.record("LATE_FILL_AFTER_CLOSE", ts, parent_id=plan.parent_id, order_id=order.order_id, venue=order.venue, order_role=order.order_role, filled_before=str(order.filled_quantity),
                                cumulative_after=str(update.cumulative_filled_quantity), late_quantity=str(update.cumulative_filled_quantity - order.filled_quantity), alarm=True, **self.alert_context(ts))
             plan.transition(PlanState.PARTIAL, ts, "reopened: a fill reported after the plan closed")
+            self._pair_touch(plan.parent_id)
             self.ledger.record("PLAN_STATE_TRANSITION", ts, parent_id=plan.parent_id, opportunity_id=plan.opportunity.opportunity_id, previous_state=PlanState.CLOSED.value,
                                state=PlanState.PARTIAL.value, reason="reopened: a fill reported after the plan closed")
             self._persist(plan, ts, "PLAN_REOPENED_LATE_FILL", order_id=order.order_id, update_id=update.update_id, cumulative_after=str(update.cumulative_filled_quantity))
@@ -3335,6 +3380,7 @@ class OMS:
             ),
         )
         order.filled_quantity = Decimal(str(fill_winner["cumulative_filled_quantity"]))
+        self._pair_touch(plan.parent_id)
         order.average_price = Decimal(str(fill_winner["average_price"]))
         order.state = self._resolve_order_state(order)
         # Fees never regress in magnitude: the OMS may have priced a fill
@@ -3722,6 +3768,88 @@ class OMS:
     def _lineage_filled(self, plan: ParentPlan, order: ChildOrder) -> Decimal:
         return sum((x.filled_quantity for x in self._lineage_members(plan, order)), Decimal("0"))
 
+    # 13 Dec (oms.stream_amended_fills, OFF). On a real venue the quote is ONE order, whose cumulative and average span every order of our lineage. Each report of it is turned into one order's own figures
+    # by taking off what the others have booked, so the lineage never books more than the venue's cumulative, whichever source speaks first and whichever of our orders it names.
+    def lineage_fill(self, plan: ParentPlan, order: ChildOrder, venue_cumulative: Decimal, venue_average: Decimal) -> tuple[Decimal, Decimal]:
+        """(cumulative, average price) of `order` alone, from the venue's figures for the whole quote. Nothing new: what the order already has."""
+        others = [x for x in self._lineage_members(plan, order) if x is not order]
+        own = venue_cumulative - sum((x.filled_quantity for x in others), Decimal("0"))
+        if own <= order.filled_quantity:
+            return order.filled_quantity, order.average_price
+        price = (venue_cumulative * venue_average - sum((x.filled_quantity * x.average_price for x in others), Decimal("0"))) / own
+        return own, price if price > 0 else venue_average
+
+    def amended_fill_known(self, plan: ParentPlan, order: ChildOrder) -> bool:
+        """May a fill report of this amended quote be booked before the venue is asked? One rule for the live router and the replay's host queue. Not while a quantity amend is unconfirmed (the
+        quote's size is not known) or the query after an amend timeout is owed (which of the two orders lives is not known)."""
+        return (order.venue in self.stream_amended_fills and not self.amend_query_owed(order.order_id)
+                and not any(x.order_id in self._replacement_target and self._unconfirmed_replacement(x) for x in self._lineage_members(plan, order)))
+
+    def stream_lineage_fill(self, plan: ParentPlan, order: ChildOrder, venue_cumulative: Decimal, venue_average: Decimal, ended: bool) -> tuple[ChildOrder, Decimal, Decimal] | None:
+        """The order of the quote that takes a stream fill, with its own cumulative and average, or None: not certain, the venue is asked first. Taken by the last order the venue has confirmed (while an
+        amend is out: the old one). Certain = above what the quote has booked, not above its size (equal to it when the venue says Filled), at a price the quote had (within a tick: a venue that
+        restarted its average after an amend would show here)."""
+        if not self.amended_fill_known(plan, order):
+            return None
+        members = self._lineage_members(plan, order)
+        total, booked = self._lineage_total(plan, order), self._lineage_filled(plan, order)
+        if not booked < venue_cumulative <= total or (ended and venue_cumulative != total):
+            return None
+        head = next((x for x in reversed(members) if not self._unconfirmed_replacement(x) and x.state != OrderState.REJECTED), None)
+        if head is None:
+            return None
+        price = (venue_cumulative * venue_average - sum((x.filled_quantity * x.average_price for x in members), Decimal("0"))) / (venue_cumulative - booked)
+        tick = self.instruments.get(head.venue, head.instrument_id).tick_size
+        prices = [x.limit_price for x in members]
+        own, average = self.lineage_fill(plan, head, venue_cumulative, venue_average)
+        if not min(prices) - tick <= price <= max(prices) + tick:
+            return None
+        return head, own, average
+
+    def owe_fill_check(self, plan: ParentPlan, order: ChildOrder, now_ns: int) -> None:
+        """A quote that ENDED on a stream fill is never asked about by the report deadlines (an ended order owes none): asked here once, so the venue still confirms every fill we hedged first."""
+        if order.state in TERMINAL_ORDER_STATES:
+            self._fill_checks[order.order_id] = [now_ns, plan.parent_id, 0]
+
+    def _check_stream_fills(self, now_ns: int) -> int:
+        """Ask for each owed fill check. The venue has more: booked and hedged by the ordinary path. The venue has less, or does not answer: asked again (its REST side may be behind its stream), then
+        AMENDED_FILL_NOT_CONFIRMED, an alarm: we may have hedged a fill that did not happen. Nothing is undone here."""
+        handled = 0
+        policy = self.order_timeout_policy
+        for order_id, entry in sorted(self._fill_checks.items()):
+            if entry[0] > now_ns:
+                continue
+            plan = self.plans[entry[1]]
+            order = next(x for x in plan.children if x.order_id == order_id)
+            if self.router.has_pending_order(order_id) or self.router.query_deferred(order.venue, order_id, now_ns):
+                entry[0] = now_ns + policy.query_interval_ns
+                continue
+            handled += 1
+            entry[2] += 1
+            self.realism_counters["venue_queries"] += 1
+            ts = self._next_execution_ts(now_ns)
+            status = self.router.query_order(order.venue, order_id, ts)
+            cumulative = None if status is None or status.state is None else status.venue_cumulative if status.venue_cumulative is not None else status.cumulative_filled_quantity
+            booked = self._lineage_filled(plan, order)
+            if cumulative is not None and cumulative > booked:
+                try:
+                    self._apply_venue_status(plan, order, status, ts)
+                except ValueError as exc:                                          # a closed plan that takes no late fill: on record, as the stream's own
+                    self.ledger.record("AMENDED_FILL_NOT_CONFIRMED", ts, parent_id=plan.parent_id, order_id=order_id, venue=order.venue, booked=str(booked), venue_cumulative=str(cumulative), alarm=True, why=str(exc))
+                cumulative = booked
+            if cumulative is None or cumulative < booked:
+                if entry[2] < policy.max_queries:
+                    entry[0] = ts + policy.query_interval_ns
+                    continue
+                self.realism_counters["amended_fill_not_confirmed"] = self.realism_counters.get("amended_fill_not_confirmed", 0) + 1
+                self.ledger.record("AMENDED_FILL_NOT_CONFIRMED", ts, parent_id=plan.parent_id, order_id=order_id, venue=order.venue, booked=str(booked),
+                                   venue_cumulative=None if cumulative is None else str(cumulative), alarm=True, why="unanswered" if cumulative is None else "the venue has less than we booked and hedged")
+            else:
+                self.realism_counters["amended_fill_confirmed"] = self.realism_counters.get("amended_fill_confirmed", 0) + 1
+                self.ledger.record("AMENDED_FILL_CONFIRMED", ts, parent_id=plan.parent_id, order_id=order_id, venue=order.venue, booked=str(booked))
+            self._fill_checks.pop(order_id, None)
+        return handled
+
     def lineage_remaining(self, order_id: str) -> Decimal | None:
         """What is still to be filled of the quote the order belongs to: the quote's quantity less the fills of every order of its lineage (a late fill on the old order reduces the replacement's remaining)."""
         for plan in self.plans.values():
@@ -3772,6 +3900,23 @@ class OMS:
             self._amend_query_owed[old.order_id] = [ts_ns, plan.parent_id, new.order_id, why]
             self.realism_counters["amend_queries_owed"] = self.realism_counters.get("amend_queries_owed", 0) + 1
 
+    def gateway_answered(self, now_ns: int) -> None:
+        """12 Dec C3: a venue query made by the order gateway has its answer: the deadline that asked is due now, so the normal path (check_order_deadlines, _check_amend_queries) reads it."""
+        answers = self.router.gateway["answers"] if self.router.gateway is not None else {}
+        for order_id in self._gateway_owed & self._report_deadlines.keys():        # 13 Dec: an answer came in: the question such an order owes is tried again now (it waits again, until the next answer, if its own request is still out)
+            self._report_deadlines[order_id][0] = now_ns
+        self._gateway_owed.clear()
+        for order_id in list(answers):
+            asked = [entry for old_id, entry in self._amend_query_owed.items() if order_id in (old_id, entry[2])]
+            if order_id in self._report_deadlines:
+                asked.append(self._report_deadlines[order_id])
+            if order_id in self._fill_checks:
+                asked.append(self._fill_checks[order_id])
+            for entry in asked:
+                entry[0] = now_ns
+            if not asked:
+                del answers[order_id]                                             # settled meanwhile (a stream message): the answer is not kept for a later question
+
     def amend_query_owed(self, order_id: str) -> bool:
         """True while the quote this order belongs to (any order of its amend lineage) owes the venue query after an amend timeout: no new decision may be taken on it."""
         if not self._amend_query_owed:
@@ -3796,6 +3941,13 @@ class OMS:
                 entry[0] = now_ns + interval
                 self.realism_counters["amend_query_waits_in_flight"] = self.realism_counters.get("amend_query_waits_in_flight", 0) + 1
                 continue
+            if self.router.query_deferred(old.venue, old_id, now_ns):            # 12 Dec C3: as in check_order_deadlines
+                entry[0] = now_ns + interval
+                continue
+            ask_new = next((x for x in plan.children if x.order_id == entry[2]), None) if plan.parent_id in self._quote_plans else None
+            if ask_new is not None and self.router.gateway is not None and self.router.query_deferred(ask_new.venue, ask_new.order_id, now_ns):
+                entry[0] = now_ns + interval                                       # pairing none: the replacement's answer may be read below, so both are in hand before the old order's is used
+                continue
             handled += 1
             self.realism_counters["venue_queries"] += 1
             query_ts = self._next_execution_ts(now_ns)
@@ -3808,6 +3960,8 @@ class OMS:
                 self.realism_counters["amend_query_unanswered"] = self.realism_counters.get("amend_query_unanswered", 0) + 1
                 continue
             self._amend_query_owed.pop(old_id, None)
+            if self.router.gateway is not None and not (plan.parent_id in self._quote_plans):
+                self.router.gateway["answers"].pop(entry[2], None)
             self._requery_orders.discard(old_id)
             if old.state not in TERMINAL_ORDER_STATES or status.state is not None:
                 self._apply_venue_status(plan, old, status, query_ts)
@@ -3831,6 +3985,9 @@ class OMS:
         self.ledger.record("AMEND_CONFIRMED", ts_ns, parent_id=plan.parent_id, order_id=old.order_id, replacement_order_id=new.order_id, venue=old.venue, old_price=str(old.limit_price), new_price=str(new_price),
                            queue_position="LOST (any price amend is modelled as a loss of queue place: conservative)")
         old.amend_to_price = None
+        if self.router.gateway is not None:                                   # 13 Dec (C3): a question about the replaced order that has not gone out: its answer would be for a closed order, and it would hold the reserved connection
+            items = self.router.gateway["items"]
+            items[:] = [it for it in items if not (it["kind"] == "QUERY" and it["order_id"] == old.order_id and it["sent_perf_ns"] is None)]
         spec = self._hedge_specs.get(plan.parent_id)
         if spec is not None and spec["maker_order_id"] == old.order_id:        # the head of the quote moves to the replacement BEFORE the old order is closed, so the plan never reads a cancelled maker
             spec["maker_order_id"] = new.order_id
@@ -3846,12 +4003,15 @@ class OMS:
                 cumulative_filled_quantity=old.filled_quantity, average_price=old.average_price, reason=f"replaced by {new.order_id}",
             ))
 
+    REFUSED_AMEND_REPORT_TURN_NS = 50_000_000                                  # ASSUMED (13 Dec, oms.stream_amended_fills only): from the start of the step that sent the amend; the request itself is inside it. A lost report is asked about this much later
+
     def _amend_failed(self, plan: ParentPlan, old: ChildOrder, new: ChildOrder, ts_ns: int, reason: str) -> None:
         self.ledger.record("AMEND_REJECTED", ts_ns, parent_id=plan.parent_id, order_id=old.order_id, replacement_order_id=new.order_id, venue=old.venue, reason=reason,
                            effective_price=str(old.limit_price), requested_price=str(old.amend_to_price))
         old.amend_to_price = None
         if old.state not in TERMINAL_ORDER_STATES:
-            self._watch_order(old, ts_ns, immediate=True, count_unknown=False)      # the old order is queried (it may have filled, or been cancelled, with the report still travelling); no blind second order, no assumption
+            turn = self.REFUSED_AMEND_REPORT_TURN_NS if old.venue in self.stream_amended_fills else 0      # 13 Dec: a venue refuses an amend mostly because the quote has just filled: its fill report goes first
+            self._watch_order(old, ts_ns + turn, immediate=True, count_unknown=False)      # the old order is queried (it may have filled, or been cancelled, with the report still travelling); no blind second order, no assumption
 
     def _lineage_guard(self, plan: ParentPlan, order: ChildOrder, ts_ns: int) -> None:
         members = self._lineage_members(plan, order)
@@ -3902,14 +4062,22 @@ class OMS:
 
     def owe_venue_query(self, order: ChildOrder, now_ns: int) -> None:
         """Owner 23 Nov (private streams): an immediate venue query for this order (a stream reconnect, or a stream message the router will not apply). Not counted as an unknown-state order."""
+        if self.router.question_out(order.order_id):
+            self._ask_again.add(order.order_id)
         self._watch_order(order, now_ns, immediate=True, count_unknown=False)
 
     def ingest_execution_callback(
         self, callback: ExecutionCallback, observed_ts_ns: int
     ) -> ParentPlan:
-        return self.ingest_order_update(
-            CanonicalOrderUpdate.from_callback(callback, observed_ts_ns)
-        )
+        update = CanonicalOrderUpdate.from_callback(callback, observed_ts_ns)
+        if callback.venue in self.stream_amended_fills:                        # 13 Dec: as in _apply_venue_status
+            root = ((callback.native or {}).get("response") or {}).get("venue_cumulative_filled_quantity")
+            plan = self.plans.get(callback.parent_order_id)
+            order = next((x for x in plan.children if x.order_id == callback.order_id), None) if root is not None and plan is not None else None
+            if order is not None:
+                cumulative, average = self.lineage_fill(plan, order, Decimal(str(root)), callback.average_price)
+                update = replace(update, cumulative_filled_quantity=cumulative, average_price=average)
+        return self.ingest_order_update(update)
 
     def mark_order_timed_out(
         self, parent_id: str, order_id: str, now_ns: int, reason: str = "order timeout"
@@ -4095,6 +4263,7 @@ class OMS:
                 self.ledger.record("CLOSE_NOTHING_CLOSABLE", now, parent_id=parent_id, venue=maker_venue, requested=str(requested), **close_caps)
                 return self._close_without_exposure(plan, now, PlanState.REJECTED, "close_nothing_closable")
             self._close_alloc[parent_id] = [[pid, q] for pid, q in close_alloc]
+            self._pair_touch(parent_id)
             self.close_stats["reserved"] += 1
             if reserved_total < requested:
                 self.close_stats["capped"] += 1
@@ -4748,8 +4917,71 @@ class OMS:
             out[venue] = used
         return out
 
-    def pair_positions(self, instrument_id: str) -> dict[str, dict[str, Decimal]]:
-        """F05: every open pair's signed leg per venue: its entry plan's own fills, less what closing plans have closed of it (their fills, allocated in order)."""
+    def _pair_touch(self, pid: str) -> None:
+        """14 Dec (oms.pair_positions): something that can change a pair's legs or an outstanding reservation happened on plan `pid`; _pair_sync works it out again at the next read."""
+        if self._pair_dirty is not None:
+            self._pair_dirty[pid] = None
+
+    def _pair_sync(self) -> None:
+        """14 Dec (oms.pair_positions incremental | check): bring the kept legs up to date. Only the plans touched since the last read are added up again, each from its own fills with the same functions as
+        `recompute`; a pair closed on both venues is dropped and comes back when a late fill or a correction touches it. Nothing kept here is ever saved: after a restart the first read starts from the plans."""
+        if self._pair_dirty is not None and not self._pair_dirty:
+            return
+        touched = list(self.plans) if self._pair_dirty is None else [pid for pid in self._pair_dirty if pid in self.plans]
+        self._pair_dirty = {}
+        pairs: dict[str, None] = {}
+        for pid in touched:
+            plan = self.plans[pid]
+            self._pair_seq.setdefault(pid, len(self._pair_seq))
+            if pid not in self._close_alloc:
+                if self._is_entry_pair(plan):
+                    pairs[pid] = None
+                continue
+            consumed = self._close_consumed(pid)
+            self._pair_used[pid] = (consumed, {v: Decimal("1") if self._signed_fills(plan, v) > 0 else Decimal("-1") for v in consumed})
+            if plan.state == PlanState.CLOSED:
+                self._pair_open_closes.pop(pid, None)
+            else:
+                self._pair_open_closes[pid] = None
+            for pair, _ in self._close_alloc[pid]:
+                self._pair_closers.setdefault(pair, {})[pid] = None
+                pairs[pair] = None
+        for pid in pairs:
+            plan = self.plans.get(pid)
+            if plan is None or not self._is_entry_pair(plan):
+                continue
+            instrument_id = plan.opportunity.instrument_id
+            row = {v: self._signed_fills(plan, v) for v in (plan.opportunity.buy_venue, plan.opportunity.sell_venue)}
+            if any(row.values()):
+                for cid in self._pair_closers.get(pid, ()):
+                    if self.plans[cid].opportunity.instrument_id != instrument_id:
+                        continue
+                    consumed, signs = self._pair_used[cid]
+                    for venue, used in consumed.items():
+                        for (pair, _), take in zip(self._close_alloc[cid], used):
+                            if take and pair == pid:
+                                row[venue] = row.get(venue, Decimal("0")) + signs[venue] * take
+            if any(row.values()):
+                self._pair_net.setdefault(instrument_id, {})[pid] = row
+            else:
+                self._pair_net.get(instrument_id, {}).pop(pid, None)
+
+    def _pair_checked(self, what: str, kept: dict, fresh: dict) -> dict:
+        """14 Dec (oms.pair_positions check): the kept answer against today's sums: same entries, same order, same decimals. A difference stops the run. Returns today's answer."""
+        self.pair_checks += 1
+        shown = [[(k, {v: str(q) for v, q in sorted(x.items())} if isinstance(x, dict) else str(x)) for k, x in d.items()] for d in (kept, fresh)]
+        if shown[0] != shown[1]:
+            raise RuntimeError(f"oms.pair_positions check: {what} differs at read {self.pair_checks}: kept {shown[0]}, from the fills {shown[1]}")
+        return fresh
+
+    def pair_positions(self, instrument_id: str, *, fresh: bool = False) -> dict[str, dict[str, Decimal]]:
+        """F05: every open pair's signed leg per venue: its entry plan's own fills, less what closing plans have closed of it (their fills, allocated in order).
+        14 Dec (oms.pair_positions, OFF): incremental = from the kept legs; check = both, compared. `fresh` = always from the fills."""
+        if not fresh and self.residual_policy.pair_positions != "recompute":
+            self._pair_sync()
+            net = self._pair_net.get(instrument_id, {})
+            kept = {pid: dict(net[pid]) for pid in sorted(net, key=self._pair_seq.__getitem__)}
+            return kept if self.residual_policy.pair_positions == "incremental" else self._pair_checked("pair_positions", kept, self.pair_positions(instrument_id, fresh=True))
         legs: dict[str, dict[str, Decimal]] = {}
         for pid, plan in self.plans.items():
             if plan.opportunity.instrument_id == instrument_id and self._is_entry_pair(plan):
@@ -4767,19 +4999,22 @@ class OMS:
                         legs[pid][venue] = legs[pid].get(venue, Decimal("0")) + sign * take
         return {pid: row for pid, row in legs.items() if any(row.values())}          # a pair closed on both venues is gone
 
-    def close_outstanding(self) -> dict[tuple[str, str], Decimal]:
+    def close_outstanding(self, *, fresh: bool = False) -> dict[tuple[str, str], Decimal]:
         """F05: reserved and not yet used, per (pair id, venue), over the closing plans that are still open (a closed plan has released what it did not use)."""
+        kept = not fresh and self.residual_policy.pair_positions != "recompute"           # 14 Dec (OFF): only the closing plans still open are walked, and what their fills used is kept
+        if kept:
+            self._pair_sync()
         out: dict[tuple[str, str], Decimal] = {}
-        for cid, alloc in self._close_alloc.items():
+        for cid, alloc in self._close_alloc.items() if not kept else [(c, self._close_alloc[c]) for c in sorted(self._pair_open_closes, key=self._pair_seq.__getitem__)]:
             cplan = self.plans.get(cid)
             if cplan is None or cplan.state == PlanState.CLOSED:
                 continue
-            consumed = self._close_consumed(cid)
+            consumed = self._pair_used[cid][0] if kept else self._close_consumed(cid)
             for venue in (cplan.opportunity.buy_venue, cplan.opportunity.sell_venue):
                 used = consumed.get(venue, [Decimal("0")] * len(alloc))
                 for (pid, q), take in zip(alloc, used):
                     out[(pid, venue)] = out.get((pid, venue), Decimal("0")) + max(Decimal("0"), q - take)
-        return out
+        return self._pair_checked("close_outstanding", out, self.close_outstanding(fresh=True)) if kept and self.residual_policy.pair_positions == "check" else out
 
     def _close_allocate(self, maker_venue: str, hedge_venue: str, instrument_id: str, side: Side, requested: Decimal) -> tuple[list[tuple[str, Decimal]], dict[str, str]]:
         """F05 (a): which pairs a closing quote of `side` on `maker_venue` closes, oldest first (ASSUMED), each at most its closable quantity on BOTH venues, in total at most the ledger position on each venue
@@ -6025,10 +6260,11 @@ class OMS:
         vol_bps = 0.0
         if policy.vol_k > 0:
             vol_bps = policy.vol_k * float(self.hedge_short_vol_bps(spec["venue"], ts_ns) if self.hedge_short_vol_bps is not None else 0.0) * policy.latency_s ** 0.5
-        if fallback or deepest is None:
+        lag_bps = self._lag_allowance_bps() if getattr(self, "_hedge_lag_now", None) else 0.0                        # 12 Dec C4b: 0 unless the switch is on and the hedge venue's book is behind; inside the same absolute limit
+        if (fallback or deepest is None) and not lag_bps:
             cap, binds = hedge_cap_on_grid(side.value, touch, policy.touch_slack_bps, tick), False
         else:
-            cap, binds = hedge_cap_size_aware(side.value, touch, deepest, policy.touch_slack_bps, vol_bps, policy.max_slip_bps, tick)
+            cap, binds = hedge_cap_size_aware(side.value, touch, touch if fallback or deepest is None else deepest, policy.touch_slack_bps, vol_bps + lag_bps, policy.max_slip_bps, tick)
         if not record:                                            # a dry run (the dust sendability check): the same cap, no counter and no ledger event
             return cap
         if binds:
@@ -6046,6 +6282,13 @@ class OMS:
             fallback="touch_slack: the view book holds no depth beyond the touch" if fallback else "", book="view", **({"depth_short": bool(short)} if flag else {}),
         )
         return cap
+
+    def _lag_allowance_bps(self) -> float:
+        """C4b: the fitted drift quantile for the lag left when this hedge's cap is taken: the first table row at or above the lag; beyond the table, its absolute limit (the caller bounds it)."""
+        now = self._hedge_lag_now
+        if now is None or not now.get("lag_ns"):
+            return 0.0
+        return next((bps for lag, bps in self.hedge_lag_cap["table"] if now["lag_ns"] <= lag), float(self.hedge_policy.max_slip_bps))
 
     def _dynamic_cap(self, plan, chain, spec, touch: Decimal, qty: Decimal, ts_ns: int, attempt: int, record: bool = True) -> Decimal:
         """Cap rule dynamic (Phase 3 C1 mechanism): the fitted table's quantile for the hedge size, bounded by max_slip_bps, re-taken from the current touch on every attempt. A size beyond the table
@@ -6080,7 +6323,11 @@ class OMS:
                 filled, vwap = book.walk(spec["side"], qty, Decimal("Infinity") if spec["side"] == Side.BUY else Decimal("0"))
                 if filled >= qty and vwap > 0:
                     basis = vwap
-            cap = hedge_cap_on_grid(spec["side"].value, basis, self.hedge_policy.touch_slack_bps, self.instruments.get(spec["venue"], spec["instrument_id"]).tick_size)
+            lag_bps = self._lag_allowance_bps() if getattr(self, "_hedge_lag_now", None) else 0.0                  # 12 Dec C4b: as in _size_aware_cap
+            if lag_bps:
+                cap, _binds = hedge_cap_size_aware(spec["side"].value, touch, basis, self.hedge_policy.touch_slack_bps, lag_bps, self.hedge_policy.max_slip_bps, tick)
+            else:
+                cap = hedge_cap_on_grid(spec["side"].value, basis, self.hedge_policy.touch_slack_bps, self.instruments.get(spec["venue"], spec["instrument_id"]).tick_size)
         planned = self._chain_plan.get(chain.chain_id) if (self._chain_plan and chain is not None) else None
         if planned is not None:                                   # Step 7e (enforce, TEST profiles only): the plan's price cap, tighten only; a plan cap looser than the rule's changes nothing
             cap = min(cap, planned) if spec["side"] == Side.BUY else max(cap, planned)
@@ -6111,7 +6358,11 @@ class OMS:
     def _hedge_try_dispatch(self, plan: ParentPlan, spec: dict[str, Any], chain: HedgeLifecycle, ts_ns: int) -> bool:
         spec = self._chain_spec(spec, chain)                                      # D4: a split piece hedges on its own venue (read-only view; nothing below writes the spec)
         reason = self._hedge_dispatch_refusal(spec, ts_ns)
+        if reason is None and self.hedge_lag_cap is not None and self.hedge_book_refresh is not None:
+            self._hedge_lag_now = self.hedge_book_refresh(spec["venue"], self.hedge_lag_cap["budget_ns"])          # 12 Dec C4b: before the cap: book updates only, bounded; the hedge goes out whatever it says
+            reason = self._hedge_dispatch_refusal(spec, ts_ns)                     # 13 Dec: the refresh stops before a frame that breaks the book; should one break it all the same, the hedge waits for the book, it is not made and refused
         if reason is not None:
+            self._hedge_lag_now = None
             if self._hedge_held.get(chain.chain_id) != reason:
                 self._hedge_held[chain.chain_id] = reason
                 self.realism_counters["hedge_dispatch_held"] = self.realism_counters.get("hedge_dispatch_held", 0) + 1
@@ -6124,7 +6375,13 @@ class OMS:
         done = sum((o.filled_quantity for o in plan.children if o.order_id in self._chain_children[chain.chain_id]), Decimal("0"))
         qty = Decimal(str(chain.exposure_qty)) - done
         attempt = len(self._chain_children[chain.chain_id])
-        cap = self._hedge_cap_value(plan, chain, spec, book, touch, qty, ts_ns, attempt)
+        try:
+            cap = self._hedge_cap_value(plan, chain, spec, book, touch, qty, ts_ns, attempt)
+            if self._hedge_lag_now is not None and (self._hedge_lag_now["applied"] or self._hedge_lag_now["lag_ns"]):
+                self.ledger.record("HEDGE_LAG_CAP", ts_ns, parent_id=plan.parent_id, chain_id=chain.chain_id, venue=spec["venue"], attempt=attempt, frames_applied=self._hedge_lag_now["applied"],
+                                   lag_left_ns=self._hedge_lag_now["lag_ns"], spent_ns=self._hedge_lag_now["spent_ns"], allowance_bps=self._lag_allowance_bps(), cap=str(cap))
+        finally:
+            self._hedge_lag_now = None
         if touch_past_planned:
             # Track A (owner 11 Nov): the old name, HEDGE_CAP_BREACH_AT_DISPATCH, read like a breach of the order's price cap. It is not: the cap of the child that is sent (`child_cap`) is always taken from the CURRENT touch and
             # is never breached. What this records is that by dispatch time the market had moved past the hedge price the opportunity PLANNED (`planned_limit`). The hedge reduces exposure just taken, so it is still sent
@@ -6160,6 +6417,8 @@ class OMS:
                 self.stage_hook("hedge_fill_to_submit_ns", time.perf_counter_ns() - wall0)
             else:
                 self.hedge_path_deferred += 1
+        if self.contention_hook is not None:
+            self.contention_hook(plan, chain, child, attempt, ts_ns)
         self._hedge_dispatching += 1
         if self._chain_plan_record:                               # Step 7b: this chain's plan choice, read by the session's route inputs while its first child is routed
             self.hedge_plan_now = self._chain_plan_record.pop(chain.chain_id, None)

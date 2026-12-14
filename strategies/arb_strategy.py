@@ -2038,6 +2038,23 @@ class ArbSessionStrategy:
                     out.append(q)
         return gone + out
 
+    def quote_still_valid(self, request, now_ns: int, books: dict) -> str | None:
+        """12 Dec C3 (oms.order_gateway): a quote or amend that waited for its connection, just before it is sent: why it should no longer rest, or None. The rules of quotes_to_withdraw."""
+        feed = self._feed_name.get(request.venue)
+        plan = self.oms.plans.get(request.parent_order_id)
+        if feed is None or plan is None or self._parent_rules(plan):
+            return None
+        child = next((c for c in plan.children if c.order_id == request.order_id), None)
+        if child is None or self._withdraw_exempt(plan, child):
+            return None
+        floats = self._floats(books, now_ns / 1_000_000_000) if self.strategy.config.quote_withdraw else None
+        if floats is None:
+            return None
+        named = self._hedge_feed_of(plan, child)
+        valid, _net, why = self.strategy.quote_validity(feed, child.side.value.lower(), float(request.price), float(child.quantity - child.filled_quantity), floats, now_ns / 1_000_000_000,
+                                                        **({"states": self.states} if self.strategy.config.stale_quote_rule != "off" else {}), **({"hedge_venue": named} if named is not None else {}))
+        return None if valid else f"quote_no_longer_valid:{why}"
+
     def _hidden_feeds(self) -> frozenset:
         """Step 7: the feed names of the venues the session hides (book_gate_rule valid_pair). Empty when the hook is not set (the switch off)."""
         hook = getattr(self, "hidden_venues", None)              # (a wrapper built without __init__, as some tests do: nothing hidden)

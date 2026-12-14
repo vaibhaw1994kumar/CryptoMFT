@@ -20,7 +20,8 @@ Dedupe rule (the OMS reducer holds it; this module only gives each message a sta
       quantity twice, never lowers a fee and never flips its sign: a venue fee of the other sign is recorded, VENUE_FEE_SIGN_CONFLICT). Binance's stream gives a per-trade commission only: not used
       (the account's rate, as on the query path). The order of Bybit's order and execution topics is UNVERIFIED; the fee does not depend on it.
 Doorbell rule (fail safe): a message this module cannot apply with certainty is NOT applied; the order is owed an immediate REST query (the tested path decides):
-    an order of an amend lineage (the venue keeps the ROOT client id across an amend; its cumulative spans the old and the new order), an unmapped status, a cumulative above the order's quantity,
+    an order of an amend lineage (the venue keeps the ROOT client id across an amend; its cumulative spans the old and the new order; with oms.stream_amended_fills, 13 Dec, OFF: only when the fill
+    does not fit our own record, see _amended_fill), an unmapped status, a cumulative above the order's quantity,
     and any update the reducer refuses. A client id no OMS order has (another session's or a manual order on the same account) is counted and never ingested (the reducer would kill-switch on it).
 Gap rule
     The stream is UP only after the venue accepted the login and the subscription (Binance: the socket on a fresh listenKey; it has no acknowledgement). Any drop (close, error, a pong missing, an auth or
@@ -39,7 +40,7 @@ import asyncio
 import hashlib
 import hmac
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal, InvalidOperation
 from typing import Any, Callable
 from urllib.parse import urlparse
@@ -357,6 +358,20 @@ class PrivateStreamRouter:
                      queries_owed=len(live), plan_closed=plan.state == PlanState.CLOSED, alarm=plan.state == PlanState.CLOSED)
         return 0
 
+    def _amended_fill(self, plan, order, msg: StreamOrderMsg):
+        """13 Dec (oms.stream_amended_fills, OFF): (the order of the lineage that takes this fill, the message in that order's own figures), or None: the venue is asked first, as before. Only a fill
+        message whose cumulative and average fit what the whole quote has booked is taken (OMS.stream_lineage_fill). The message's fee covers the whole venue order: it is passed on only when no other
+        order of the quote has a fill; else the account's rate applies, as on the query path."""
+        ended = msg.status.lower() == "filled"
+        if not ended and msg.status != "PartiallyFilled":
+            return None
+        taken = self.oms.stream_lineage_fill(plan, order, msg.cum_qty, msg.avg_price, ended)
+        if taken is None:
+            return None
+        head, own, price = taken
+        alone = not any(x.filled_quantity for x in self.oms._lineage_members(plan, head) if x is not head)
+        return head, replace(msg, cum_qty=own, avg_price=price, fee=msg.fee if alone else Decimal("0"))
+
     def _apply_order(self, venue: str, msg: StreamOrderMsg, now_ns: int) -> int:
         hit = self._lookup(venue, msg.client_id) if msg.client_id else None
         if hit is None:
@@ -364,8 +379,15 @@ class PrivateStreamRouter:
             self._record("PRIVATE_STREAM_UNKNOWN_ORDER", now_ns, venue=venue, native_status=msg.status)
             return 0
         plan, order = hit
-        if self.oms._lineage_of.get(order.order_id) or order.replaces_order_id:
-            return self._doorbell(plan, order, venue, "amend_lineage", now_ns, msg.status)
+        amended = bool(self.oms._lineage_of.get(order.order_id) or order.replaces_order_id)
+        if amended:
+            if msg.status in ("New", "PartiallyFilled", "Filled") and self.oms.amended_fill_known(plan, order) and msg.cum_qty == self.oms._lineage_filled(plan, order):
+                self._count("amended_quote_nothing_new")      # 13 Dec: the venue shows what is booked already: no question, it would hold the loop in front of a fill report behind it
+                return 0
+            taken = self._amended_fill(plan, order, msg)
+            if taken is None:
+                return self._doorbell(plan, order, venue, "amend_lineage", now_ns, msg.status)
+            order, msg = taken
         try:
             # K3B (28 Nov): for OKX, an order the OMS already holds as ended (our REST cancel confirmed, or the submit's settle saw the venue end it) is not "a cancel we did not ask for": its late
             # `canceled` push is the venue confirming what REST said (else every normal OKX withdrawal would alarm). Bybit and Binance keep the old rule (CANCEL_PENDING only).
@@ -391,6 +413,11 @@ class PrivateStreamRouter:
         except ValueError:
             return self._doorbell(plan, order, venue, "reducer_refused", now_ns, msg.status)
         self._count("applied")
+        if amended:
+            self._count("amended_fills_hedged_first")
+            self.oms.owe_fill_check(plan, order, now_ns)
+            if plan.state != PlanState.CLOSED:
+                self._doorbell(plan, order, venue, "amended_fill_booked", now_ns, msg.status)          # the venue still confirms: every live order of the quote is asked, as before, now after the hedge
         if mapped.label == "stp_cancel" and order.order_id not in self.oms.self_trade_expired:     # D9 (owner 5 Dec): the venue's self-trade expiry (venue_semantics_perp label stp_cancel), once per order
             self.oms.self_trade_expired.add(order.order_id)
             self.oms.realism_counters["self_trade_expired"] = self.oms.realism_counters.get("self_trade_expired", 0) + 1

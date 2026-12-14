@@ -74,6 +74,7 @@ class FeedHealthMonitor:
         self.transition_count = 0
         self.own_lag_active = False
         self.own_lag_episodes = 0
+        self.own_lag_book_ns: dict[str, int] = {}              # 12 Dec C2: per venue, the own lag of the last book message handled (arrival to processing)
 
     # -- inputs ---------------------------------------------------------------------------------------------------------------------------------------
     def observe(self, venue: str, instrument_id: str, stream: str, *, receive_ts_ns: int, now_ns: int, corrected_delay_ns: int | None, check_silence: bool = True) -> list[dict[str, Any]]:
@@ -103,6 +104,8 @@ class FeedHealthMonitor:
         lag = now_ns - receive_ts_ns
         if lag > 0:
             r.own_lag_max_ns = max(r.own_lag_max_ns, lag)
+        if stream == "book":
+            self.own_lag_book_ns[venue] = max(0, lag)
         lagging = lag > self.policy.own_lag_ns
         if lagging:
             r.own_lag_events += 1

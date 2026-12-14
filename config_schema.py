@@ -113,18 +113,18 @@ SCHEMA: dict[str, Any] = {
     "oms": {
         "timeouts": {"report_timeout_ms": ANY, "query_interval_ms": ANY, "max_queries": ANY,
                      "kill_on_unresolved": ANY, "maker_ack_deadline": ANY, "cancel_owed_resends": ANY,
-                     "restart_adopt_resting_orders": ANY, "restart_never_placed_after_ms": ANY},          # restart fixes (owner 10 Dec), absent = off
+                     "restart_adopt_resting_orders": ANY, "restart_never_placed_after_ms": ANY, "stream_amended_fills": ANY},          # restart fixes (owner 10 Dec), absent = off
         "rate_limits": {"enabled": ANY, "quote_share": ANY, "quote_min_free": ANY, "poll_limited": ANY, "poll_share": ANY, "poll_min_free": ANY},
         "private_stream": {"okx_postonly_cancel_source": ANY},          # queue item 5 (owner 3 Dec, B3)
         "residual": {"max_residual_base": ANY, "max_residual_age_ms": ANY, "max_one_sided_notional": ANY,
                      "hedge_venue_priority": ANY, "max_residual_base_by_venue": ANY, "hold_new_risk_on_breach": ANY,
                      "allow_risk_reducing_under_stop": ANY, "max_unwind_attempts": ANY,
                      "unwind_price_slippage_bps": ANY, "unwind_urgency": ANY, "kill_after_ms": ANY,
-                     "unwind_no_venue_alarm": ANY, "aggressive_unwind_band_bps": ANY, "exhausted_flatten": ANY, "events_on_change": ANY, "unwind_maker_venue_first": ANY, "unwind_leave_closable": ANY, "clock_from_venue_time": ANY, "order_purpose": ANY, "order_identity": ANY, "decision_status": ANY, "decision_notes": ANY},
+                     "unwind_no_venue_alarm": ANY, "aggressive_unwind_band_bps": ANY, "exhausted_flatten": ANY, "events_on_change": ANY, "unwind_maker_venue_first": ANY, "unwind_leave_closable": ANY, "clock_from_venue_time": ANY, "order_purpose": ANY, "order_identity": ANY, "pair_positions": ANY, "decision_status": ANY, "decision_notes": ANY},
     },
     "sor": {"route_health": ANY, "parent": ANY, "parent_max_residual_base": ANY, "parent_hedge_deadline_s": ANY, "margin": ANY, "venue_budgets": ANY, "stp": ANY, "private_account_events": ANY, "route_financing": ANY,
             "self_cross_preference": ANY, "symbol_cap_usd": ANY, "route_checks": ANY, "strategy_parents": ANY, "parents": ANY, "resume_after_restart": ANY},   # resume_after_restart: 2.4 fix 1 (owner 10 Dec), absent = off   # parents: Step 13a (owner 10 Dec), several parents   # SOR AND DESK ORDER (owner 5 Dec); D9 self_cross_preference and D12 symbol_cap_usd (owner's answers 5 Dec)
-    "operations": {"alerts_outbound": ANY, "operator_control": ANY, "monitor_session_state": ANY, "economics_open_basis": ANY, "persist_stops": ANY, "lot_residual_alarm_blocks": ANY, "okx_account_tiers": ANY, "fee_normaliser": ANY, "economics_plan_tolerance": ANY, "venue_max_size_from": ANY, "testnet_three_venues": ANY, "paper_events_from_recording": ANY, "session_states": ANY, "order_verdict_record": ANY, "hedge_path_timing": ANY},   # P10 / P8 (owner 3 Dec)
+    "operations": {"alerts_outbound": ANY, "operator_control": ANY, "monitor_session_state": ANY, "economics_open_basis": ANY, "persist_stops": ANY, "lot_residual_alarm_blocks": ANY, "okx_account_tiers": ANY, "fee_normaliser": ANY, "economics_plan_tolerance": ANY, "venue_max_size_from": ANY, "testnet_three_venues": ANY, "paper_events_from_recording": ANY, "session_states": ANY, "order_verdict_record": ANY, "hedge_path_timing": ANY, "hedge_contention_record": ANY},   # P10 / P8 (owner 3 Dec)
     "book_sanity": {"max_mid_jump_bps": ANY, "max_spread_bps": ANY, "jump_confirmation_updates": ANY},
     "time": {"max_event_latency_ms": ANY, "max_feed_age_ms": ANY, "max_cross_venue_skew_ms": ANY,
              "max_host_offset_ms": ANY, "max_host_drift_ppm": ANY, "negative_latency_tolerance_ms": ANY,

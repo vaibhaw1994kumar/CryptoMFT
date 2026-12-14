@@ -109,6 +109,9 @@ class LivePaperSession:
         private_streams: list | None = None,
         owner_lease: dict | None = None,
         cancel_on_disconnect: dict | None = None,
+        order_gateway: bool = False,
+        private_first: bool = False,
+        hedge_lag_cap: dict | None = None,
         restart_acknowledgement: str | Path | None = None,
         events_from_recording: bool = False,
     ) -> None:
@@ -129,6 +132,8 @@ class LivePaperSession:
         # first order every listed venue is armed (a refusal stops the start); the ticker re-arms every refresh_s; when no re-arm has succeeded for window_s the venue has cancelled our orders
         # by itself, so the kill switch trips once (keep_risk_reducing). A session with no venue adapters (simulated) has nothing to arm: one NOT_APPLICABLE row.
         self.cancel_on_disconnect = dict(cancel_on_disconnect) if cancel_on_disconnect else None
+        self.order_gateway = bool(order_gateway) and execution_mode == ExecutionMode.VENUE_TESTNET         # 12 Dec C3 (OFF by default): real adapters only; a simulated venue already answers late
+        self.order_gateway_summary: dict | None = None
         self._cod_adapters = adapters if (cancel_on_disconnect and execution_mode != ExecutionMode.INTERNAL_PAPER) else None
         self._cod_last_ok: dict[str, int] = {}
         self._cod_next_ns = 0
@@ -163,6 +168,8 @@ class LivePaperSession:
             settings = _dc_replace(settings, arrival_stamp=True)          # owner 17 Nov (A9 fix b): book frames stamped at arrival
         if session_limits is not None and session_limits.get("trade_arrival_stamp"):
             settings = _dc_replace(settings, trade_arrival_stamp=True)    # owner 22 Nov (A1 follow-up): trade frames stamped at arrival too, observe-only
+        if session_limits is not None and session_limits.get("arrival_buffer_frames"):
+            settings = _dc_replace(settings, arrival_buffer_frames=session_limits["arrival_buffer_frames"])      # owner 12 Dec: the hard limit of the arrival queues
         if incident_capture is not None:
             settings = _dc_replace(settings, incident_capture=incident_capture)      # W2b: the profile's incident_capture block (None, the default: nothing is built)
         if (session_kwargs or {}).get("feed_health") and (session_kwargs or {})["feed_health"].get("recorder_health_block"):
@@ -348,6 +355,16 @@ class LivePaperSession:
             "w", encoding="utf-8"
         )
         self.session.timestamp_sink = self._write_row
+        self.session.feed_lag_provider = self.service.book_feed_lag            # C1 (12 Dec): read only by operations.hedge_contention_record, the own_lag actions on the hedge venue and oms.hedge_lag_cap
+        self.service.private_first = bool(private_first)                     # 12 Dec C4a (OFF by default)
+        if hedge_lag_cap is not None:                                         # 12 Dec C4b (OFF by default)
+            if not self.service.settings.arrival_stamp:
+                raise ValueError("oms.hedge_lag_cap needs arrival stamps (settings.arrival_stamp): without them the book's lag cannot be read")
+            self.session.oms.hedge_lag_cap, self.session.oms.hedge_book_refresh = hedge_lag_cap, self.service.apply_queued_book_frames
+        self.session.loop_block_hook = self.service.note_loop_block            # C2: called only with one of those switches on
+        if self.session._own_lag_hedge is not None and not settings.arrival_stamp:
+            raise ValueError("feed_health.actions.own_lag on the hedge venue's lag needs oms.session_limits.feed_arrival_stamp: without it the lag of the venue's book cannot be read")
+        self.session.wire_request_hook()                                      # after oms.hedge_lag_cap is set
         self.settings = settings
         self._open_journals(journal_stream)
         self.events: list[MarketEvent] = []
@@ -506,7 +523,8 @@ class LivePaperSession:
         from_recording = getattr(self, "events_from_recording", False)                 # a stand-in session object (tests) without the attribute: the switch is off
         if len(self._delivered_rows if from_recording else self.events) < self.max_events_in_memory:
             if from_recording:
-                self._delivered_rows.append(self.service.recorder.canonical_count)      # the row record_event wrote for this event, just before the listener ran
+                row = getattr(self.service, "deferred_canonical_row", None)            # 12 Dec C4b: an event applied inside a hedge is delivered late: its own row, not the newest
+                self._delivered_rows.append(self.service.recorder.canonical_count if row is None else row)      # the row record_event wrote for this event, just before the listener ran
             else:
                 self.events.append(event)
         else:
@@ -548,7 +566,7 @@ class LivePaperSession:
             if self.graceful_stop and self._shutdown is None:
                 self._begin_shutdown(now, "run_length_bound", stop_service=False)     # the quotes are cancelled explicitly, not left to their lifetime
         if self._shutdown is not None and self._shutdown["stop_service"] and not self.service.stop_event.is_set():
-            if (self.session.oms.live_quotes() == 0 and not self.session.oms._cancel_owed) or now >= self._shutdown["deadline_ns"]:
+            if (self.session.oms.live_quotes() == 0 and not self.session.oms._cancel_owed and self.session.router.gateway_idle()) or now >= self._shutdown["deadline_ns"]:
                 self._shutdown["drained_ts_ns"] = now
                 self._shutdown["live_quotes_at_stop"] = self.session.oms.live_quotes()
                 self.service.request_stop()
@@ -867,18 +885,33 @@ class LivePaperSession:
             await self._read_chrony(self.started_ts_ns)          # quoting starts only after a measurement exists (chrony absent: "unknown", no quote)
         if self.clock_source in ("server_time", "chrony"):
             await self._probe_clock(self.started_ts_ns)         # quoting starts only after a measurement exists
+        if self.order_gateway:
+            self.session.start_order_gateway(asyncio.get_running_loop(), self.clock_ns)
         ticker = asyncio.create_task(self._ticker())
         streams = [asyncio.create_task(c.run(self.service.stop_event, self.session)) for c in self.private_streams]
         try:
             service_summary = await self.service.run()
         finally:
             self.service.request_stop()
+            if self.order_gateway:
+                await self._stop_order_gateway()
             for task in (ticker, *streams):
                 task.cancel()
                 with suppress(asyncio.CancelledError):
                     await task
             self._release_owner_lease()
         return self.finalize(service_summary)
+
+    GATEWAY_STOP_SECONDS = 10.0                         # ASSUMED: how long the end of the session waits for requests still queued or out
+
+    async def _stop_order_gateway(self) -> None:
+        """12 Dec C3: let queued and in-flight requests finish (bounded), then close the lanes. What is left is settled by a venue query, never sent again."""
+        router = self.session.router
+        counters = router.gateway["counters"]
+        deadline = time.monotonic() + self.GATEWAY_STOP_SECONDS
+        while not router.gateway_idle() and time.monotonic() < deadline:
+            await asyncio.sleep(0.01)
+        self.order_gateway_summary = {"requests": dict(sorted(counters.items())), "left_at_stop": router.stop_gateway()}
 
     def finalize(self, service_summary: dict[str, Any]) -> dict[str, Any]:
         stopped = self.clock_ns()
@@ -965,6 +998,10 @@ class LivePaperSession:
             summary["restart_reconciliation"] = self.restart_summary()
         if self.graceful_stop:
             summary["shutdown"] = self.shutdown_summary()
+        if self.session.oms.hedge_lag_cap is not None:
+            summary["hedge_lag_cap"] = dict(self.service.lag_cap_stats)
+        if self.order_gateway_summary is not None:
+            summary["order_gateway"] = self.order_gateway_summary
         if self.session.private_stream is not None:
             summary["private_streams"] = self.session.private_stream.report()      # aggregates only
         # W1 (audit A1 1.8): in a live session the SERVICE's gate acts (it passes its verdict to the session, whose own gate is never evaluated), so the block above read INITIAL_SYNC with 0 transitions

@@ -383,6 +383,7 @@ def config_from_raw(raw: dict) -> tuple[AppConfig, dict]:
             order_identity=bool(residual_config.get("order_identity", False)),                                             # plan gap row 3, 10 Dec (OFF)
             unwind_maker_venue_first=bool(residual_config.get("unwind_maker_venue_first", False)),
             unwind_leave_closable=bool(residual_config.get("unwind_leave_closable", False)),                               # Step 8b finding, owner 7 Dec option (a) (OFF)                         # REMAINING ORDER 4 Dec, Part 1.1 (OFF)                                       # owner 3 Dec item 3
+            pair_positions=str(residual_config.get("pair_positions", "recompute")),                                        # 14 Dec (OFF = recompute)
             events_on_change=bool(residual_config.get("events_on_change", False)),                                         # coordinator queue item 4 (owner 3 Dec)
             persist_stops=bool((raw.get("operations") or {}).get("persist_stops", False)),                                 # P10 fixes 3/5 (owner 3 Dec)
             lot_residual_alarm_blocks=bool((raw.get("operations") or {}).get("lot_residual_alarm_blocks", False)),         # P10 fix 6 (owner 3 Dec)
@@ -455,6 +456,7 @@ def config_from_raw(raw: dict) -> tuple[AppConfig, dict]:
             kill_on_unresolved=bool(timeout_config.get("kill_on_unresolved", True)),
             maker_ack_deadline=bool(timeout_config.get("maker_ack_deadline", False)),
             cancel_owed_resends=int(timeout_config.get("cancel_owed_resends", 0)),
+            stream_amended_fills=tuple(str(v) for v in timeout_config.get("stream_amended_fills") or ()),          # 13 Dec: absent = off
             restart_adopt_resting_orders=bool(timeout_config.get("restart_adopt_resting_orders", False)),          # restart fixes (owner 10 Dec): absent = off
             restart_never_placed_after_ns=(int(timeout_config["restart_never_placed_after_ms"]) * 1_000_000 if timeout_config.get("restart_never_placed_after_ms") is not None else None),
         ),
@@ -554,7 +556,7 @@ REAL_ORDER_REQUIRED: tuple[RealOrderRequirement, ...] = (
 )
 
 
-SESSION_LIMIT_DEFAULT_KEYS = ("order_rate", "daily_loss_stop_usdt_per_sol_of_clip", "clock_offset", "margin_warning", "missing_marks_kill_s", "tier_table", "verify_account", "feed_arrival_stamp", "account_tier_check", "trade_arrival_stamp", "loss_stop_last_mid_s", "cancel_sweep_live_only", "loss_stop_abs_usdt")
+SESSION_LIMIT_DEFAULT_KEYS = ("order_rate", "daily_loss_stop_usdt_per_sol_of_clip", "clock_offset", "margin_warning", "missing_marks_kill_s", "tier_table", "verify_account", "feed_arrival_stamp", "account_tier_check", "trade_arrival_stamp", "loss_stop_last_mid_s", "cancel_sweep_live_only", "loss_stop_abs_usdt", "arrival_buffer_frames")
 
 
 def book_gate_rule_from_profile(profile: dict) -> str | None:
@@ -581,6 +583,51 @@ CANCEL_ON_DISCONNECT_LABELS = {
              "which this build does NOT subscribe: UNVERIFIED until a drill on an eligible account",
     "OKX": "cancel-all-after, timeOut in seconds: UNVERIFIED (docs page not read; range 10-120 s ASSUMED); a demo drill from the VM confirms it",
 }
+
+
+def order_gateway_from_profile(profile: dict) -> bool:
+    """12 Dec C3: the profile's `oms.order_gateway` (order requests made by worker threads, one reserved and one quote connection per venue); absent = False (every profile: OFF)."""
+    value = (profile.get("oms") or {}).get("order_gateway", False)
+    if not isinstance(value, bool):
+        raise ValueError(f"oms.order_gateway must be true or false, got {value!r}")
+    return value
+
+
+def stream_amended_fills_from_profile(profile: dict) -> list[str]:
+    """13 Dec: the profile's `oms.stream_amended_fills`: the venues whose private-stream fill of an amended quote is booked and hedged first, the venue asked after; absent = none (every profile: OFF)."""
+    value = (profile.get("oms") or {}).get("stream_amended_fills", [])
+    if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+        raise ValueError(f"oms.stream_amended_fills must be a list of venue names, got {value!r}")
+    return list(value)
+
+
+def private_first_from_profile(profile: dict) -> bool:
+    """12 Dec C4a: the profile's `session.private_first` (a private venue message is applied before the next market frame is processed); absent = False (every profile: OFF)."""
+    block = profile.get("session") or {}
+    if not isinstance(block, dict) or set(block) - {"private_first"}:
+        raise ValueError(f"the profile's session block takes only private_first, got {block!r}")
+    value = block.get("private_first", False)
+    if not isinstance(value, bool):
+        raise ValueError(f"session.private_first must be true or false, got {value!r}")
+    return value
+
+
+def hedge_lag_cap_from_profile(profile: dict) -> dict | None:
+    """12 Dec C4b: the profile's `oms.hedge_lag_cap`, validated; None when absent (every profile: OFF). {budget_ms: time the hedge may spend applying queued frames of its venue's book first;
+    table: [[lag_ms, bps], ...]: the fitted drift quantile by remaining lag, both columns rising; quantile and source: where the table comes from}."""
+    raw = (profile.get("oms") or {}).get("hedge_lag_cap")
+    if raw is None:
+        return None
+    num = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool) and x == x and abs(x) != float("inf")
+    if not isinstance(raw, dict) or set(raw) != {"budget_ms", "table", "quantile", "source"}:
+        raise ValueError("oms.hedge_lag_cap needs exactly budget_ms, table, quantile, source")
+    if not num(raw["budget_ms"]) or raw["budget_ms"] < 0 or not num(raw["quantile"]) or not 0 < raw["quantile"] < 1 or not str(raw["source"]).strip():
+        raise ValueError("oms.hedge_lag_cap: budget_ms >= 0, quantile between 0 and 1, and a source")
+    table = raw["table"]
+    if not isinstance(table, list) or not table or not all(isinstance(r, (list, tuple)) and len(r) == 2 and all(num(x) and x >= 0 for x in r) for r in table) \
+            or any(b[0] <= a[0] or b[1] < a[1] for a, b in zip(table, table[1:])):
+        raise ValueError("oms.hedge_lag_cap.table: [[lag_ms, bps], ...] with rising lag and bps that never fall")
+    return {"budget_ns": int(raw["budget_ms"] * 1e6), "table": tuple((float(a) * 1e6, float(b)) for a, b in table), "quantile": float(raw["quantile"]), "source": str(raw["source"])}
 
 
 def persistent_http_from_profile(profile: dict) -> bool:
@@ -699,6 +746,13 @@ def session_limits_from_profile(profile: dict, clip_base: float | None = None) -
             out["cancel_sweep_live_only"] = True
     if block.get("trade_arrival_stamp") is not None:                   # owner 22 Nov (A1 follow-up): observe-only; live feed only (a replay has no live feed), absent in every profile
         out["trade_arrival_stamp"] = bool(block["trade_arrival_stamp"])
+    if block.get("arrival_buffer_frames") is not None:                 # owner 12 Dec (concurrency additions, 2): the hard count limit of the live feed's arrival queues; absent in every profile
+        frames = block["arrival_buffer_frames"]
+        if isinstance(frames, bool) or not isinstance(frames, int) or frames < 1:
+            raise ValueError("oms.session_limits.arrival_buffer_frames must be a whole number of frames, at least 1")
+        if not (block.get("feed_arrival_stamp") or block.get("trade_arrival_stamp")):
+            raise ValueError("oms.session_limits.arrival_buffer_frames needs feed_arrival_stamp or trade_arrival_stamp: without them there is no arrival queue to limit")
+        out["arrival_buffer_frames"] = frames
     if block.get("account_tier_check") is not None:                    # F07 (owner 20 Nov): at start-up the account's effective tier must match the engine's tier table, or the session refuses
         out["account_tier_check"] = bool(block["account_tier_check"])
     va = block.get("verify_account")
@@ -727,6 +781,9 @@ def incident_capture_from_profile(profile: dict) -> dict | None:
     return incident_policy(dict(block))
 
 
+OWN_LAG_HEDGE_VENUE_ACTIONS = ("no_new_quotes_hedge_venue", "withdraw_quotes")      # 12 Dec C2: the own_lag actions that read the hedge venue's lag
+
+
 def feed_health_from_profile(profile: dict) -> dict | None:
     """W1 (owner 17 Nov): the profile's `feed_health` block, validated and normalised; None when the profile has none (every profile up to v1_10: nothing is built and nothing is written).
     The state model, the rollups and the report are OBSERVATION. The two actions are switches that are `none` unless the profile says otherwise, and each waits for an owner decision:
@@ -753,7 +810,9 @@ def feed_health_from_profile(profile: dict) -> dict | None:
         out_actions[name] = level
     # Owner decisions of 16 Nov (queue item d): which feed's DEGRADED withdraws resting quotes (any feed, or only the hedge venue's), what UNSAFE does (cancel every resting quote and pause new
     # ones), and what OWN_LAG does (no new quotes). Each default is the W1 behaviour (any / none / none), so a block without these keys acts as before.
-    for name, allowed, default in (("withdraw_quotes_scope", ("any", "hedge_venue"), "any"), ("unsafe", ("none", "cancel_quotes_and_pause"), "none"), ("own_lag", ("none", "no_new_quotes"), "none")):
+    # 12 Dec (concurrency order, C2; in no profile): own_lag no_new_quotes_hedge_venue reads the HEDGE venue's own lag instead of the last message of any feed; withdraw_quotes does the same and also
+    # withdraws the quotes resting against that venue. Both use own_lag_ms.
+    for name, allowed, default in (("withdraw_quotes_scope", ("any", "hedge_venue"), "any"), ("unsafe", ("none", "cancel_quotes_and_pause"), "none"), ("own_lag", ("none", "no_new_quotes", *OWN_LAG_HEDGE_VENUE_ACTIONS), "none")):
         value = str(actions.get(name, default))
         if value not in allowed:
             raise ValueError(f"feed_health.actions.{name} must be one of {allowed}, got {value!r}")
@@ -1165,6 +1224,7 @@ def raw_config_from_profile(
         },
         "oms": {"timeouts": {"maker_ack_deadline": bool((profile.get("oms") or {}).get("maker_ack_deadline", False)),
                              **({"cancel_owed_resends": int((profile.get("oms") or {})["cancel_owed_resends"])} if "cancel_owed_resends" in (profile.get("oms") or {}) else {}),   # owner 23 Nov: only when the profile sets it (identity)
+                             **({"stream_amended_fills": stream_amended_fills_from_profile(profile)} if "stream_amended_fills" in (profile.get("oms") or {}) else {}),   # 13 Dec: only when the profile sets it (identity)
                              **_restart_fix_timeouts(profile.get("oms") or {})},   # restart fixes (owner 10 Dec): only when the profile sets them (identity)
                 "residual": {"max_residual_base": residual_cap, "max_residual_age_ms": residual_clock, "hedge_venue_priority": priority, **({"max_residual_base_by_venue": cap_by_venue} if cap_by_venue else {}), "unwind_price_slippage_bps": str(hedge.get("unwind_band_bps", 15.0)),
                              "max_unwind_attempts": int(hedge.get("unwind_max_attempts", 3)), "hold_new_risk_on_breach": True, "kill_after_ms": KILL_AFTER_MS,
@@ -1176,6 +1236,7 @@ def raw_config_from_profile(
                              **({"order_identity": bool((profile.get("oms") or {})["order_identity"])} if "order_identity" in (profile.get("oms") or {}) else {}),   # plan gap row 3 (10 Dec): only when set (identity)
                              **({"unwind_maker_venue_first": bool((profile.get("oms") or {})["unwind_maker_venue_first"])} if "unwind_maker_venue_first" in (profile.get("oms") or {}) else {}),   # Part 1.1: only when set (identity)
                              **({"unwind_leave_closable": bool((profile.get("oms") or {})["unwind_leave_closable"])} if "unwind_leave_closable" in (profile.get("oms") or {}) else {}),   # Step 8b finding (a): only when set (identity)
+                             **({"pair_positions": str((profile.get("oms") or {})["pair_positions"])} if "pair_positions" in (profile.get("oms") or {}) else {}),   # 14 Dec: only when set (identity)
                              **({"events_on_change": bool((profile.get("oms") or {})["residual_events_on_change"])} if "residual_events_on_change" in (profile.get("oms") or {}) else {})},   # queue item 4: only when set (identity)
                 **({"rate_limits": dict((profile.get("oms") or {})["rate_limits"])} if (profile.get("oms") or {}).get("rate_limits") else {}),
                 **({"private_stream": {"okx_postonly_cancel_source": bool((profile.get("oms") or {})["okx_postonly_cancel_source"])}}

@@ -78,6 +78,7 @@ POLICY_TABLE: dict[str, tuple[str, str, str, str]] = {
     "QUOTE_HEDGE_TOUCH_STALE":        ("maintain", "stale_hedge_touch", "strategies/arb_strategy.py:quote_validity", "BUILT"),       # unmeasurable edge keeps the quote (C4 off)
     "QUOTE_HEDGE_DEPTH_SHORT":        ("maintain", "hedge_depth_unknown", "strategies/arb_strategy.py:quote_validity", "BUILT"),     # likewise
     "QUOTE_FAILS_ENTRY_CHECK":        ("cancel", "stale_rule:*", "strategies/arb_strategy.py:quote_validity", "BUILT_OFF"),         # C4 arb.stale_quote_rule entry_checks
+    "QUOTE_HEDGE_BOOK_BEHIND":        ("cancel", "feed_health:own_lag:*", "session.py:_withdraw_for_own_lag", "BUILT_OFF"),          # 12 Dec C2 feed_health.actions.own_lag withdraw_quotes
     "QUOTE_TARGET_INSIDE_BAND":       ("maintain", "inside_band", "ems/tactics/passive.py:decide_reprice", "BUILT"),
     "QUOTE_TARGET_MOVED_ADVERSE":     ("amend", "adverse_move", "ems/tactics/passive.py:decide_reprice", "BUILT"),
     "QUOTE_AT_MAX_AGE":               ("amend", "max_age", "ems/tactics/passive.py:decide_reprice", "BUILT"),                       # CANCEL_REPLACE at the current target

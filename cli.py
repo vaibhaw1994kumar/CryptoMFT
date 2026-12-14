@@ -204,6 +204,8 @@ def build_live_paper(args: argparse.Namespace) -> LivePaperSession:
     queue_simulation = {} if args.queue_sim else None
     session_kwargs, strategy_builder, incident_capture, profile_lifecycle, session_writer = None, None, None, None, None
     adapters, real_order = None, {}
+    concurrency: dict = {}                                        # 12 Dec C4: session.private_first, oms.hedge_lag_cap (OFF when absent)
+    order_gateway = False                                         # 12 Dec C3: from the profile's oms.order_gateway (OFF when absent or with no profile)
     cancel_on_disconnect = None                                   # 15 Oct item 1: from the profile's oms.cancel_on_disconnect (OFF when absent or with no profile)
     if args.strategy_setup:
         if not args.queue_sim and not testnet:
@@ -214,6 +216,8 @@ def build_live_paper(args: argparse.Namespace) -> LivePaperSession:
         session_kwargs, strategy_builder = setup["session_kwargs"], setup["strategy_builder"]
         incident_capture = setup.get("incident_capture")          # W2b: the profile's incident_capture block (None for every profile without it)
         cancel_on_disconnect = setup.get("cancel_on_disconnect")
+        order_gateway = bool(setup.get("order_gateway"))
+        concurrency = {k: setup[k] for k in ("private_first", "hedge_lag_cap") if setup.get(k)}
         profile_lifecycle = setup.get("profile_lifecycle")        # owner 21 Nov (item 3): written into paper_summary.json
         session_writer = setup.get("session_writer")              # owner 21 Nov (item 6 b): guard B's common set through the shared writer
         if testnet:
@@ -242,6 +246,8 @@ def build_live_paper(args: argparse.Namespace) -> LivePaperSession:
         incident_capture=incident_capture, profile_lifecycle=profile_lifecycle, session_writer=session_writer, **real_order,
         **({"plan_store_path": args.plan_store} if getattr(args, "plan_store", None) else {}),
         **({"owner_lease": {"path": args.owner_lease, "account": args.owner_lease_account}} if getattr(args, "owner_lease", None) else {}),
+        **concurrency,
+        **({"order_gateway": True} if order_gateway else {}),                                      # 12 Dec C3
         **({"cancel_on_disconnect": cancel_on_disconnect} if cancel_on_disconnect else {}),        # 15 Oct item 1: from the profile (OFF when absent)
         **({"restart_acknowledgement": args.restart_ack} if getattr(args, "restart_ack", None) else {}),     # owner 4 Dec: venue_testnet only (OFF when absent)
     )

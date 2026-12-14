@@ -40,6 +40,7 @@ import hashlib
 import hmac
 import json
 import ssl
+import threading
 import time
 from typing import Any, Callable
 from urllib.error import HTTPError, URLError
@@ -89,6 +90,9 @@ def _native_liquidity(native: dict[str, Any]) -> str:
     return ""
 
 
+_PER_CALL = threading.local()                           # 12 Dec C3: what one transport call keeps while it runs, per thread
+
+
 class TestnetVenueAdapter:
     """Synchronous testnet boundary translating native responses to callbacks.
 
@@ -111,29 +115,44 @@ class TestnetVenueAdapter:
     def handle(
         self, request: CanonicalOrderRequest, book: OrderBook | None
     ) -> tuple[ExecutionCallback, ...]:
+        payload = self.prepare(request)
+        sent_ts = self.clock_ns()
+        natives, error = self.call(payload)
+        return self.finish(request, natives, error, sent_ts, self.clock_ns())
+
+    # 12 Dec C3 (oms.order_gateway): `handle` in three steps, so a worker can do the middle one. prepare and finish change this adapter's state and run on the event loop; call does only the I/O.
+    def prepare(self, request: CanonicalOrderRequest) -> dict[str, Any]:
         if request.venue != self.venue:
             raise ValueError("testnet adapter venue does not match request")
         payload = request.to_dict()
         self.requests.append(payload)
         if request.action.value != "CANCEL":
             self._submits[request.order_id] = payload
-        sent_ts = self.clock_ns()
+        return payload
+
+    def call(self, payload: dict[str, Any]) -> tuple[tuple[dict[str, Any], ...], Exception | None]:
         try:
-            natives = tuple(self.transport(payload))
+            return tuple(self.transport(payload)), None
         except Exception as exc:
+            return (), exc
+
+    def finish(
+        self, request: CanonicalOrderRequest, natives: tuple[dict[str, Any], ...], error: Exception | None, sent_ts: int, response_ts: int,
+    ) -> tuple[ExecutionCallback, ...]:
+        if error is not None:
             # No answer: the order state is unknown. Returning no callbacks
             # makes the OMS query the venue at the report deadline; the
             # router's idempotency cache guarantees it is never resent.
             self.transport_errors.append({
                 "order_id": request.order_id, "action": request.action.value,
-                "ts_ns": sent_ts, "error": type(exc).__name__,
-                "message": str(exc)[:200],
+                "ts_ns": sent_ts, "error": type(error).__name__,
+                "message": str(error)[:200],
             })
             return ()
         self.timings.append({
             "order_id": request.order_id, "venue": self.venue,
             "action": request.action.value, "order_send_ts_ns": sent_ts,
-            "response_ts_ns": self.clock_ns(),
+            "response_ts_ns": response_ts,
             "events": [native.get("event_type") for native in natives],
         })
         callbacks = []
@@ -191,6 +210,7 @@ class TestnetVenueAdapter:
             reason=str(native.get("reason", "")),
             venue_ts_ns=int(native.get("event_ts_ns", 0)),
             venue_order_id=str(native.get("venue_order_id", "")),
+            venue_cumulative=Decimal(str(native["venue_cumulative_filled_quantity"])) if "venue_cumulative_filled_quantity" in native else None,
         )
 
     def account_fee_rates(self, instrument_id: str) -> tuple[Decimal, Decimal]:
@@ -340,9 +360,8 @@ class PersistentHttp:
     by a query, as for any lost answer. An HTTP error status is returned with its body, as urllib_http does."""
 
     def __init__(self) -> None:
-        import threading
-        self._conns: dict[tuple[str, str, int], Any] = {}
-        self._locks: dict[tuple[str, str, int], Any] = {}
+        self._conns: dict[tuple[str, str, int, str], Any] = {}
+        self._locks: dict[tuple[str, str, int, str], Any] = {}
         self._guard = threading.Lock()
         self._stats = {"connections_opened": 0, "requests": 0, "reused": 0, "get_retries": 0, "post_not_resent": 0}
 
@@ -357,7 +376,7 @@ class PersistentHttp:
 
     def _open(self, key):
         import http.client
-        scheme, host, port = key
+        scheme, host, port, _lane = key
         conn = (http.client.HTTPSConnection(host, port, context=verified_ssl_context()) if scheme == "https" else http.client.HTTPConnection(host, port))
         self._stats["connections_opened"] += 1
         return conn
@@ -366,10 +385,11 @@ class PersistentHttp:
         import http.client
         parsed = urlparse(url)
         scheme = parsed.scheme or "https"
-        key = (scheme, parsed.hostname or "", parsed.port or (443 if scheme == "https" else 80))
+        lane = threading.current_thread().name
+        key = (scheme, parsed.hostname or "", parsed.port or (443 if scheme == "https" else 80), lane if lane.startswith("order-gateway-") else "")      # 12 Dec C3: each lane of the order gateway keeps its own connection; every other caller shares one, as before
         target = parsed.path + (f"?{parsed.query}" if parsed.query else "")
         with self._guard:
-            lock = self._locks.setdefault(key, __import__("threading").Lock())
+            lock = self._locks.setdefault(key, threading.Lock())
         with lock:
             self._stats["requests"] += 1
             for attempt in (0, 1):
@@ -545,20 +565,37 @@ class VenueTestnetTransport:
         # original client id. replacement id -> {"root": the venue's client id, "base": the quantity the venue order had filled when the amend took effect, "since_ms": when}: a query or cancel of the
         # replacement goes to the root, and its fills are reported net of `base` (those belong to the old order in the OMS lineage; reporting them again would count them twice).
         self._aliases: dict[str, dict[str, Any]] = {}
-        self._fill_since_ms: int | None = None
+
+    # 12 Dec C3: the two values one call keeps while it runs are kept per thread: two lanes of the order gateway may be inside this transport at once. (`_aliases` is shared on purpose: an entry is
+    # written by an amend and read by a later request of the same order id, and the gateway never has two requests of one order id out at once.)
+    @property
+    def _fill_since_ms(self) -> int | None:
+        return getattr(_PER_CALL, f"since_{id(self)}", None)
+
+    @_fill_since_ms.setter
+    def _fill_since_ms(self, value: int | None) -> None:
+        setattr(_PER_CALL, f"since_{id(self)}", value)
+
+    @property
+    def _fills(self) -> dict[str, Any] | None:
+        return getattr(_PER_CALL, f"fills_{id(self)}", None)
+
+    @_fills.setter
+    def _fills(self, value: dict[str, Any] | None) -> None:
+        setattr(_PER_CALL, f"fills_{id(self)}", value)
 
     def _root(self, order_id: str) -> tuple[str, Decimal, int | None]:
         alias = self._aliases.get(order_id)
         return (order_id, Decimal("0"), None) if alias is None else (alias["root"], alias["base"], alias["since_ms"])
 
     def _net_of(self, events: tuple[dict[str, Any], ...], base: Decimal) -> tuple[dict[str, Any], ...]:
-        if not base:
-            return events
         out = []
         for event in events:
             if "cumulative_filled_quantity" in event:
-                net = max(Decimal("0"), Decimal(str(event["cumulative_filled_quantity"])) - base)
-                event = {**event, "cumulative_filled_quantity": decimal_text(net), "last_fill_quantity": decimal_text(net)}
+                event = {**event, "venue_cumulative_filled_quantity": str(event["cumulative_filled_quantity"])}      # 13 Dec: the venue's own figure beside the net one (read only with oms.stream_amended_fills)
+                if base:
+                    net = max(Decimal("0"), Decimal(str(event["cumulative_filled_quantity"])) - base)
+                    event = {**event, "cumulative_filled_quantity": decimal_text(net), "last_fill_quantity": decimal_text(net)}
             out.append(event)
         return tuple(out)
 
@@ -597,7 +634,8 @@ class VenueTestnetTransport:
             return self.submit(request, symbol, key, secret_bytes)
         if action in ("CANCEL", "QUERY"):
             field = "target_order_id" if action == "CANCEL" and request.get("target_order_id") else "order_id"
-            root, base, since_ms = self._root(str(request[field]))
+            request_id = str(request[field])
+            root, base, since_ms = self._root(request_id)
             if root != request[field]:
                 request = {**request, field: root, **({"order_id": root} if field == "target_order_id" else {})}
             self._fill_since_ms = since_ms
@@ -605,7 +643,8 @@ class VenueTestnetTransport:
                 events = self.cancel(request, symbol, key, secret_bytes) if action == "CANCEL" else self.query(request, symbol, key, secret_bytes)
             finally:
                 self._fill_since_ms = None
-            return self._net_of(events, base)
+            amended = root != request_id or any(alias["root"] == root for alias in list(self._aliases.values()))
+            return self._net_of(events, base) if amended else events
         raise ValueError(f"unsupported testnet action {action}")
 
     def submit(self, request, symbol, key, secret):  # pragma: no cover - abstract
@@ -731,7 +770,7 @@ def amend_ended_events(target_order_id: str, executed: Decimal, average: Decimal
     venue's cumulative fill (booked once by the OMS's cumulative reducer). The reason is AMEND_CROSS_ENDED ONLY when the venue's own response or order record says post-only would take liquidity
     (`cross_evidence`, quoted); otherwise the true end state with reason UNKNOWN and the fields seen."""
     reason = f"{AMEND_CROSS_ENDED}: {cross_evidence}" if cross_evidence else f"amend ended the order: reason UNKNOWN ({end_fields})"
-    fill = {"cumulative_filled_quantity": decimal_text(executed), "last_fill_quantity": decimal_text(executed), "average_price": decimal_text(average)}
+    fill = {"cumulative_filled_quantity": decimal_text(executed), "last_fill_quantity": decimal_text(executed), "average_price": decimal_text(average), "venue_cumulative_filled_quantity": decimal_text(executed)}
     return ({"event_type": "REJECTED", "reason": reason}, {"event_type": "CANCELLED", "for_order_id": target_order_id, "reason": reason, **fill})
 
 

@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field, replace
 from decimal import Decimal
 from enum import StrEnum
+from functools import partial
 import time
 import json
 from pathlib import Path
@@ -96,6 +99,10 @@ class ResidualPolicy:
     # below this venue's minimum, nothing is sent here (UNWIND_VENUE_SKIPPED remainder_not_closable) and the next venue takes the whole residual. No lower quantity that works = sent as before.
     # Not for a flatten plan (it closes where the position is). False (default) = today.
     unwind_leave_closable: bool = False
+    # 14 Dec (owner: "build the pair_positions fix"; only read with arb.close_reservation on): how the OMS answers which pairs are open and what a close may still use. recompute (default) = add up the fills of
+    # every plan of the session at every read (today: it gets slower with the session's age); incremental = keep the answers and add up again only the plans something changed on; check = both, and a
+    # difference stops the run (tests and replays).
+    pair_positions: str = "recompute"
     # Build instructions of 7 Dec, Step 1e (the 7 Dec code-gap review: the hedge clock started at local receipt): a hedge chain's deadline clock and the plan's residual clock start at the
     # venue's execution time of the maker fill when the order update carries one earlier than its receipt, else at local receipt; HEDGE_CHAIN_OPENED says which. False (default) = local receipt.
     clock_from_venue_time: bool = False
@@ -117,6 +124,8 @@ class ResidualPolicy:
     def __post_init__(self) -> None:
         if self.max_residual_base < 0:
             raise ValueError("maximum residual size must be non-negative")
+        if self.pair_positions not in ("recompute", "incremental", "check"):
+            raise ValueError(f"oms.pair_positions must be recompute, incremental or check, got {self.pair_positions!r}")
         if self.max_residual_age_ns < 0:
             raise ValueError("maximum residual age must be non-negative")
         if self.unwind_price_slippage_bps < 0:
@@ -525,8 +534,13 @@ class OrderTimeoutPolicy:
     # never_placed: a recovered order never acknowledged is queried no earlier than its send time plus this wait, and "unknown to venue" then settles its plan for the restart gate.
     restart_adopt_resting_orders: bool = False
     restart_never_placed_after_ns: int | None = None
+    # 13 Dec (profile oms.stream_amended_fills, a list of venues; absent = off): a private-stream fill of an AMENDED quote that fits our own record is booked and hedged first and the venue asked after.
+    # BYBIT only: the one venue seen to keep the order's first client id across an amend (testnet, 24 and 25 Nov). Binance and OKX are UNVERIFIED and refused.
+    stream_amended_fills: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
+        if not isinstance(self.stream_amended_fills, tuple) or set(self.stream_amended_fills) - {"BYBIT"}:
+            raise ValueError(f"oms.stream_amended_fills must be a list of venues, BYBIT only (how another venue reports an amended order is UNVERIFIED), got {self.stream_amended_fills!r}")
         if self.restart_never_placed_after_ns is not None and self.restart_never_placed_after_ns <= 0:
             raise ValueError("oms.restart_never_placed_after_s must be a number of seconds > 0 (absent = off)")
         if self.report_timeout_ns < 0 or self.query_interval_ns <= 0:
@@ -553,6 +567,8 @@ class VenueOrderStatus:
     # 8 Dec (audit finding 1, unknown order state): the fills' maker / taker flag, as a venue's trade list gives it (Binance GET /fapi/v1/userTrades "maker"; the order query itself has none).
     # "" = the answer did not say. The simulator keeps the flag of the fill reports it produced, so a fill learned only through the query is booked at the liquidity it executed at.
     liquidity: str = ""
+    # 13 Dec: an amended order on a real venue: the venue's own cumulative for its ONE order (the quantity above is net of what the order had filled before this replacement). None = not such an order.
+    venue_cumulative: Decimal | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -1072,6 +1088,10 @@ class StrategyDirectedRouter:
         self._risk_reducing_requests: set[str] = set()      # request ids whose routing instruction was risk-reducing (see _request_tier)
         # EMS01: called for every queued SUBMIT at release time; returns why it is no longer worth sending (it is then expired, not sent), or None. The OMS installs it.
         self.release_revalidator: Callable[[PendingRoute, int], str | None] | None = None
+        # Concurrency order of 12 Dec, C1 (operations.hedge_contention_record): called after every adapter call with {venue, action, order_id, tier, start_ns, end_ns, blocked_ns} on the
+        # host's perf_counter. Record only; None (the default) = nothing is read or called.
+        self.request_hook: Callable[[dict[str, Any]], None] | None = None
+        self.gateway: dict[str, Any] | None = None          # 12 Dec C3 (oms.order_gateway): see start_gateway; None (the default) = every request is made on the caller's thread, as before
 
     def route_controlled(
         self,
@@ -1390,7 +1410,7 @@ class StrategyDirectedRouter:
             )
         status.rate_limit_used += 1
         self._scoped_charge(request, instruction.created_ts_ns)
-        if self.latency_model is not None:
+        if self.latency_model is not None or self.gateway is not None:
             pending = self._send_in_flight(
                 route_id, request, books[(selected, instruction.instrument_id)],
                 tuple(checks), instruction.route_override is not None,
@@ -1421,10 +1441,12 @@ class StrategyDirectedRouter:
         book: OrderBook | None, checks: tuple[RouteCheck, ...],
         override_applied: bool, send_ts_ns: int, stage: str,
     ) -> PendingRoute:
+        if self.gateway is not None:
+            return self._gateway_enqueue(route_id, request, book, checks, override_applied, send_ts_ns)
         latency_ns = self.latency_model.draw(request.venue, stage)
         processing = getattr(self.latency_model, "processing_ns", None)         # owner 12 Nov: decision + risk processing time, 0 unless the timing block sets it (the quote path and the hedge path both come through here)
         if processing is not None:
-            latency_ns += processing(request)                                    # owner 9 Dec: the request picks the quote-path or the taker (ioc) value
+            latency_ns += processing(request, send_ts_ns) if getattr(self.latency_model, "host", None) is not None else processing(request)                                    # owner 9 Dec: the request picks the quote-path or the taker (ioc) value
         self._queue_ordinal += 1
         pending = PendingRoute(
             route_id=route_id, request=request, book=book, checks=checks,
@@ -1621,7 +1643,7 @@ class StrategyDirectedRouter:
                 "rate_limit_used": status.rate_limit_used,
                 "rate_limit_headroom": status.rate_limit_headroom,
             })
-            if self.latency_model is not None:
+            if self.latency_model is not None or self.gateway is not None:
                 self._send_in_flight(
                     pending.route_id, pending.request, pending.book,
                     pending.checks, pending.override_applied, now_ns, "entry",
@@ -1723,6 +1745,162 @@ class StrategyDirectedRouter:
                 self._schedule(stable_id("resting-fill", callback.callback_id), request, (callback,), now_ns if blackout_end is None else blackout_end)
         return len(produced)
 
+    # ---- 12 Dec C3: the order gateway (oms.order_gateway, OFF) ------------------------------------------------------------------------------------------------------------------------------
+    # Every order request of a real adapter leaves the event loop: a worker thread makes the network call and nothing else; every state change (the idempotency mark, the adapter's books, the
+    # callbacks, the OMS) stays on the loop. Two lanes per venue, one thread and one connection each: "reserved" for hedges, unwinds, cancels and queries, "quote" for quotes and their amends. A
+    # request waits while an earlier request that names the same order id is queued or out. The reply comes back as the late reports of the latency model do (_schedule, process_throttled).
+    GATEWAY_RANK = {"SUBMIT": 0, "QUERY": 1, "CANCEL": 2}             # the order inside the reserved lane: a hedge or unwind first (a Bybit cancel is 2 to 3 round trips)
+
+    def start_gateway(self, loop, clock_ns: Callable[[], int], wake: Callable[[int], None]) -> None:
+        """`loop` is the running event loop, `clock_ns` the session's clock, `wake(now_ns)` is called on the loop after each reply (the session then advances the OMS)."""
+        if self.latency_model is not None:
+            raise ValueError("oms.order_gateway is for real adapters: a router with a latency model already delivers late")
+        without = sorted(v for v, a in self.adapters.items() if not all(hasattr(a, name) for name in ("prepare", "call", "finish", "query_order")))
+        if without:
+            raise ValueError(f"oms.order_gateway: the adapter of {without} cannot be split into prepare, call and finish")
+        self.gateway = {"loop": loop, "clock_ns": clock_ns, "wake": wake, "items": [], "answers": {}, "counters": Counter(), "closed": False, "lanes": {
+            (venue, lane): {"pool": ThreadPoolExecutor(max_workers=1, thread_name_prefix=f"order-gateway-{venue}-{lane}"), "busy": None}
+            for venue in sorted(self.adapters) for lane in ("reserved", "quote")}}
+
+    def stop_gateway(self) -> dict[str, int]:
+        """No request is started any more, a reply that still comes is dropped, and the router answers on the caller's thread again (the end of the session). An order left over is settled by a venue
+        query, as after any lost answer. Returns what was left."""
+        g = self.gateway
+        if g is None:
+            return {}
+        g["closed"], self.gateway = True, None
+        left = {"queued": sum(it["sent_perf_ns"] is None for it in g["items"]), "in_flight": sum(it["sent_perf_ns"] is not None for it in g["items"])}
+        for lane in g["lanes"].values():
+            lane["pool"].shutdown(wait=False, cancel_futures=True)
+        return left
+
+    def gateway_idle(self) -> bool:
+        return self.gateway is None or not (self.gateway["items"] or self.gateway["answers"] or self._deliveries)
+
+    def _gateway_orders(self) -> list[dict[str, Any]]:
+        return [it for it in self.gateway["items"] if it["kind"] != "QUERY"] if self.gateway is not None else []
+
+    def _gateway_enqueue(
+        self, route_id: str, request: CanonicalOrderRequest, book: OrderBook | None, checks: tuple[RouteCheck, ...], override_applied: bool, now_ns: int,
+    ) -> PendingRoute:
+        g = self.gateway
+        self._validate(request)
+        self.trace.append({"record_type": "ORDER_REQUEST", "ts_ns": request.created_ts_ns, "request": request.to_dict()})
+        urgent = request.action == OrderAction.CANCEL or (not request.post_only and self._request_tier(request) != "NEW_RISK")      # a closing PostOnly quote is risk-reducing and still a quote
+        self._queue_ordinal += 1
+        pending = PendingRoute(route_id=route_id, request=request, book=book, checks=checks, override_applied=override_applied, throttle_action=ThrottleAction.IN_FLIGHT, enqueued_ts_ns=now_ns,
+                               release_ts_ns=now_ns, queue_ordinal=self._queue_ordinal, risk_reducing=urgent)
+        self._pending_by_idempotency[request.idempotency_key] = pending          # PENDING before anything can leave: the same request asked twice is suppressed from here on
+        self._requests_by_idempotency[request.idempotency_key] = request
+        if request.target_order_id is not None:                                  # a newer amend, or a cancel, of the same order: an amend still waiting is not sent
+            for old in [it for it in self._gateway_orders() if it["sent_perf_ns"] is None and it["request"].action == OrderAction.REPLACE and it["request"].target_order_id == request.target_order_id]:
+                g["items"].remove(old)
+                g["counters"]["amends_superseded"] += 1
+                self._gateway_settle(old, (self._gateway_reject(old["request"], now_ns, "superseded before it was sent"),), now_ns)
+        g["items"].append({"kind": request.action.value, "request": request, "pending": pending, "lane": (request.venue, "reserved" if urgent else "quote"),
+                           "keys": {x for x in (request.order_id, request.target_order_id) if x is not None}, "queued_perf_ns": time.perf_counter_ns(), "sent_perf_ns": None, "sent_ts_ns": None})
+        self._gateway_pump(now_ns, fresh=request)
+        return pending
+
+    @staticmethod
+    def _gateway_reject(request: CanonicalOrderRequest, now_ns: int, reason: str) -> ExecutionCallback:
+        return ExecutionCallback(schema_version="1.0.0", callback_id=f"unsent-{request.request_id}", request_id=request.request_id, order_id=request.order_id,
+                                 parent_opportunity_id=request.parent_opportunity_id, parent_order_id=request.parent_order_id, venue=request.venue, instrument_id=request.instrument_id,
+                                 event_type=ExecutionEventType.REJECTED, event_ts_ns=now_ns, reason=reason)
+
+    def _gateway_settle(self, item: dict[str, Any], callbacks: tuple[ExecutionCallback, ...], now_ns: int) -> None:
+        request = item["request"]
+        self._pending_by_idempotency.pop(request.idempotency_key, None)
+        self._results[request.idempotency_key] = callbacks
+        for callback in callbacks:
+            self.trace.append({"record_type": "EXECUTION_CALLBACK", "ts_ns": callback.event_ts_ns, "callback": callback.to_dict()})
+        self._schedule(item["pending"].route_id, request, callbacks, now_ns, fixed_latency_ns=0)
+
+    def _gateway_pump(self, now_ns: int, fresh: CanonicalOrderRequest | None = None) -> None:
+        """Give every free lane its next request. `fresh` = the request just queued: it goes out on the decision that made it; a quote that has WAITED is tested again first."""
+        g = self.gateway
+        for lane_key, lane in g["lanes"].items():
+            while lane["busy"] is None and not g["closed"]:
+                earlier: set[str] = set()
+                ready = []
+                for it in g["items"]:
+                    if it["sent_perf_ns"] is None and it["lane"] == lane_key and not (it["keys"] & earlier):
+                        ready.append(it)
+                    earlier |= it["keys"]
+                if not ready:
+                    break
+                item = min(ready, key=lambda it: self.GATEWAY_RANK.get(it["kind"], 0)) if lane_key[1] == "reserved" else ready[0]
+                request, adapter = item.get("request"), self.adapters[lane_key[0]]
+                if item["kind"] in ("SUBMIT", "REPLACE") and request is not fresh and self.release_revalidator is not None:
+                    why = self.release_revalidator(item["pending"], now_ns)
+                    if why is not None:
+                        g["items"].remove(item)
+                        g["counters"]["dropped_at_send"] += 1
+                        self._gateway_settle(item, (self._gateway_reject(request, now_ns, f"expired_at_release: {why}"),), now_ns)
+                        g["loop"].call_soon(g["wake"], now_ns)
+                        continue
+                if item["kind"] == "QUERY":
+                    call = partial(adapter.query_order, item["order_id"])
+                else:
+                    call = partial(adapter.call, adapter.prepare(request))
+                lane["busy"], item["sent_perf_ns"], item["sent_ts_ns"] = item, time.perf_counter_ns(), now_ns
+                lane["pool"].submit(self._gateway_work, g, item, call)
+
+    def _gateway_work(self, g: dict[str, Any], item: dict[str, Any], call: Callable[[], Any]) -> None:
+        """On the lane's thread: the network call, its two times, and the hand-over to the loop. It reads and changes nothing else."""
+        start = time.perf_counter_ns()
+        try:
+            out, error = call(), None
+        except Exception as exc:
+            out, error = None, exc
+        end = time.perf_counter_ns()
+        try:
+            g["loop"].call_soon_threadsafe(self._gateway_done, item, out, error, start, end)
+        except RuntimeError:
+            pass                                              # the loop has closed: the session is over, the order is settled by a query at the next start
+
+    def _gateway_done(self, item: dict[str, Any], out: Any, error: Exception | None, start: int, end: int) -> None:
+        g = self.gateway
+        if g is None:
+            return
+        now = g["clock_ns"]()
+        venue, lane = item["lane"]
+        g["lanes"][item["lane"]]["busy"] = None
+        g["items"].remove(item)
+        if item["kind"] == "QUERY":
+            g["answers"][item["order_id"]] = (out, error)
+        else:
+            request = item["request"]
+            natives, failed = out if error is None else ((), error)
+            try:
+                callbacks = self.adapters[venue].finish(request, natives, failed, item["sent_ts_ns"], now)
+            except ValueError as exc:                         # an answer of an unknown shape: no report, so the report deadline asks the venue
+                self.trace.append({"record_type": "GATEWAY_ANSWER_UNREADABLE", "ts_ns": now, "venue": venue, "order_id": request.order_id, "error": str(exc)[:200]})
+                callbacks = ()
+            self._gateway_settle(item, callbacks, now)
+        g["counters"][f"{venue}:{lane}:{item['kind']}"] += 1
+        if self.request_hook is not None:
+            self.request_hook({"venue": venue, "action": item["kind"], "order_id": item["order_id"] if item["kind"] == "QUERY" else item["request"].order_id, "lane": lane, "start_ns": start,
+                               "end_ns": end, "blocked_ns": 0, "queue_wait_ns": item["sent_perf_ns"] - item["queued_perf_ns"], "worker_start_wait_ns": start - item["sent_perf_ns"],
+                               "reply_to_loop_ns": time.perf_counter_ns() - end, "tier": "RISK_REDUCING" if lane == "reserved" else "NEW_RISK"})
+        g["wake"](now)                                            # 13 Dec: the answer is applied first (it may end a question that waits, or bring a hedge, which goes before one), then the free lane takes its next request
+        self._gateway_pump(now)
+
+    def question_out(self, order_id: str) -> bool:
+        """13 Dec: a question about this order has left (or its answer waits to be read): what the venue did after that is not in the answer."""
+        g = self.gateway
+        return g is not None and (order_id in g["answers"] or any(it["kind"] == "QUERY" and it["order_id"] == order_id and it["sent_perf_ns"] is not None for it in g["items"]))
+
+    def query_deferred(self, venue: str, order_id: str, now_ns: int) -> bool:
+        """With the gateway on: ask the venue on the reserved lane and answer True until the answer is in (then `query_order` hands it over). False = the caller asks with query_order, as before."""
+        g = self.gateway
+        if g is None or order_id in g["answers"]:
+            return False
+        if not any(it["kind"] == "QUERY" and it["order_id"] == order_id for it in g["items"]):
+            g["items"].append({"kind": "QUERY", "order_id": order_id, "lane": (venue, "reserved"), "keys": {order_id}, "queued_perf_ns": time.perf_counter_ns(), "sent_perf_ns": None, "sent_ts_ns": None})
+            self._gateway_pump(now_ns)
+        return True
+
     def query_order(
         self, venue: str, order_id: str, now_ns: int
     ) -> VenueOrderStatus | None:
@@ -1741,14 +1919,23 @@ class StrategyDirectedRouter:
             self.trace.append({"record_type": "ORDER_QUERY_FAILED", "ts_ns": now_ns, "venue": venue, "order_id": order_id, "error": "gateway down"})
             return None
         self._scoped_charge_query(venue, order_id, now_ns)
+        t0 = time.perf_counter_ns() if self.request_hook is not None else 0
         try:
-            status = query(order_id)
+            if self.gateway is not None and order_id in self.gateway["answers"]:
+                status, failed = self.gateway["answers"].pop(order_id)          # 12 Dec C3: asked on the reserved lane (query_deferred); this call only hands the answer over
+                if failed is not None:
+                    raise failed
+            else:
+                status = query(order_id)
         except Exception as exc:  # venue/transport failure is an unanswered query
             self.trace.append({
                 "record_type": "ORDER_QUERY_FAILED", "ts_ns": now_ns,
                 "venue": venue, "order_id": order_id, "error": str(exc),
             })
             return None
+        finally:
+            if self.request_hook is not None and self.gateway is None:
+                self._note_request(venue, "QUERY", order_id, "RISK_REDUCING", t0)
         self.trace.append({
             "record_type": "ORDER_QUERY_RESULT", "ts_ns": now_ns,
             "venue": venue, "order_id": order_id,
@@ -1814,14 +2001,14 @@ class StrategyDirectedRouter:
         ) or any(
             item.request.parent_order_id == parent_order_id
             for item in self._deliveries
-        )
+        ) or any(item["request"].parent_order_id == parent_order_id for item in self._gateway_orders())
 
     def has_pending_order(self, order_id: str) -> bool:
         return any(
             item.request.order_id == order_id for item in self._pending
         ) or any(
             item.callback.order_id == order_id for item in self._deliveries
-        )
+        ) or any(item["request"].order_id == order_id for item in self._gateway_orders())
 
     def cancel_pending_order(
         self, order_id: str, *, now_ns: int, reason: str
@@ -1835,7 +2022,14 @@ class StrategyDirectedRouter:
             None,
         )
         if pending is None:
-            return None
+            queued = next((it for it in self._gateway_orders() if it["sent_perf_ns"] is None and it["request"].order_id == order_id and it["request"].action != OrderAction.CANCEL), None)
+            if queued is None:
+                return None
+            self.gateway["items"].remove(queued)                  # 12 Dec C3: still waiting for its lane: it is never sent
+            self._pending_by_idempotency.pop(queued["request"].idempotency_key, None)
+            self.gateway["counters"]["cancelled_before_sending"] += 1
+            self.trace.append({"record_type": "GATEWAY_CANCELLED_UNSENT", "ts_ns": now_ns, "order_id": order_id, "venue": queued["request"].venue, "reason": reason})
+            return queued["request"]
         self._pending.remove(pending)
         self._pending_by_idempotency.pop(pending.request.idempotency_key, None)
         self.trace.append({
@@ -1858,7 +2052,7 @@ class StrategyDirectedRouter:
         duplicate = (request.idempotency_key in self._results
                      or request.idempotency_key in self._pending_by_idempotency)
         send_ts = request.created_ts_ns if duplicate else self._scoped_admit_direct(request)
-        if self.latency_model is None:
+        if self.latency_model is None and self.gateway is None:
             return self._execute(request, book, deliver=True)
         key = request.idempotency_key
         if key in self._results or key in self._pending_by_idempotency:
@@ -1993,7 +2187,10 @@ class StrategyDirectedRouter:
         )
         # An adapter that models queue position needs the time the request reached the venue, not the time it was created (the difference is the entry latency): it offers `handle_at`.
         handle_at = getattr(adapter, "handle_at", None)
+        t0 = time.perf_counter_ns() if self.request_hook is not None else 0
         callbacks = handle_at(request, book, venue_ts_ns) if handle_at is not None and venue_ts_ns is not None else adapter.handle(request, book)
+        if self.request_hook is not None:
+            self._note_request(request.venue, request.action.value, request.order_id, self._request_tier(request), t0)
         if venue_ts_ns is not None:
             callbacks = tuple(
                 replace(callback, event_ts_ns=venue_ts_ns) for callback in callbacks
@@ -2010,6 +2207,11 @@ class StrategyDirectedRouter:
             if deliver and self.callback_handler is not None:
                 self.callback_handler(callback)
         return callbacks
+
+    def _note_request(self, venue: str, action: str, order_id: str, tier: str, start_ns: int) -> None:
+        """C1: one adapter call for `request_hook`. The adapter is synchronous: the loop was blocked from its start to its end."""
+        end = time.perf_counter_ns()
+        self.request_hook({"venue": venue, "action": action, "order_id": order_id, "tier": tier, "start_ns": start_ns, "end_ns": end, "blocked_ns": end - start_ns})
 
     def _validate(self, request: CanonicalOrderRequest) -> None:
         if request.schema_version != ORDER_API_SCHEMA_VERSION:
