@@ -1484,7 +1484,9 @@ class PerPairCloseReservation(unittest.TestCase):
         again = lambda p: self.ledger.events.append({**fill(), "ledger_event_id": "again"})
         orphan = lambda p: self.ledger.events.append({**fill(), "ledger_event_id": "nobody", "fill_id": "nobody", "order_id": "nobody"})
         twice = lambda p: self.ledger.events.append(dict(fill()))
-        for name, spoil in (("nothing", lambda p: None), ("fill", spoil_fill), ("booked twice", again), ("no such order", orphan), ("same row twice", twice)):
+        other = lambda p: self.ledger.events.append(dict(next(e for e in self.ledger.events if e["event_type"] == "PLAN_STATE_TRANSITION")))
+        late = lambda p: self.ledger.events.append({**fill(), "ledger_event_id": "late", "fill_id": "late"})
+        for name, spoil in (("nothing", lambda p: None), ("fill", spoil_fill), ("booked twice", again), ("no such order", orphan), ("same row twice", twice), ("another row twice", other), ("a new fill of an untouched plan", late)):
             seen = []
             for mode in ("recompute", "incremental"):
                 with self.subTest(what=name, mode=mode), self.pair_mode(mode, "running_totals"):
@@ -1534,6 +1536,13 @@ class PerPairCloseReservation(unittest.TestCase):
         plans = [self.entry(op, "1.0", t * MS) for op, t in (("a", 1), ("b", 50), ("c", 99))]
         self.assertEqual(list(self.oms.live_plans()), [])
         self.assertEqual([[p.parent_id for p in self.oms._plans_with(plan.children[0].order_id)] for plan in plans], [[p.parent_id] for p in plans])
+        from types import SimpleNamespace
+        from crypto_stat_arb.private_stream import PrivateStreamRouter
+        order = plans[0].children[0]
+        self.oms._plan_of_order.pop(order.order_id)                      # an order the kept list does not have: every plan is searched, by the order manager and by the private stream
+        self.assertEqual([p.parent_id for p in self.oms._plans_with(order.order_id)], [plans[0].parent_id])
+        stream = SimpleNamespace(oms=self.oms, _index={}, _unknown=set())
+        self.assertIs(PrivateStreamRouter._lookup(stream, order.venue, order.order_id)[1], order)
         self.assertEqual((list(self.oms._plans_with("nobody")), self.oms.lineage_remaining(plans[0].children[0].order_id)), ([], Decimal("0")))
         chains = [next(iter(self.oms.hedge_chains[p.parent_id].values())) for p in plans]
         self.oms.hedge_chains = {p.parent_id: self.oms.hedge_chains[p.parent_id] for p in reversed(plans)}      # chains open in the order of the fills, not of the plans

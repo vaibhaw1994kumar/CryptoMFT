@@ -58,9 +58,9 @@ Each run 1,368 s (22 min 48 s), the length of the earlier run. Medians, ms, by t
 
 **The test for attempt 3, fixed before its runs:** as before, plus two rows in each mode: the work after a plain hedge's request, and a report that sends nothing. PASS = no upward trend (p at least 0.05) in all eight rows. A tenth with fewer than three messages of a kind is left out and said.
 
-## D0b, attempt 3 (14 December, core f9a7149 / outer 015f33c, Tokyo): on the loop all four rows pass
+## D0b, attempt 3 (14 December, core f9a7149 / outer 015f33c, Tokyo): PASSED, all eight rows
 
-1,368 s, live seed 41, load 0.4 at the start and 0.7 at the end, nothing else running. Median ms by tenth of the run:
+**Requests on the loop.** 1,368 s, live seed 41, load 0.4 at the start and 0.7 at the end, nothing else running. Median ms by tenth of the run:
 
 | Row | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | Test |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -68,6 +68,29 @@ Each run 1,368 s (22 min 48 s), the length of the earlier run. Medians, ms, by t
 | Plain hedge path | 7.08 | 7.39 | 7.98 | 8.09 | 7.66 | 6.92 | 7.10 | 7.38 | 7.04 | 6.91 | p 0.95, PASS |
 | After a hedge's request | 11.1 | 11.4 | 11.9 | 12.1 | 11.7 | 11.2 | 11.4 | 11.4 | 11.0 | 11.0 | p 0.89, PASS |
 | A report that sends nothing | 0.50 | 0.54 | 0.62 | 0.68 | 0.62 | 0.42 | 0.55 | 0.40 | 0.58 | 0.60 | p 0.57, PASS |
+
+**Requests through the gateway.** Same part, length and seed; load 0.7 at the start and 0.6 at the end. It quoted to the end of the part (last hedge at second 1,360; two refused opening quotes, neither stopped it this time).
+
+| Row | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | Test |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Book message | 2.51 | 2.36 | 2.66 | 2.39 | 2.63 | 2.35 | 2.50 | 2.54 | 2.54 | 2.39 | p 0.57, PASS |
+| Plain hedge path | 7.14 | 7.41 | 8.01 | 8.08 | 7.30 | 7.10 | 7.32 | 7.41 | 7.05 | 7.30 | p 0.85, PASS |
+| After a hedge's request | 3.62 | 3.64 | 3.80 | 3.86 | 3.63 | 3.77 | 3.60 | 3.69 | 3.53 | 3.69 | p 0.76, PASS |
+| A report that sends nothing | 1.81 | 1.80 | 1.86 | 1.94 | 1.93 | 1.78 | 1.80 | 1.84 | 1.89 | 2.04 | p 0.19, PASS |
+
+In both runs every filled plan was hedged exactly (568 of 568, 582 of 582) and every book check matched.
+
+## D0d: memory clean-ups (report only)
+
+| | Loop: count, median, longest ms, total s | Gateway |
+|---|---|---|
+| Short (generation 0) | 5,229, 0.30, 11.9, 1.5 | 5,313, 0.29, 13.2, 1.5 |
+| Middle (generation 1) | 475, 1.64, 14.9, 0.8 | 483, 1.62, 16.3, 0.8 |
+| Full (generation 2) | 15, 325, **1,021**, 5.7 | 15, 270, **1,077**, 5.6 |
+
+- Together about 0.6% of the run. Most fall in book messages; they are 10% (loop) and 17% (gateway) of the time of the slowest 5% of book messages.
+- **The full ones still grow with the session**: 40 ms at second 3, about 220 at 223, 525 and 476 at 581, 1,021 and 1,077 at about 1,320. They follow what the process keeps in memory, not the pair code. While one runs the host does nothing, so a fill that arrives in it waits up to a second for its hedge.
+- D0b does not see this: it tests medians, and there are 15 in 23 minutes. Nothing was changed at the source.
 
 ## D0c: the other work that grows with the session
 
@@ -138,13 +161,19 @@ Found by a profile of minutes 1 and 2 against the last two minutes of the old 23
 - **e) The parts are not independent.** Rank correlation of "to the first request" with "the rest of the message" for a fill report: +0.94 to +0.98; within one fifth of the run, where age plays no part, still +0.62 to +0.79. The requests' own time is nearly unrelated (+0.1).
 - **f) Handling time against other things:** strongly with the number of orders so far (+0.4 to +0.9; this is the slowdown that D0 removes), weakly with seconds since a fill and with the message rate (under 0.25 in size), except for reports and answers, which are slow close to a fill.
 
-## Two rules for reading D3 and D5, fixed 14 December 03:52 UTC (one live half of the new campaign, seed 41 on the loop, had been seen, with both readings of rule 1: both pass)
+## How D3 and D5 are read (14 December; corrected the same day)
 
-1. **The recording machine's clock.** The 8 November recording was made on a machine whose clock was 78.8 ms behind the exchange's. The live half corrects for it (its rule: the clock is moved until the fastest message took 2 ms). **The replay did not:** it takes a resting fill as known at "exchange time plus the report delay", so on this recording every fill report came 35 to 70 ms after the print that caused it, at a quiet moment, while in the live half it comes with the print, at a busy one.
-   - From now on the replay gets the same correction as the live half of the same recording: the exchange's stamps are moved by the number the live half reports. Nothing else changes, no limit, no group, no time list.
-   - The reading without the correction is shown beside it, always. **The corrected one decides**, because only there do both sides see the same fill at the same moment.
-   - In the source this stays open for the owner: the replay ignores `timing.clock.host_offset_ns` on this path (`resting_fill_delivery_ns`). Recordings made on the Tokyo host have a good clock and are hardly touched.
-2. **No more lists by age.** They were there only because handling grew with the session. D0 removed the growth, so each timing file is now one list per sort of work for the whole run.
+**The replay as it is committed decides.** An earlier version of this section (commit bc00849, 03:52 UTC) made a clock-corrected reading the deciding one. That was wrong and is withdrawn:
+- it was written after one live half had been seen;
+- a clock correction is not on the owner's list of allowed fixes;
+- it lives in a helper script, not in the code under test;
+- the two readings do not agree. Fixes 1 to 3 pass as committed and fail with the correction (table in D3).
+
+**What the clock matter is.** The 8 November recording was made on a machine whose clock was 78.8 ms behind the exchange's. The live half corrects for it (the clock is moved until the fastest message took 2 ms). The replay does not: it takes a resting fill as known at "exchange time plus the report delay", so on this recording a fill report comes 35 to 70 ms after the print that caused it, at a quieter moment than in the live half. With the correction the replay's report comes at exactly the print's moment, which is not the live picture either (there it comes 0.7 to 16 ms after).
+- **Open for the owner:** the replay ignores `timing.clock.host_offset_ns` on this path (`resting_fill_delivery_ns`). Nothing was changed. Recordings made on the Tokyo host have a good clock.
+- The corrected reading is shown beside the deciding one, as information only.
+
+**Lists by age.** They were there only because handling grew with the session. Where D0b shows no growth, each timing file is one list per sort of work for the whole run. D0b has shown this for both request paths.
 
 ## D4: reuse note (before any code)
 
@@ -165,8 +194,24 @@ Found by a profile of minutes 1 and 2 against the last two minutes of the old 23
 | 3. The replay asks the exchange as often as the live code, and when the live code does | D2d: the live code asks once when an amend is confirmed, the replay never did; the question after a fill goes out after the report's own handling | `host_amend_confirmed`, called from `oms.process_throttled_routes`; nothing with `oms.stream_amended_fills` | 2 |
 | 4. Long memory clean-ups are events of their own | D0d: about 15 in 23 minutes, 40 to 1,020 ms. One of 989 ms sat in a list of 63 cancels and was drawn sixty times too often | `pauses`: rows of [seconds since the first order request, ms]; their time is moved out of the other lists, none is dropped | 3 |
 
+- **After each fix, calibration part, its own lists, one live run (seed 41) against two replays** (live median or 95% level to replay; limits 25% and 35%):
+
+| | Loop, first | Loop, soon after another | Gateway, first | Gateway, soon after another |
+|---|---|---|---|---|
+| Fix 1 | -12% / -11% | +3% / +10% | -14% / +3% | -14% / -18% |
+| Fixes 1, 2 | -14% / -12% | +3% / +9% | -17% / +6% | -11% / -18% |
+| Fixes 1 to 3 | -15% / -10% | +4% / +15% | -17% / +11% | -11% / -21% |
+| Fixes 1 to 4 | -15% / -21% | +2% / +5% | -18% / -13% | -15% / **-37%, outside** |
+| With the clock corrected (decides nothing): fix 1 | +4% / **+40%** | +14% / +15% | +6% / +21% | +1% / -7% |
+| ... 1, 2 | +3% / **+35.4%** | +14% / +34.6% | 0% / +16% | -2% / +3% |
+| ... 1 to 3 | +4% / **+46%** | +14% / +18% | +2% / +25% | -2% / +2% |
+| ... 1 to 4 | +4% / +14% | +14% / +14% | 0% / +1% | 0% / -22% |
+
+- **Fix 4 is kept although it makes the gateway's number worse** (decided 04:15 UTC, before any seed 42 run had ended). Without it a one-second clean-up is drawn again and again as if it were ordinary handling. That was hiding a real gap by accident.
+- **The real gap, measured:** with the gateway each further hedge of a burst costs 35 to 45 ms live and 20 to 27 ms in the replay. A hedge that had to wait for the one before it (72 of 582) found the venue's answer slower than usual (95% level 45 ms against 30) and that answer waited longer for the loop (mean 4.0 ms against 0.7), because the host is busy in just those moments. The replay draws both without looking at the burst. The worker's own start (mean 1.4 ms) is not in the replay at all.
+  Neither is on the owner's list of allowed fixes, so nothing was built for it.
 - **Not changed:** the order of the queue (no evidence against it), and the clean-ups at their source.
-- **Broken on purpose:** 21 breaks; 18 caught at once, the other three after three tests got one more case each.
+- **Broken on purpose:** 21 breaks; 18 caught at once, the other three after three tests got one more case each. The same was finished for the slowdown fix of core f9a7149: five of its breaks had no test. Two were covered by a test added late in that batch, three got a new case (a doubled row that is not a fill, a new fill of a plan nothing else touched, an order the kept list does not have). All are caught now; the code was right.
 - **Gates (Mac, frozen copy of the final code):** v1_18 3-hour identity 26 of 26 files; G0 PASS; 25 targeted test files pass, nothing fails (the two changed test files and the SDK pages were run again in the working tree). With `oms.running_totals` forced to `check` in 50 test files: the same six tests as before, and the known 5 ms recorder timing test, which passes when run alone.
 
 ## Added in this order (so far)
