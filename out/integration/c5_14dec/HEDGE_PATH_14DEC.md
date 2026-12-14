@@ -4,15 +4,16 @@ Order: the owner, 14 December: measure and propose only. **No trading code was w
 
 ## Result
 
-1. **On a real disk a typical hedge takes 16.7 ms from "fill report taken up" to "handed to the gateway" (95% level 23.6, 99% level 25.6).** With the files in memory, as in all our earlier Tokyo runs, it looks like 7.6 ms.
+1. **On a real disk a typical hedge takes 16.7 ms from "fill report taken up" to "handed to the gateway" (95% level 23.6, 99% level 25.6).** This is with the gateway, hedge first, `pair_positions` and `running_totals` on. With the files in memory, as in all our earlier Tokyo runs, it looks like 7.6 ms.
+   **v1_20 as it is has all of these off: 22.5 ms typical (35.5 / 51.2), growing from 17.7 to 27.9 ms in 23 minutes.**
 2. **Half of it is one thing: the order journal is saved to disk seven times, one after the other, before the hedge leaves.** About 9.0 ms of the 17.5 ms in the timed run, plus 1.7 ms to write the whole plan as text seven times. One save is needed before the send. Seven are not.
 3. **The safety checks are not the problem.** All of them together, with the reservation and the exposure check, take about 0.7 ms.
 4. **The proposals take the typical hedge from 17.5 to about 5.1 ms, and the 95% level from 24.3 to 6.3 ms.** This is worked out from the measured parts, hedge by hedge. It is not a measurement of changed code. One save instead of seven gives 9.2 ms of it.
-5. **A second wait is rarer but much longer, and none of these proposals aims at it:** about one hedge in six queues in the gateway behind another hedge, typically 84 ms with files on disk (34 ms in memory).
+5. **A second wait is rarer but much longer, and none of these proposals aims at it:** about one hedge in six queues in the gateway behind another hedge, typically 84 ms with files on disk (34 ms in memory). Proposal 1 should shorten it too, because the hedge in front also saves the journal several times when its answer is handled. By how much was not measured.
 
 ## How it was measured
 
-- Tokyo host, nothing else running. Frozen copy with core `f9a7149`. The committed core `c9020b6` differs in `oms.py` only by one line for the replay's host model.
+- Tokyo host, nothing else running. Frozen copy with core `f9a7149`. The committed core `c9020b6` differs only in the replay's host model (`simulation/timing.py`, and one call to it in `oms.py` that a live run does not make). The harness script has changed since in how it collects and lists times and in the replay settings of fix 5; these runs use neither.
 - v1_20's settings, except four that make it trade often enough to measure (clip 0.2, smallest clip 6, smallest edge -4.5 bps, no participation limit). So the number of hedges says nothing about v1_20.
 - "Gateway" runs have `oms.pair_positions` and `oms.running_totals` on, unless it says "old sums". "Today" has both off, as v1_20.
 - The 8 November recording, 1,368 seconds, seed 41, against stand-in exchanges on the same host. No order left the host, no keys.
@@ -133,7 +134,7 @@ What the loop was doing during the wait (share of all waiting):
 - The long waits are messages that themselves send orders and save the journal: one book message held the loop for 46 ms on disk, against 15 ms in memory. So fewer saves would shorten this wait too. By how much is not known.
 - Memory clean-up is rare but long, and it differs a lot between runs (up to 378 ms in the timed disk run). The shares above move with it.
 
-**Not in the tables above: hedges that queue behind another hedge.** The request of 97 of 579 hedges (17%) waited more than 1 ms in the gateway: 84 ms typical, 244 ms at the 95% level on disk. In memory 102 of 594: 34 and 97 ms. The gateway sends one request per venue at a time, and the next one waits for the answer and its handling. With them the whole way from fill to request over all hedges is 19.9 / 217 / 365 ms on disk and 10.4 / 88 / 147 ms in memory.
+**Not in the tables above: hedges that queue behind another hedge.** The request of 97 of 579 hedges (17%) waited more than 1 ms in the gateway: 84 ms typical, 244 ms at the 95% level on disk. In memory 102 of 594: 34 and 97 ms. The gateway sends one request per venue at a time, and the next one waits for the answer and its handling. Handling an answer takes 12.1 ms typical on disk and 4.2 in memory (95%: 29.6 and 9.6), so the saves lengthen this wait as well. With them the whole way from fill to request over all hedges is 19.9 / 217 / 365 ms on disk and 10.4 / 88 / 147 ms in memory.
 
 ## H3. What must come before the hedge
 
@@ -156,7 +157,7 @@ Nothing moves from the first list.
 |---|---|
 | Both cost records inside "open the chain" | That hedge's cost estimate. Nothing reads it to decide: no profile lets it choose the hedge (`plan_choice` is set in none). If that is ever on, this part moves to the first list. |
 | Shadow route and its venue state | One record of what another route would have done. |
-| Ledger rows and intent rows **to file** | The last rows of two record files. A restart rebuilds its state from the order journal, not from these files. Building the row in memory stays where it is. |
+| Ledger rows and intent rows **to file** | The last rows of two record files. A restart rebuilds its state from the order journal, not from these files. Building the row in memory stays where it is, and so does the incident rule that reads each row: it only marks a recording window and sets no stop. |
 | The profit figures inside "plan economics" | Nothing: they are worked out again at the next event. |
 
 The inputs must be kept as they were at the time of the decision (the book before our own take), or the records change. Keeping them costs a little and was not measured.
@@ -195,6 +196,7 @@ Worked out per hedge from the timed disk run (471 hedges). Typical / 95%, in ms.
 | | **What is left of the path** | **5.1 / 6.3** (99%: 7.3) | 3.3 / 4.1 (99%: 4.5) |
 
 - After proposal 1 alone the path is 8.1 / 13.7 ms on disk.
+- All of these include part of the cost of the timers (0.8 ms over the whole path on disk), so what is left is between 4.3 and 5.1 ms.
 - The profit figures of "plan economics" could save up to 0.4 ms more. How that part splits was not measured, so it is not in the total.
 - Proposal 2 takes the whole "open the chain" part as the saving. Opening the chain itself stays, but the switch test above saved slightly more (1.27 ms) than the whole part takes in memory (1.08 ms), so the figure is not too high.
 - Work moved behind the send is not gone. It still holds the loop, so the next message waits for it.
@@ -205,11 +207,16 @@ Worked out per hedge from the timed disk run (471 hedges). Typical / 95%, in ms.
 
 What would need tests before anything is trusted: a stop at each point between the booking and the send; a save that fails (disk full), where the hedge must not leave unsaved; and a fill that leads to no hedge, which must still be saved at the end of its message.
 
+**Another way to the same saving, with a different price.** The journal's database is set to force every save to the disk (`synchronous=FULL`).
+- A softer setting (`NORMAL`) writes each save but forces the disk only now and then. By the database's own rules it loses nothing when the process dies. When the whole host loses power, the last saves can be lost, a hedge's own order among them.
+- I did not measure `NORMAL`. With forcing switched off completely, one save took 0.17 ms instead of 1.5, and seven took 0.5 instead of 9.0.
+- It is a smaller change, but it weakens what "saved before the send" means. Proposal 1 does not. I do not recommend it over proposal 1. It is the owner's choice.
+
 **The owner decides which of these are built.** My recommendation: proposal 1 first and alone, measured on disk, then 2 to 4 together.
 
 ## H6. No second process
 
-I do not propose a separate hedging process or a second holder of position or risk state, as ordered. With all four proposals the floor of the present design is about 5 ms for the path, and about 7.3 ms typical from the fill's arrival to the bytes leaving (with 1.6 ms of waiting and 0.6 ms for the worker). No limit has been set that says whether that is too slow, so I do not judge it and stop here.
+I do not propose a separate hedging process or a second holder of position or risk state, as ordered. With all four proposals the floor of the present design is about 5 ms for the path (4.3 without the timers), and about 7.3 ms typical (6.5 without the timers) from the fill's arrival to the bytes leaving (with 1.6 ms of waiting and 0.6 ms for the worker). No limit has been set that says whether that is too slow, so I do not judge it and stop here.
 
 ## What else came out
 
