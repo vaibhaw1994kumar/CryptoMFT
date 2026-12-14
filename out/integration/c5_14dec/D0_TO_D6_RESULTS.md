@@ -30,3 +30,115 @@ Searched: every loop over `oms.plans`, `hedge_chains` and `ledger.events`, every
 - **Deliberate breaks:** 21 of 22 caught. The last one (a new hedge order does not mark its plan) changes nothing: a plan that gets a hedge is already in the list.
 - **Found on the way, not from this work:** the first version of the random test filled an amended quote for more than its size, and the order manager stopped with an "illegal transition" error, with the setting off too. An exchange cannot do that, so the test was corrected.
 - **Gates on the final code:** 19 targeted test files: 1,209 passed, 0 failed, 1 skipped, 6 expected failures, after the SDK pages were written again. `test_core_hedge_scenarios.py`: 182 tests. v1_18, 3 hours: 26 of 26 files the same. G0 PASS (32 pass, 0 fail). **Not run:** the full suite, G1, G3.
+
+## D3, fixed before its runs (14 December, 01:50 UTC)
+
+- **Live halves**, Tokyo, one at a time, core 92bc085 / outer 9d7b893, with the kept sums on: calibration part (8 November run 2, seconds 2 to 1370) and check part (seconds 2215 to 3265), each on the loop and through the gateway, seeds 41 and 42.
+- **Timing lists:** from seed 41 of the part named, as `host_times` gives them. **Live side of every comparison:** both seeds put together, each grouped on its own first. **Replay side:** two replays (timing seeds 7 and 8) put together, session start at the second the live half started.
+- **D3b:** each part with its own lists. **D3c:** the check part with the calibration part's lists. Rule, groups and limits of 13 December, unchanged.
+- Each live file carries the host's label, both commits, the switches, the seconds of the recording, and load and other processes at its start and end.
+
+## D0b, attempt 2 (14 December, core 92bc085 / outer 9d7b893, Tokyo, 8 cores, load 0.2 to 0.6, nothing else running): the test passes, but the fix was not complete
+
+Each run 1,368 s (22 min 48 s), the length of the earlier run. Medians, ms, by tenth of the run:
+
+| Row | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | Test |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Book message, on the loop | 2.53 | 2.39 | 2.62 | 2.41 | 2.49 | 2.17 | 2.33 | 2.29 | 2.32 | 2.28 | p 0.99, no trend |
+| Plain hedge path, on the loop | 6.96 | 7.53 | 7.97 | 8.42 | 7.63 | 7.34 | 7.75 | 8.05 | 7.47 | 7.57 | p 0.36, no trend |
+| Book message, gateway | 2.41 | 2.32 | 2.60 | 2.39 | 2.58 | 2.29 | 2.39 | 2.05 | 1.99 | 1.99 | p 1.00, no trend |
+| Plain hedge path, gateway | 7.21 | 7.48 | 8.03 | 8.47 | 7.66 | 7.39 | 7.78 | none | none | none | p 0.28 on seven tenths (see below), no trend |
+| **After a hedge's request, on the loop** (not in the test) | 11.5 | 12.6 | 13.3 | 14.1 | 14.4 | 15.3 | 15.1 | 15.7 | 15.8 | **16.3** | **grows** |
+| **A report that sends nothing, on the loop** (not in the test) | 0.6 | 0.8 | 1.1 | 1.3 | 1.4 | 1.5 | 1.5 | 1.5 | 1.8 | **1.9** | **grows** |
+
+- **Both fixed rows pass in both modes, yet two other kinds of work still grew.** So the fix was not complete, and the campaign was stopped after these two runs.
+- **Cause, found by padding a session with 1,500 finished plans and by comparing the first and last fifth of a replay function by function:** after every order update the plan's state was worked out by walking **every hedge chain of the session**; after every closed plan the check of the ledger walked every order, and the carried residual every plan; and a venue's report of an order was looked up in every plan. The first version of this file called the last three small. They were not.
+- **Fix:** the same switch, `oms.running_totals`, now keeps these up to date too. With 1,500 finished plans added, the work after a hedge is 5.2 then 5.4 ms and a report that sends nothing 0.15 then 0.17 ms (Mac, a development check, not a timing).
+- **The gateway run stopped opening quotes after 903 s.** One opening quote was refused by the risk check (`PACKAGE_RISK_REJECTED` 1). This is the known fault in the committed code that waits for the owner, not a timing matter.
+
+**The test for attempt 3, fixed before its runs:** as before, plus two rows in each mode: the work after a plain hedge's request, and a report that sends nothing. PASS = no upward trend (p at least 0.05) in all eight rows. A tenth with fewer than three messages of a kind is left out and said.
+
+## D0c: the other work that grows with the session
+
+Found by a profile of minutes 1 and 2 against the last two minutes of the old 23-minute run, and by reading every loop over plans, chains and ledger rows.
+
+| Work | Where | Now |
+|---|---|---|
+| Account state, funding sums | `ledger.recalculate_account_state`, 3.6 ms to 25.6 ms per call (profiled) | kept |
+| Exposure per strategy | `risk._exposure_values`, 3.4 to 25.6 ms | kept |
+| Check after a plan closes | `risk.reconcile`, 13 to 104 ms (it did the first two again and read every row for a test that is mostly off) | kept, and the read is done only when asked for |
+| State for an alert | `oms.residual_risk_snapshot`, 7 to 48 ms | kept counts |
+| Breaker inputs, hedge timers, residual limits, quote withdrawal, live quotes, unfilled closes, margin step, order lookups | every plan of the session at every message or tick, 0.01 to 0.9 ms each | only the unfinished plans |
+| **Found in attempt 2:** the plan's state after an order update | `oms._derive_execution_state`, every hedge chain of the session, several times per hedge | only the plan's own chains |
+| **Found in attempt 2:** the check of a closed plan; the residual closed plans carry; the order a venue report belongs to | `ledger.audit_order_fills`, `risk.reconcile`; `oms.carried_residual_base`; `private_stream._lookup` | kept, compared with the full answer in check mode |
+| Not changed, rare | the cancel-everything path, the flatten at a stop, a restart | still walk every plan, once per event |
+
+**Gates of the second part of the fix, the host label (D6) and the separate list for a question that finds a fill (14 December, Mac):** v1_18 3-hour identity 26 of 26 files; G0 PASS; 26 targeted test files pass, no failure. With the setting forced to `check` in every order manager of 50 test files: 2,187 pass, 238,148 comparisons, 6 fail; all six are tests that write a plan's state directly or plant a stand-in plan, which no session does. Broken on purpose: every break was caught but three. Two of those (a residual changed after the plan closed, a plan left out of the sum) got a test of their own; the third (a new hedge order not marked) changes nothing, because the hedge chain's own move marks the same plan. The full test suite was not run (owner, 13 December).
+
+## D1: where the mismatch sits (held data)
+
+**Pairs.** A live and a replay hedge count as the same print when their fills are within 250 ms after taking out the fixed clock shift (10 ms). Every pair and every unpaired hedge is in `d1_pairs.json`.
+
+| Run (part: seconds 2215 to 3265) | Pairs | Unpaired, live | Unpaired, replay | Replay minus live, all pairs: 5%, median, 95% (ms) |
+|---|---|---|---|---|
+| Failed check of 13 December, Mac, on the loop | 141 | 127 | 84 | -28, **+1.0**, +96 |
+| Failed check, Mac, gateway | 147 | 111 | 81 | -11, **+3.1**, +44 |
+| 14 December, Tokyo, on the loop | 106 | 160 | 122 | -116, **-1.4**, +62 |
+| 14 December, Tokyo, gateway | 135 | 139 | 97 | -40, **-0.6**, +87 |
+
+- **On the same print the replay is right in the middle.** The typical difference is 1 to 3 ms. What differs is the spread of single pairs, and **which fills happen at all**: about half of the hedges have no partner, because the two sessions do not hold the same quotes at the same moment.
+- **The unpaired hedges carry the mismatch.** On Tokyo (loop) 37% of the replay's unpaired hedges come soon after another one, against 20% of the live ones; with the gateway 45% against 17%.
+
+**By part, 14 December, Tokyo** (the failed check kept no per-message record, so its split is not possible; two of the replays were repeated with each delay split and gave the same hedges to the nanosecond). Mean ms:
+
+| Group | Side | n | Waiting for the host | Message to request | The query | Behind another request |
+|---|---|---|---|---|---|---|
+| First in 200 ms, on the loop | live | 219 | 10.7 | 11.6 | 2.7 | 0.3 |
+| | replay | 170 | 7.4 | 10.8 | 0.8 | 0.0 |
+| Soon after another, on the loop | live | 47 | 94.5 | 13.2 | 2.1 | 1.5 |
+| | replay | 58 | 81.5 | 10.8 | 1.8 | 0.0 |
+| Asks the exchange first, on the loop | live | 37 | 21.3 | 12.6 | 16.5 | 0.0 |
+| | replay | 20 | **64.9** | 10.7 | 11.7 | 0.0 |
+| Soon after another, gateway | live | 41 | 23.3 | 25.7 | 6.6 | 37.0 |
+| | replay | 59 | **41.8** | 11.8 | 5.6 | 46.5 |
+| Asks the exchange first, gateway | live | 27 | 13.3 | 2.0 | 64.9 | 0.6 |
+| | replay | 22 | **41.6** | 12.3 | 32.9 | 13.9 |
+
+- **"Asks the exchange first" is too slow in the replay because of the wait, not the query.** The replay's query is even too short (below, D2c). Its queries fall on fills that already waited 40 to 65 ms; the live ones waited 13 to 21.
+- **"A fill soon after another" on 13 December (66.6 against 37.4 ms):** 21 pairs, typical difference +45 ms. That replay had been trading for 37 minutes when the part began and the live run for none; the handling times grow with the session. With both sessions equally old (14 December) the pairs differ by -1.6 ms (loop) and -0.6 ms (gateway) in the middle.
+
+**Settings of the failed check (D1c):** requests `on_loop` and `gateway`; order `turns`; ties `fill_first`; live seed 41; replay timing seed 7. Every timing list came from one live run on the Mac (`c1_idle/printcal_s41`, and `printcalgw_s41` for the gateway), 8 November, seconds 2 to 1370, load average 1.8 to 2.1, so the Mac was not idle.
+
+## D2: what the timing samples hold (held data)
+
+- **a) Other work inside a sample: no.** In 750,000 recorded messages no two handling intervals overlap, and a message is one call without a hand-over: the timed functions are not asynchronous. Only a memory clean-up or the system can be inside.
+- **b) Memory clean-ups:** the held runs did not record them. Measured in the new runs (D0d below).
+- **c) The query:** one list was used for all. It mixes two kinds:
+
+| Query on Bybit | n | Round trips | Median ms | 95% ms |
+|---|---|---|---|---|
+| On the loop, finds a fill (after an amend, a cancel or an earlier query) | 116 | 2 in all but 2 | 15 to 18 | 22 to 26 |
+| On the loop, finds no fill (after an amend, or the check that follows) | 140 | 1 in all but 3 | 8 | 13 to 18 |
+| What the replay drew from (all together) | 256 | | 12.7 | 20 |
+
+  With the gateway the same split holds, longer (24 to 57 against 11 to 18 ms). So the query before a hedge is drawn about 5 ms too short on the loop, and the other queries too long.
+- **d) Requests per message.** A difference was found: the live code sends cancels from a **trade** message (a print moves the market, the quotes are withdrawn; 22 of 46 such messages) and the replay sends none there; its cancels come at the next timer. In the live code the query after a fill of an amended quote is made by the **next message of any kind**
+  (trade 21, report 14, book and timer the rest); the replay makes it inside the fill's own report.
+- **e) The parts are not independent.** Rank correlation of "to the first request" with "the rest of the message" for a fill report: +0.94 to +0.98; within one fifth of the run, where age plays no part, still +0.62 to +0.79. The requests' own time is nearly unrelated (+0.1).
+- **f) Handling time against other things:** strongly with the number of orders so far (+0.4 to +0.9; this is the slowdown that D0 removes), weakly with seconds since a fill and with the message rate (under 0.25 in size), except for reports and answers, which are slow close to a fill.
+
+## D4: reuse note (before any code)
+
+- **Searched:** every reader of `timing.host_queue` (`simulation/timing.py`, `oms.process_throttled`, `queue_adapter`, `session_replay`), and the list maker `host_times` in `scripts/stress_feed.py`.
+- **EXISTS:** `TimelinesLatencyModel` (`host_message`, `_host_finish`, `host_fill_report`, `_host_send_ns`, `_host_lane`) is the one model of the host; `host_times` makes its lists; `TimingConfig._check_host_queue` checks them.
+- **CHANGE, one at a time, D3b after each:** (1) the query that finds a fill gets its own reply list; (2) the time before a request and the time after it are drawn together, as one measured pair of that sort of request, in place of two independent lists by message kind; (3) the replay sends the query the live code sends when an amend is confirmed, and makes the query of an amended quote's fill after the report's own handling.
+- **CHANGE (D6):** `TimingConfig.host` and a refusal in `TimingConfig.__post_init__`.
+- **NEW:** no file, no class. One method, `host_amend_confirmed` (the report of a confirmed amend has no hook today).
+
+
+## Added in this order (so far)
+
+- **New files:** none in the source. `out/integration/c5_14dec/`: this file, `D5_PART_LOCKED.md`, `d1_pairs.json` (results only).
+- **New classes:** none.
+- **New functions:** `economics.events_from` (read the list from a position without copying it); `ledger.audited_orders`; `oms._release_check` (the check after a plan closes, for the plans touched since the last one), `oms._carried_residual_full` (the full sum, for check mode), `oms._plan_kept_for` (the plan of an order from the kept list).
+- **New settings, all OFF:** `timing.host` (replay only).

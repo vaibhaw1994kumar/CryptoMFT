@@ -479,14 +479,14 @@ class OwnLagOnTheHedgeVenue(SessionWiring):
         import dataclasses
         kinds = ("book", "trade", "derivative", "report", "timer")
         zero = {"service_ms": dict.fromkeys(kinds, 0), "submit_ms": dict.fromkeys(("report", "book", "timer"), 0), "after_ms": dict.fromkeys(("report", "book", "timer"), 0),
-                "reply_ms": {v: dict.fromkeys(("SUBMIT", "REPLACE", "CANCEL", "QUERY"), 0) for v in ("bybit", "binance")}, "requests": "on_loop", "order": "arrival", "ties": "fill_first", "source": "ASSUMED: zero"}
+                "reply_ms": {v: dict.fromkeys(("SUBMIT", "REPLACE", "CANCEL", "QUERY", "QUERY_FILL"), 0) for v in ("bybit", "binance")}, "requests": "on_loop", "order": "arrival", "ties": "fill_first", "source": "ASSUMED: zero", "host": "test-host"}
         profile = copy.deepcopy(load_profile("perp_perp_maker_taker_v1_11"))
         profile["feed_health"]["actions"].update({**OFF, "own_lag": action})
         profile["feed_health"]["own_lag_ms"] = limit
         cfg = apply_profile(profile, dataset="mar2024", data_root=str(SLICES), pair="SOLUSDT", start_date="2024-03-11", end_date="2024-03-11", output_dir="/tmp/x_fh")
         cfg.arb.max_position_base, cfg.arb.participation_max, cfg.arb.quote_withdraw = 1.0, 0.0, False
         if host_queue:
-            cfg.timing = dataclasses.replace(cfg.timing, host_queue=zero)
+            cfg.timing = dataclasses.replace(cfg.timing, host="test-host", host_queue=zero)
         rep = SessionReplay(cfg, profile, stream=stream or hedge_feed_stops(stop_t=99.0, end_t=5.0))
         first = []
 

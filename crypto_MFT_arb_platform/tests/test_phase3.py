@@ -1417,6 +1417,17 @@ class ConcurrencyC1(unittest.TestCase):
         self.assertEqual((out["service_ms"]["book"]["n"], out["after_ms"]["book"]["n"]), (10, 10))
         self.assertEqual(out["submit_ms"]["book"]["quantiles"], [2.0] * 10)
 
+    def test_a_question_that_finds_a_fill_has_its_own_times(self):
+        """14 Dec (the owner's D4): it also reads the venue's trade list (two round trips against one). A trade list read for another request, or on the other venue, does not count."""
+        ms = 1_000_000
+        ask = lambda t, took, venue="BYBIT": {"venue": venue, "action": "QUERY", "start_ns": t * ms, "end_ns": (t + took) * ms, "blocked_ns": took * ms}
+        read = lambda t, path, venue="BYBIT": {"venue": venue, "method": "GET", "path": path, "start_ns": t * ms}
+        requests = [ask(0, 8), ask(100, 16), ask(200, 9), ask(300, 17), ask(400, 5, "BINANCE"), ask(500, 15, "BINANCE")]
+        log = [read(0, "realtime"), read(100, "realtime"), read(108, "list"), read(200, "realtime"), read(205, "list", "BINANCE"), read(250, "list"), read(300, "realtime"), read(309, "list"), read(400, "openOrders"), read(500, "openOrders"), read(507, "userTrades", "BINANCE")]
+        out = self._harness().host_times([("book", 0, ms), ("book", 2 * ms, 3 * ms)], log, requests)["reply_ms"]
+        self.assertEqual({k: v["quantiles"] for k, v in out["BYBIT"].items()}, {"QUERY": [8.0, 9.0], "QUERY_FILL": [16.0, 17.0]})
+        self.assertEqual({k: v["n"] for k, v in out["BINANCE"].items()}, {"QUERY": 1, "QUERY_FILL": 1})
+
     def test_an_answer_is_timed_by_what_was_asked(self):
         """14 Dec (C5): booking a hedge's answer takes far longer than noting a quote's, so they are separate lists; a row is named after the last answer that came before it."""
         ms, handled, requests = 1_000_000, [], []

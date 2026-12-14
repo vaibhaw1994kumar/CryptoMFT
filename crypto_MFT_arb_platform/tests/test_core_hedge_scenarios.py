@@ -1264,7 +1264,7 @@ class PerPairCloseReservation(unittest.TestCase):
         o, marks = self.oms, {(v, INSTR): Decimal("100") for v in ("BYBIT", "BINANCE")}
         return [str(x) for x in (
             o.recalculate_account_state(mark_prices=marks), o.recalculate_account_state(), self.ledger.funding_received_by_venue(), [self.ledger.count_events(k) for k in ("FILL", "HEDGE_STATE", "LEGGING_LIMIT_BOUND")],
-            o.risk.exposure_snapshot(plans=o.plans, ledger=self.ledger, now_ns=1, mark_prices=marks), o.residual_risk_snapshot(), o.open_risk_orders(), o.alert_context(10 ** 18), sorted(o._hedge_timer_candidates()),
+            o.risk.exposure_snapshot(plans=o.plans, ledger=self.ledger, now_ns=1, mark_prices=marks), o.carried_residual_base(), o.residual_risk_snapshot(), o.open_risk_orders(), o.alert_context(10 ** 18), sorted(o._hedge_timer_candidates()),
             [p.parent_id for p in o.live_plans() if not o._plan_settled(p)])]
 
     def long_session(self, mode, seed, *, restart=False, read=True, totals="recompute"):
@@ -1404,7 +1404,21 @@ class PerPairCloseReservation(unittest.TestCase):
         broken("account", lambda: setattr(self.ledger._kept["positions"][("BYBIT", INSTR)], "quantity", Decimal("1.9")), lambda: self.oms.recalculate_account_state())
         broken("counts", lambda: self.ledger._kept["counts"].update(FILL=99), lambda: self.ledger.count_events("FILL"))
         broken("exposure", lambda: self.oms.risk._exposure_kept["quantities"].update({("x", "BYBIT", INSTR): Decimal("1")}), snapshot)
+        self.child = lambda: next(iter(self.oms.plans.values())).children[0]
+        broken("carried", lambda: self.oms._live_carried.update({next(iter(self.oms.plans)): Decimal("1")}), lambda: self.oms.carried_residual_base())
+        broken("audit", lambda: setattr(self.child(), "filled_quantity", Decimal("1.9")), lambda: self.oms._release_check(2 * MS))
         broken("plans", lambda: setattr(next(iter(self.oms.plans.values())).children[0], "state", OrderState.ACKNOWLEDGED), lambda: self.oms.live_plans())
+
+    def test_dust_booked_on_a_plan_that_has_closed_shows_in_the_kept_residual(self):
+        with self.pair_mode("incremental", "running_totals"):
+            self.setUp()
+        plan = self.entry("a", "2.0", 1 * MS)
+        self.assertEqual(plan.state.value, "CLOSED")
+        self.assertEqual(self.oms.carried_residual_base(), 0)
+        self.oms._dust_plan_adj[plan.parent_id] = Decimal("0.004")
+        self.oms._recompute_plan_economics(plan, 3 * MS)
+        self.assertEqual(self.oms.carried_residual_base(), Decimal("0.004"))
+        self.assertEqual(self.oms.carried_residual_base(exclude=plan), 0)
 
     def test_a_finished_plan_and_a_read_event_cost_nothing_once_the_totals_are_kept(self):
         def work(mode, pairs):
@@ -1422,6 +1436,72 @@ class PerPairCloseReservation(unittest.TestCase):
             return read[0], plans
         self.assertGreater(work("recompute", 20)[0], 3 * work("recompute", 5)[0])
         self.assertEqual((work("recompute", 20)[1], work("incremental", 5), work("incremental", 20)), (20, (0, 0), (0, 0)))
+
+    def test_a_hedge_and_a_close_walk_no_list_of_the_whole_session_once_the_totals_are_kept(self):
+        """14 Dec, found in the first Tokyo run on the kept totals: the work after a hedge still grew (11.5 to 16.3 ms in 23 minutes): every order update walked every hedge chain of the session, every close every order."""
+        class Counted(dict):
+            walks = 0
+
+            def walk(self, rows):                                          # counted when it is read, not when it is asked for
+                self.walks += 1
+                yield from rows
+
+            def values(self):
+                return self.walk(super().values())
+
+            def items(self):
+                return self.walk(super().items())
+
+            def __iter__(self):
+                return self.walk(super().__iter__())
+
+        def walks(mode):
+            with self.pair_mode(mode, "running_totals"):
+                self.setUp()
+            for i in range(4):
+                for b in self.books.values():
+                    b.last_receive_ts_ns = (10 * i + 1) * S
+                if i == 3:
+                    self.totals()
+                    self.oms.plans, self.oms._chain_children, self.oms.hedge_chains = Counted(self.oms.plans), Counted(self.oms._chain_children), Counted(self.oms.hedge_chains)
+                plan = self.entry(f"e{i}", "1.0", (10 * i + 1) * S)
+            self.assertEqual(plan.state.value, "CLOSED")
+            from crypto_stat_arb.private_stream import PrivateStreamRouter
+            stream = PrivateStreamRouter(self.oms, ("BYBIT", "BINANCE"))                  # the venue's own report of an order often comes after its plan has closed
+            for p in list(super(Counted, self.oms.plans).values()):
+                for o in p.children:
+                    self.assertEqual([x.parent_id if i == 0 else x.order_id for i, x in enumerate(stream._lookup(o.venue, o.order_id))], [p.parent_id, o.order_id])
+            walks = self.oms.plans.walks, self.oms._chain_children.walks
+            self.assertEqual((stream._lookup("OKX", plan.children[0].order_id), stream._lookup("BYBIT", "nobody")), (None, None))
+            return walks
+        self.assertGreater(min(walks("recompute")), 0)
+        self.assertEqual(walks("incremental"), (0, 0))
+
+    def test_the_kept_check_of_a_closed_plan_reports_what_the_full_one_reports(self):
+        """A fill the ledger does not have, a fill booked twice, a row of no known order, and a row whose order came later: the same report, issue by issue, and the same count of orders."""
+        def spoil_fill(p): p.children[0].filled_quantity = Decimal("1.5"); self.oms._pair_touch(p.parent_id)
+        fill = lambda: next(e for e in self.ledger.events if e["event_type"] == "FILL")
+        again = lambda p: self.ledger.events.append({**fill(), "ledger_event_id": "again"})
+        orphan = lambda p: self.ledger.events.append({**fill(), "ledger_event_id": "nobody", "fill_id": "nobody", "order_id": "nobody"})
+        twice = lambda p: self.ledger.events.append(dict(fill()))
+        for name, spoil in (("nothing", lambda p: None), ("fill", spoil_fill), ("booked twice", again), ("no such order", orphan), ("same row twice", twice)):
+            seen = []
+            for mode in ("recompute", "incremental"):
+                with self.subTest(what=name, mode=mode), self.pair_mode(mode, "running_totals"):
+                    self.setUp()
+                    plans = [self.entry(op, "1.0", t * MS) for op, t in (("a", 1), ("b", 50))]
+                    first = self.oms._release_check(60 * MS)
+                    spoil(plans[0])
+                    rows = [self.oms._release_check(t * MS) for t in (61, 62)]
+                    seen.append([(x.issues, x.local_orders, x.reconciliation_id) for x in (first, *rows)])
+                    if mode == "incremental" and name == "fill":              # put right again: clean again
+                        plans[0].children[0].filled_quantity = Decimal("1.0")
+                        self.oms._pair_touch(plans[0].parent_id)
+                        self.assertEqual(self.oms._release_check(63 * MS).issues, ())
+            self.assertEqual(len(seen), 2)
+            strip = lambda rows: [([{k: v for k, v in i.items() if k in ("code", "severity", "ledger_quantity", "order_quantity", "venue")} for i in issues], n) for issues, n, _ in rows]
+            self.assertEqual(strip(seen[0]), strip(seen[1]))
+            self.assertEqual(bool(seen[1][1][0]), name != "nothing")
 
     def test_a_fill_whose_plan_is_not_known_yet_is_summed_in_full_until_it_is(self):
         with self.pair_mode("incremental", "running_totals"):

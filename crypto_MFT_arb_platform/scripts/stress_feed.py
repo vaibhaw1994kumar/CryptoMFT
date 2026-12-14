@@ -1158,8 +1158,10 @@ def host_times(handled: list, log: list, requests: list) -> dict:
                 "submit_ms": {k: {"n": len(v), "quantiles": grid(sorted(v))} for k, v in sorted(submit.items())},
                 "after_ms": {k: {"n": len(v), "quantiles": grid(sorted(v))} for k, v in sorted(after.items())}}
     reply: dict[str, dict] = {}
+    fills_read = {v: sorted(x["start_ns"] for x in log if x["venue"] == v and x["path"] in ("list", "userTrades")) for v in ("BYBIT", "BINANCE")}              # 14 Dec: a question that finds a fill also reads the trade list
     for r in requests:
-        reply.setdefault(r["venue"], {}).setdefault(r["action"], []).append(r["end_ns"] - r["start_ns"])
+        fill = r["action"] == "QUERY" and any(r["start_ns"] <= t <= r["end_ns"] for t in fills_read.get(r["venue"], ())[bisect.bisect_left(fills_read.get(r["venue"], ()), r["start_ns"]):][:1])
+        reply.setdefault(r["venue"], {}).setdefault("QUERY_FILL" if fill else r["action"], []).append(r["end_ns"] - r["start_ns"])
     edges, sent = [round(len(quotes) * k / 5) for k in range(6)], [bisect.bisect_left(quotes, began) for _, began, _ in handled]
     return {**lists(handled), "reply_ms": {v: {a: {"n": len(x), "quantiles": grid(sorted(x))} for a, x in sorted(row.items())} for v, row in sorted(reply.items())},
             "stages": [{"quotes_from": a, "quotes_to": b, **lists([x for x, n in zip(handled, sent) if a <= n < b or (b == edges[-1] and n == b)])} for a, b in zip(edges, edges[1:]) if b > a]}

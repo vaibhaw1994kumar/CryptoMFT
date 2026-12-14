@@ -1311,8 +1311,8 @@ class ProcessingTimeSetting(unittest.TestCase):
 
 HOST_QUEUE = {"service_ms": {"book": 1.0, "trade": 0.5, "derivative": 0.1, "report": 1.0, "timer": 0.1}, "submit_ms": {"report": 2.0, "book": 0.5, "timer": 0.2},
               "after_ms": {"report": 3.0, "book": 0.5, "timer": 0.1},
-              "reply_ms": {"bybit": {"SUBMIT": 10.0, "REPLACE": 12.0, "CANCEL": 20.0, "QUERY": 6.0}, "binance": {"SUBMIT": 4.0, "REPLACE": 4.0, "CANCEL": 4.0, "QUERY": 4.0}},
-              "requests": "on_loop", "order": "arrival", "ties": "fill_first", "source": "ASSUMED: test numbers"}
+              "reply_ms": {"bybit": {"SUBMIT": 10.0, "REPLACE": 12.0, "CANCEL": 20.0, "QUERY": 3.0, "QUERY_FILL": 6.0}, "binance": {"SUBMIT": 4.0, "REPLACE": 4.0, "CANCEL": 4.0, "QUERY": 4.0, "QUERY_FILL": 4.0}},
+              "requests": "on_loop", "order": "arrival", "ties": "fill_first", "source": "ASSUMED: test numbers", "host": "test-host"}
 
 
 class HostQueueC5(unittest.TestCase):
@@ -1330,7 +1330,7 @@ class HostQueueC5(unittest.TestCase):
             none = dict.fromkeys(("reply_hedge", "reply_quote", "reply_amend", "reply_cancel", "reply_turn"), 0.0)
             hq["service_ms"] = {**none, **hq["service_ms"]}
             hq.update({"stages": [{**row, "service_ms": {**none, **row["service_ms"]}} for row in hq["stages"]]} if "stages" in hq else {})
-        return TimelinesLatencyModel(Timelines(dataclasses.replace(self._cfg()[1].timing, host_queue=hq)))
+        return TimelinesLatencyModel(Timelines(dataclasses.replace(self._cfg()[1].timing, host="test-host", host_queue=hq)))
 
     @staticmethod
     def _req(kind, venue="BINANCE", plan="p1"):
@@ -1352,7 +1352,25 @@ class HostQueueC5(unittest.TestCase):
         for bad in ({k: v for k, v in HOST_QUEUE.items() if k != "source"}, {**HOST_QUEUE, "requests": "other"}, {**HOST_QUEUE, "ties": ""}, {**HOST_QUEUE, "order": "lifo"}, {**HOST_QUEUE, "service_ms": {"book": 1.0}},
                     {**HOST_QUEUE, "reply_ms": {"bybit": HOST_QUEUE["reply_ms"]["bybit"]}}, {**HOST_QUEUE, "service_ms": {**HOST_QUEUE["service_ms"], "book": [2.0, 1.0]}}, {**HOST_QUEUE, "extra": 1}):
             with self.assertRaises(ValueError):
-                dataclasses.replace(cfg.timing, host_queue=bad)
+                dataclasses.replace(cfg.timing, host="test-host", host_queue=bad)
+
+    def test_timings_of_another_host_or_of_no_named_host_are_refused(self):
+        """14 Dec (owner's D6): handling times belong to the host they were measured on. The run names its host (timing.host); a timing file of another host, or without a host's name, or a run that names none, does not start."""
+        import dataclasses, json as _json
+        timing = self._cfg()[1].timing
+        self.assertEqual(timing.host, "")
+        self.assertEqual(dataclasses.replace(timing, host="test-host", host_queue=HOST_QUEUE).host_queue["host"], "test-host")
+        for named, hq in (("", HOST_QUEUE), ("tokyo", HOST_QUEUE), ("Test-Host", HOST_QUEUE), ("test-host", {**HOST_QUEUE, "host": ""}), ("", {**HOST_QUEUE, "host": ""}), ("None", {**HOST_QUEUE, "host": None}), ("test-host", {k: v for k, v in HOST_QUEUE.items() if k != "host"})):
+            with self.subTest(named=named, file=hq.get("host")), self.assertRaisesRegex(ValueError, "host"):
+                dataclasses.replace(timing, host=named, host_queue=hq)
+        prof = load_profile("perp_perp_maker_taker_v1_20")
+        build = lambda **t: apply_profile(dict(prof, timing={**prof["timing"], **t}), dataset="mar2024", data_root="", pair="SOLUSDT", start_date="2024-03-11", end_date="2024-03-11", output_dir="/tmp/x_hq").timing
+        self.assertEqual(build(host="test-host", host_queue=HOST_QUEUE).describe()["host"], "test-host")
+        self.assertNotIn("host", build().describe())
+        with self.assertRaisesRegex(ValueError, "test-host.*tokyo"):
+            build(host="tokyo", host_queue=HOST_QUEUE)
+        for f in sorted((Path(__file__).resolve().parents[1] / "profiles").glob("*.yaml")):
+            self.assertNotIn("host_queue", f.read_text(), f.name)
 
     def test_the_handling_times_follow_the_quotes_the_session_has_sent(self):
         """14 Dec, `stages`: handling an order grows with the session; each stage's own times hold while that many quotes are out, for every kind of time; the cancel, the amend and the hedge count none."""
@@ -1374,7 +1392,7 @@ class HostQueueC5(unittest.TestCase):
         timing = self._cfg()[1].timing
         for bad in ([], [row(1, 3, 1.0)], [row(0, 1, 1.0), row(2, 3, 1.0)], [row(0, 0, 1.0)], [{**row(0, 1, 1.0), "reply_ms": {}}], [{**row(0, 1, 1.0), "after_ms": {"book": 1.0}}], [row(0, 1.5, 1.0)], "x"):
             with self.assertRaises(ValueError, msg=str(bad)[:60]):
-                dataclasses.replace(timing, host_queue={**HOST_QUEUE, "stages": bad})
+                dataclasses.replace(timing, host="test-host", host_queue={**HOST_QUEUE, "stages": bad})
 
     def test_a_message_waits_for_the_one_before_it(self):
         m = self._model()
@@ -1495,7 +1513,7 @@ class HostQueueC5(unittest.TestCase):
         asked.host_message("trade", 100 * self.MS)
         self.assertEqual((asked.host["hedges"][0]["submit_ns"] / self.MS, asked.host["handled"]["reply"]), (8, 1))        # one answer: the hedge's
         with self.assertRaisesRegex(ValueError, "reply"):
-            dataclasses.replace(self._cfg()[1].timing, host_queue={**HOST_QUEUE, "requests": "gateway"})
+            dataclasses.replace(self._cfg()[1].timing, host="test-host", host_queue={**HOST_QUEUE, "requests": "gateway"})
 
     def test_an_event_stamped_earlier_than_the_last_one_does_not_turn_time_back(self):
         m = self._model()
@@ -1562,11 +1580,11 @@ class HostQueueC5(unittest.TestCase):
             profile, cfg = self._cfg(root=str(SLICES))
             cfg.arb.max_position_base, cfg.arb.participation_max = 1.0, 0.0
             if hq:
-                cfg.timing = dataclasses.replace(cfg.timing, host_queue=hq)
+                cfg.timing = dataclasses.replace(cfg.timing, host="test-host", host_queue=hq)
             rep = SessionReplay(cfg, profile, stream=stream())
             return rep, rep.run()
         zero = {"service_ms": dict.fromkeys(HOST_QUEUE["service_ms"], 0), "submit_ms": dict.fromkeys(HOST_QUEUE["submit_ms"], 0), "after_ms": dict.fromkeys(HOST_QUEUE["after_ms"], 0),
-                "reply_ms": {v: dict.fromkeys(row, 0) for v, row in HOST_QUEUE["reply_ms"].items()}, "requests": "on_loop", "order": "arrival", "ties": "fill_first", "source": "ASSUMED: zero"}
+                "reply_ms": {v: dict.fromkeys(row, 0) for v, row in HOST_QUEUE["reply_ms"].items()}, "requests": "on_loop", "order": "arrival", "ties": "fill_first", "source": "ASSUMED: zero", "host": "test-host"}
         _, base = run(None)
         _, same = run(zero)
         self.assertEqual(base["fills"], same["fills"])                    # a host that takes no time changes nothing
@@ -1641,7 +1659,7 @@ class HostQueueC5(unittest.TestCase):
     def test_paper_strips_it_and_lists_it(self):
         from new_backtest import session_replay as sr
         import json as _json
-        setup = sr.live_paper_setup("perp_perp_maker_taker_v1_18", overrides=["timing.host_queue=" + _json.dumps(HOST_QUEUE)], case_label="host_queue_12dec")
+        setup = sr.live_paper_setup("perp_perp_maker_taker_v1_18", overrides=["timing.host=test-host", "timing.host_queue=" + _json.dumps(HOST_QUEUE)], case_label="host_queue_12dec")
         self.assertIn("timing.host_queue", setup["profile_lifecycle"]["replay_only_settings_not_applied_in_paper"])
         self.assertIsNone(setup["session_kwargs"]["latency_model"].host)
 
