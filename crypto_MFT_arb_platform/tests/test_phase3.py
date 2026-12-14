@@ -1367,6 +1367,71 @@ class ConcurrencyC1(unittest.TestCase):
         self.assertEqual((got[-1]["event_type"], float(got[-1]["average_price"])), ("FILLED", 100.0))
         self.assertEqual([x["path"] for x in hlog], ["order", "userTrades"])
 
+    def test_the_replay_fills_by_the_stand_ins_rule_with_the_harness_settings_and_not_without_them(self):
+        """14 Dec (owner: both sides of C5 fill by the same rule): 120 quotes, each with a book, changes of its level and prints at, through and off its price, smaller and larger than the quote. After
+        every print the simulator with v1_20's settings plus SAME_FILL_RULE says filled exactly when the stand-in does, in full; with v1_20's settings alone it does not."""
+        import random
+        from unittest import mock
+        from new_backtest.profiles import apply_profile, load_profile
+        from crypto_stat_arb.simulation.models import Side
+        from test_fill_engine_queue import _book, _executor, _place
+        sf = self._harness()
+        doc = load_profile("perp_perp_maker_taker_v1_20")
+        doc["maker"].update(unknown_queue_dist="floor", unknown_queue_floor=25.0)                                             # the fitted draw needs the run's fit file; not what is compared here
+        own = apply_profile(doc, pair="SOLUSDT").maker
+        for key, value in sf.SAME_FILL_RULE.items():
+            doc["maker"][key.split(".", 1)[1]] = value
+        same = apply_profile(doc, pair="SOLUSDT").maker
+        self.assertTrue(same.share_trade_volume and same.dedupe_trade_depth)                     # the two mandatory controls stay on
+        results = {}
+        for name, cfg in (("v1_20", own), ("same", same)):
+            rng, differ, fills = random.Random(5), 0, 0
+            v, _ = self._venue(sf)
+            v.plan.update(prints=[], next_print=0)
+            with mock.patch("time.sleep"):
+                for n in range(120):
+                    buy, px, size = rng.random() < 0.5, 100.0, 0.2
+                    level = rng.choice((0.0, 0.1, 3.0, 40.0))                                         # what is displayed at the quote's price: nothing, less than the quote, more
+                    rows = [(px, level)] if level else [(px - 0.01 if buy else px + 0.01, 5.0)]
+                    ex = _executor(cfg)
+                    order = _place(ex, _book(bids=rows) if buy else _book(asks=rows), price=px, size=size, side=Side.BID if buy else Side.ASK)
+                    order.arrival_ts = 0.0
+                    v.http("POST", "https://x/v5/order/create", {}, json.dumps({"orderLinkId": f"q{n}", "side": "Buy" if buy else "Sell", "qty": "0.2", "price": "100.0", "orderType": "Limit", "timeInForce": "PostOnly"}), 1.0)
+                    now = 10.0
+                    for _ in range(6):
+                        now += rng.choice((0.004, 0.03, 0.3))
+                        at, sell, volume = px + rng.choice((-0.02, 0.0, 0.0, 0.02)), rng.random() < 0.7 if buy else rng.random() < 0.3, rng.choice((0.1, 0.2, 5.0))
+                        if level and rng.random() < 0.6:                                              # the book often shows the trade first
+                            level = round(level * rng.choice((0.0, 0.5)), 3)
+                            ex.on_delta("bybit", "bid" if buy else "ask", px, level, now, 0.01, 0.0, event_ts=now)
+                        elif at != px:
+                            ex.on_delta("bybit", "bid" if sell else "ask", at, 50.0, now, 0.01, 0.0, event_ts=now)
+                            ex.on_delta("bybit", "bid" if sell else "ask", at, 0.0, now, 0.01, 0.0, event_ts=now)
+                        if cfg.opposite_cross_fills and rng.random() < 0.3:                           # the other side's best shows at the quote's price with no trade: only a print may fill
+                            ex.on_opposite_cross("bybit", _book(bids=[(px, 1.0)], asks=[(px, 1.0)]), now, 0.0, event_ts=now)
+                        now += rng.choice((0.002, 0.035))
+                        ex.on_trade("bybit", at, volume, -1 if sell else 1, now, 0.0, event_ts=now)
+                        v.plan["prints"].append((0, "Sell" if sell else "Buy", at))
+                        v.http("GET", f"https://x/v5/order/realtime?orderLinkId=q{n}", {}, None, 1.0)
+                        theirs = v.orders[f"q{n}"]["cum"]
+                        differ += abs(theirs - order.filled_qty) > 1e-9
+                        self.assertIn(theirs, (0.0, size))
+                    fills += theirs > 0
+                    v.orders[f"q{n}"]["status"] = "Cancelled" if not theirs else "Filled"
+            results[name] = differ
+            self.assertGreater(fills, 40)
+            self.assertLess(fills, 120)
+            ex = _executor(cfg)                                                                       # two quotes, the print goes through one and takes the level of the other, whose book change came first
+            two = [_place(ex, _book(bids=[(100.0, 5.0), (99.98, 5.0)]), price=px, size=0.2, tick_size=0.01) for px in (100.0, 99.98)]
+            for o in two:
+                o.arrival_ts = 0.0
+            ex.on_delta("bybit", "bid", 99.98, 3.0, 10.0, 0.01, 0.0, event_ts=10.0)
+            ex.on_trade("bybit", 99.98, 2.0, -1, 10.002, 0.0, event_ts=10.002)
+            results[name + ", two quotes"] = [o.filled_qty for o in two]
+        self.assertEqual(results["same, two quotes"], [0.2, 0.2])
+        self.assertEqual(results["same"], 0)
+        self.assertGreater(results["v1_20"], 50)
+
     def test_without_the_kept_alive_connection_each_request_pays_for_a_new_one(self):
         import random
         import time

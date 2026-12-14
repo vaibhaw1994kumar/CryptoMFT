@@ -214,10 +214,78 @@ Found by a profile of minutes 1 and 2 against the last two minutes of the old 23
 - **Broken on purpose:** 21 breaks; 18 caught at once, the other three after three tests got one more case each. The same was finished for the slowdown fix of core f9a7149: five of its breaks had no test. Two were covered by a test added late in that batch, three got a new case (a doubled row that is not a fill, a new fill of a plan nothing else touched, an order the kept list does not have). All are caught now; the code was right.
 - **Gates (Mac, frozen copy of the final code):** v1_18 3-hour identity 26 of 26 files; G0 PASS; 25 targeted test files pass, nothing fails (the two changed test files and the SDK pages were run again in the working tree). With `oms.running_totals` forced to `check` in 50 test files: the same six tests as before, and the known 5 ms recorder timing test, which passes when run alone.
 
+## Found in D3 before D5 was started (14 December, 04:50 UTC): the two halves do not fill quotes by the same rule
+
+- **Live half:** the stand-in exchange fills a quote in full at the first recorded trade AT its price or through it, as if it were first in the queue.
+- **Replay:** the queue model fills it when the queue ahead is gone or the price goes through. Several quotes are then often filled by one and the same trade.
+- **Effect on the group "a fill soon after another"**, check part, hedges per run by the time since the fill before, and their median and 95% level:
+
+| Time since the fill before | Loop: live | Loop: replay | Gateway: live | Gateway: replay |
+|---|---|---|---|---|
+| 0 to 2 ms | 14; 37, 91 ms | 43; 40, 106 ms | 17; 35, 100 ms | 46; 33, 91 ms |
+| 2 to 30 ms | 8; 33, 59 | 11; 39, 75 | 9; 35, 124 | 13; 33, 72 |
+| 30 to 200 ms | 32; 10, 68 | 9; 18, 95 | 37; 9, 50 | 10; 11, 70 |
+
+- For two fills at almost the same moment, the case the group was made for, the replay's median is within 7% and its 95% level within 17%. The group fails because it holds other hedges on the two sides, not mainly because a hedge gets the wrong time.
+- The groups, the limits and the fill rules stay as they are: changing any of them is not on the owner's list. Written before the owner added fix 5 (below); D5 was then put on hold.
+
+## D4, fix 5: both sides fill a quote by the same rule (the owner's addition of 14 December: "Yes, fix first")
+
+**Which side changes: the replay's run settings, only in the C5 test.** The live half cannot take over the queue model: it would have to run in the process whose times are measured, and would change them. Nothing in `src/` changes, so no new switch is needed; no profile is edited, and v1_20's queue model stays as it is.
+
+**Reuse note (before any code)**
+- EXISTS: the stand-in's rule (`stand_in_venue`, `advance`, in `scripts/stress_feed.py`); every part of the same rule as a setting of the simulator (`MakerConfig`: `queue_stress_multiplier`, `unknown_queue_model`, `min_queue_ahead`, `trade_fill_share`, `fill_through_prints`, `participation_cap`, the three `opposite_cross` settings). Searched: `fill_engine.py`, `queue_adapter.py`, the switch list.
+- CHANGE: `scripts/stress_feed.py` gets the list of these settings as one constant, next to the rule it copies.
+- NEW: no file, no class, no function. One constant, `SAME_FILL_RULE`, and one test.
+- The two mandatory controls (one print is spent once over own orders; a trade and its book change count once) stay on. With them off the run is refused, and they are not needed: with nothing ahead in the queue and "any print fills in full" neither changes a fill (the test covers both).
+
+**Limit, to be read with every C5 number from here on:** with a shared fill rule C5 tests the TIMING model only. It says nothing about whether the queue model's fills are right.
+
+**Test (written first, failed without the settings):** 120 quotes, 720 prints at, through and off the price, smaller and larger than the quote, with the book change before the trade, crossed books and unknown queues. With the settings the simulator and the stand-in agree after every print; with v1_20's own settings they do not. Taking out any one of the nine settings fails the test.
+
+**The settings** (given with `--set`, in no profile): `maker.queue_stress_multiplier` 0, `maker.unknown_queue_model` legacy, `maker.min_queue_ahead` 0, `maker.trade_fill_share` 1000000, `maker.fill_through_prints` true, `maker.participation_cap` false, `maker.opposite_cross_fills` false, `maker.opposite_cross_confirm_ms` 0, `maker.opposite_cross_cap_to_print` false.
+
+## D3, the result (14 December): not passed, so D5 was NOT started
+
+**How:** live halves on Tokyo, idle host, seeds 41 and 42 put together (core f9a7149 for seed 41, c9020b6 for seed 42; no difference in live code: the one new line in the order manager needs the replay's host model). Lists of handling times from seed 41, one list for the whole run. Replays with timing seeds 7 and 8 on c9020b6. Limits unchanged: 25% at the median, 35% at the 95% level.
+
+Replay against live, median / 95% level:
+
+| | Hedges live, replay (two runs each) | Fixes 1 to 4 | **Fixes 1 to 5 (decides)** | Fixes 1 to 5, clock corrected (decides nothing) |
+|---|---|---|---|---|
+| **D3b, own times** | | | | |
+| Loop, calibration, first | 835, 829 | -14% / -20% | -15% / -14% | -7% / +4% |
+| Loop, calibration, soon after another | 304, 247 | +5% / +6% | -1% / -9% | +4% / -11% |
+| Loop, check, first | 421, 405 | +3% / +5% | -7% / +24% | -4% / +22% |
+| Loop, check, soon after another | 107, 95 | **+33% / +55%** | -4% / **+36%** | +22% / +21% |
+| Gateway, calibration, first | 846, 826 | -17% / -14% | -21% / -24% | -11% / +2% |
+| Gateway, calibration, soon after another | 314, 245 | -20% / **-41%** | **-27% / -36%** | -25% / **-38%** |
+| Gateway, check, first | 440, 403 | -3% / +11% | -11% / +13% | -10% / +8% |
+| Gateway, check, soon after another | 122, 95 | **+100%** / -9% | **+32%** / -31% | **+80%** / -26% |
+| **D3c, calibration times on the check part** | | | | |
+| Loop, first | 421, 410 | +11% / +32% | -2% / +32% | not run |
+| Loop, soon after another | 107, 94 | **+36% / +70%** | -11% / +34% | not run |
+| Gateway, first | 440, 405 | +7% / -19% | -4% / +20% | not run |
+| Gateway, soon after another | 122, 97 | **+122%** / +1% | **+28%** / -26% | not run |
+
+Bold is outside the limit.
+
+**What fix 5 did**
+- The number of hedges now matches: 415 a run against 418 live on the calibration part in the first group (290 before).
+- The loop is inside every limit but one: the 95% level of the second group on the check part, +36% against 35%. That number rests on the five slowest of about 100 hedges.
+- For two fills within 2 ms the loop's replay is within 7% at the median and 6% at the 95% level, on both parts.
+
+**What remains, all in the gateway**
+- A hedge that follows another closely is 27% (median) and 36% (95% level) too quick on the calibration part. Split by the time since the fill before: 0 to 2 ms -41% / -31%, 2 to 30 ms -39% / -46%, 30 to 200 ms -20% / -7%.
+- Measured cause: such a hedge waits for the one in front of it 32 ms on average live and 17 ms in the replay. When hedges queue up, the venue's answer takes longer (mean 19 and 26 ms in the two runs; 95% level 45 and 39, against 30 over all hedges), it waits 4 ms for the busy loop (0.7 in the replay), and the worker starts 1.4 to 2.2 ms late (not in the replay). The replay draws each of these without looking at the burst.
+- On the check part the second group has few hedges and a mix in which fills 30 to 200 ms apart are the majority, so its median moves a lot.
+
+**Reading, by the owner's own rule:** D3b does not pass, so the model is still wrong, for requests through the gateway. Nothing that is left is on the allowed list. D5 was not started and the locked windows were not used.
+
 ## Added in this order (so far)
 
 - **New files:** none in the source. `out/integration/c5_14dec/`: this file, `D5_PART_LOCKED.md`, `d1_pairs.json` (results only).
 - **New classes:** none.
 - **New functions:** `economics.events_from` (read the list from a position without copying it); `ledger.audited_orders`; `oms._release_check` (the check after a plan closes, for the plans touched since the last one), `oms._carried_residual_full` (the full sum, for check mode), `oms._plan_kept_for` (the plan of an order from the kept list).
-  In the replay's host model: `_host_row`, `host_amend_confirmed`. In `scripts/stress_feed.py`: `_collector_pauses` (moved out of `one_run`, now also used by the burst run).
+  In `scripts/stress_feed.py` one constant, `SAME_FILL_RULE` (fix 5). In the replay's host model: `_host_row`, `host_amend_confirmed`. In `scripts/stress_feed.py`: `_collector_pauses` (moved out of `one_run`, now also used by the burst run).
 - **New settings, all OFF:** `timing.host` (replay only). Inside `timing.host_queue`: `request_ms` (in place of `submit_ms` and `after_ms`), `pauses`.

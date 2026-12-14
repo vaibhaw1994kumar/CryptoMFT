@@ -647,6 +647,15 @@ def recorded_window(capture: Path, start_s: float, seconds: float) -> dict:
     raise SystemExit("the recording ends before the window does")
 
 
+# The stand-in's own rule for a quote with --burst-fills prints (filled in full by the first recorded print at or through its price), as settings of the simulator: for the REPLAY half of C5 only (owner
+# 14 Dec), so both halves fill by one rule and the check compares times, not fill models. Nothing ahead in the queue, no fill from the book alone, any print that reaches the price fills in full. Given
+# with --set on a run; in no profile, and never for a profit figure: the number of fills is an upper bound.
+SAME_FILL_RULE = {
+    "maker.queue_stress_multiplier": 0.0, "maker.unknown_queue_model": "legacy", "maker.min_queue_ahead": 0.0, "maker.trade_fill_share": 1e6, "maker.fill_through_prints": True,
+    "maker.participation_cap": False, "maker.opposite_cross_fills": False, "maker.opposite_cross_confirm_ms": 0.0, "maker.opposite_cross_cap_to_print": False,
+}
+
+
 def stand_in_venue(venue: str, *, rng, now_ns, touch: dict, log: list, plan: dict, settle_misses: int = 0, new_connection: bool = False):
     """One exchange as the platform sees it: `http` (an HttpCall for the real transports: sleeps half the reply delay, acts, sleeps the other half) and `connector` (for the real private stream client).
     Orders rest until the injected fills in `plan` end them. Every call is appended to `log` as {venue, method, path, id, start_ns, end_ns}. `settle_misses`: how many reads after a submit or amend do
