@@ -1,5 +1,7 @@
 # C5, orders D0 to D6 (14 December)
 
+**Limit found later on 14 December: the files were in memory, not on disk.** In every Tokyo run in this file the harness kept its files in a temporary folder that is memory on that host. The times, live ones and the timing lists made from them, leave out what it costs to save to disk: one save of the order journal takes 0.16 ms in memory and 1.5 ms on that host's disk (`HEDGE_PATH_14DEC.md`). The live half and the lists leave it out alike, so the comparison between live and replay stands as a comparison. The lists do not describe a process that writes to a real disk, and C5 has not been run that way. The numbers are kept as they were measured.
+
 ## Reuse note 1: the rest of the slowdown (D0), written before any code
 
 Searched: every loop over `oms.plans`, `hedge_chains` and `ledger.events`, every write of an order, plan or chain state, the profiles of 14 Dec (early against late in one run).

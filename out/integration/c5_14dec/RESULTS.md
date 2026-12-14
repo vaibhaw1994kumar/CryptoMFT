@@ -4,6 +4,8 @@ Order: the owner, 14 Dec: "yes, repeat the C5 check on Tokyo, what is the reason
 
 **Result: the cause is found and the replay is much closer, but by the rule of 13 Dec C5 is NOT PASSED.** On the part nobody had used, 5 of 8 numbers are inside the limits; the three outside miss by a little (+29% and +25.3% against 25%, +36% against 35%). The backlog rule stays not built.
 
+**Limit found later on 14 December: the files were in memory, not on disk.** In every Tokyo run in this file the harness kept its files in a temporary folder that is memory on that host. The times, live ones and the timing lists made from them, leave out what it costs to save to disk: one save of the order journal takes 0.16 ms in memory and 1.5 ms on that host's disk (`HEDGE_PATH_14DEC.md`). The live half and the lists leave it out alike, so the comparison between live and replay stands as a comparison. The lists do not describe a process that writes to a real disk, and C5 has not been run that way. The numbers are kept as they were measured.
+
 **A separate fault was found on the way, in the committed code: one quote refused by the risk check can stop v1_20 from opening new trades until it is restarted.** See the section near the end.
 
 ## Cause

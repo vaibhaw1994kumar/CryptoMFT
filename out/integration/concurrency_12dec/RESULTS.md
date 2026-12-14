@@ -204,6 +204,16 @@ from `c1_tokyo_final/` (110 runs, all on the final code). The first set (`c1_tok
 
 **Not in the tables:** 14 hedges at second 114.6, about 1,050 to 1,200 ms late, in eight of the settings (in the first set also with "today"). The recording has a hole there, the Binance book is loaded again, and the hedge waits for it.
 
+### Limit found on 14 December: the files were in memory, not on disk
+
+This holds for every Tokyo time in this file (C1, C2 and C5). The harness keeps a run's files in a temporary folder, and on the Tokyo host that folder is memory. No run script set another place. So:
+
+- The figures leave out what it costs to save to disk. The order journal is saved several times before a hedge leaves (seven times for a fill on a quote that did not move). One save takes 0.16 ms in memory and 1.5 ms on that host's disk (`../c5_14dec/HEDGE_PATH_14DEC.md`).
+- **The gain from the gateway with hedge first (30.8 to 10.5 ms) has not been measured on a real disk.** Both sides of the comparison save the journal, so the figures of both would change; by how much is not known. The runs on disk of 14 December use other fills, another window and other settings, so they cannot stand in for it.
+- The numbers below are as they were measured. Nothing was recalculated.
+
+**Open item:** repeat this burst with the files on disk.
+
 ### What came out
 
 1. **Today a typical hedge leaves after 31 ms, one in twenty after 71 ms, the slowest after 160 ms.** A fill on a quote that never moved, with nothing else out, takes 9.3 ms. Half of all fills are on moved quotes: 36.5 ms.
@@ -230,6 +240,8 @@ from `c1_tokyo_final/` (110 runs, all on the final code). The first set (`c1_tok
 - **Point 7 should not be used:** all five runs of the gateway alone with the shorter thread switch stopped early (between seconds 62 and 111), so its 50 ms covers less of the market than the 89 ms it is compared with.
 
 ### By how busy the second was
+
+**Files in memory, not on disk:** see the note of 14 December under "C1 results".
 
 | Setting | Seconds with | Hedges | p50 | p95 | p99 | Max |
 |---|---|---|---|---|---|---|
@@ -265,6 +277,8 @@ With fewer than 100 hedges the p99 is the largest value or close to it.
 | | gateway | 159 | 39.5 | 97.2 | 133.1 | 150.5 |
 
 ### Hedge first, ask after (`oms.stream_amended_fills`): before and after
+
+**Files in memory, not on disk:** see the note of 14 December under "C1 results".
 
 | Fills | Setting | Hedges | p50 | p95 | p99 | Max |
 |---|---|---|---|---|---|---|
@@ -351,7 +365,7 @@ The same with the gateway (393 new quotes, 318 fills):
 - **Without the gateway every limit from 1 to 20 ms misses the same quotes** (about one in four): a request holds the loop 9 to 16 ms, and each such stretch is over the limit. The lower ones avoid more late fills.
 - The first set (older code) gave the same picture with lower numbers: 80 missed and 32 avoidable at 20 ms. Part of that is the changed code: an update now counts as waiting until it is applied.
 
-**c. The new action running** (`withdraw_quotes`), five runs each
+**c. The new action running** (`withdraw_quotes`), five runs each. **Files in memory, not on disk:** see the note of 14 December under "C1 results".
 
 | Limit | Withdrawn for lag | New quotes sent | Hedge p50 / p95 |
 |---|---|---|---|
