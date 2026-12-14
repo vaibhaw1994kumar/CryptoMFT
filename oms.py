@@ -2532,6 +2532,8 @@ class OMS:
                     if order.order_role == "PRIMARY" and callback.cumulative_filled_quantity > order.filled_quantity:
                         amended = bool(order.replaces_order_id or self._lineage_of.get(order.order_id))
                         self.router.latency_model.host_fill_report(order.venue, plan.parent_id, amended, hedge_first=amended and self.amended_fill_known(plan, order))
+                    elif request.action == OrderAction.REPLACE and callback.event_type == ExecutionEventType.ACKNOWLEDGED and not self.amended_fill_known(plan, order):
+                        self.router.latency_model.host_amend_confirmed(order.venue)          # 14 Dec: live, private_stream asks the venue once here
                 observed_ts = self._next_execution_ts(routing.release_ts_ns or now_ns)
                 payload = {
                     "parent_id": plan.parent_id, "order_id": order.order_id,

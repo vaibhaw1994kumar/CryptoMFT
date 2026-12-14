@@ -84,6 +84,9 @@ class ClockConfig:
             raise ValueError("ClockConfig: uncertainty_ns >= 0 and plausible_ns > 0")
 
 
+HOST_REQUESTS = ("quote", "amend", "cancel", "hedge", "hedge_asked", "ask")          # the sorts of request of timing.host_queue.request_ms
+
+
 @dataclass(frozen=True)
 class TimingConfig:
     venues: dict[str, VenueTimelines]
@@ -102,15 +105,18 @@ class TimingConfig:
     # processing_source: the label the latency report prints for these values (empty = the 12 Nov label, "ASSUMED sensitivity value").
     processing_source: str = ""
     # 12 Dec C5 (timing.host_queue, OFF): the host handles one message at a time. {} = off. Keys (all required): service_ms {book, trade, derivative, report, timer: ms}: handling one message that
-    # sends no order; submit_ms {report, book, timer: ms}: from the start of its handling to the first order request it makes; after_ms {report, book, timer: ms}: the rest of its handling, requests
-    # apart (state saved, records written); reply_ms {venue: {SUBMIT, REPLACE, CANCEL, QUERY, QUERY_FILL: ms}}: how long one request
+    # sends no order; request_ms {quote, amend, cancel, hedge, hedge_asked, ask (a question to the venue): rows of [before, after] ms}: what one request of that sort costs, its own time apart: from the start of its message (or the
+    # request before it; hedge_asked: from the answer to the question that went before) to the request, and the rest of it (state saved, records written). Each row is one measured message and is drawn
+    # as a whole: a slow message is slow in both (14 Dec, the owner's D4; before, two separate lists by the kind of message); reply_ms {venue: {SUBMIT, REPLACE, CANCEL, QUERY, QUERY_FILL: ms}}: how long one request
     # takes (QUERY_FILL, 14 Dec: the question that finds a fill, which also reads the trade list: two round trips against one); requests on_loop (the host is held for the reply, today's live code) | gateway (oms.order_gateway); order arrival
     # (strictly first come) | turns (as the live loop with arrival stamps: each stream hands over after each frame, so a fill report waits for the frame in hand and two rounds, not for a backlog); ties fill_first | market_first; source. A time is a number or a list of quantiles at
     # equal probability steps (drawn by interpolation, own seeded stream). Replaces processing_ms while on. Rules: TimelinesLatencyModel.host_message.
     # 14 Dec, requests gateway: service_ms also needs reply_hedge, reply_quote, reply_amend and reply_cancel: handling the answer to such a request, which the loop does before the lane sends its next;
     # and reply_turn: the time of the streams' messages that the loop, already busy, still takes up before an answer (the answer joins the end of the callbacks that wait).
-    # 14 Dec, optional `stages`: rows {quotes_from, quotes_to, service_ms, submit_ms, after_ms}, from 0 and without gaps: the three lists while the session has sent that many quotes (they then take
+    # 14 Dec, optional `stages`: rows {quotes_from, quotes_to, service_ms, request_ms}, from 0 and without gaps: the two lists while the session has sent that many quotes (they then take
     # the place of the ones above; past the last row it holds, and the report counts those quotes). Handling an order grows with the session (the account state is read again from the whole ledger).
+    # 14 Dec, optional `pauses`: rows [seconds since the session's first order request, ms], rising: the long memory clean-ups of the measured run, which stop everything on the host. They are events of
+    # their own, at the age they had there, and their time is not in the other lists.
     host_queue: dict = field(default_factory=dict)
     # 14 Dec (owner's D6): the host this run stands for, by label. host_queue carries the label of the host its times were measured on (`host`); a run that names no host, or another one, is refused.
     host: str = ""
@@ -145,24 +151,29 @@ class TimingConfig:
     def _check_host_queue(hq: dict, venues: set) -> None:
         num = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool) and 0 <= x < float("inf")
         time_ok = lambda x: num(x) or (isinstance(x, (list, tuple)) and len(x) >= 2 and all(num(v) for v in x) and list(x) == sorted(x))
-        if not isinstance(hq, dict) or set(hq) - {"stages"} != {"service_ms", "submit_ms", "after_ms", "reply_ms", "requests", "order", "ties", "source", "host"}:
-            raise ValueError("timing.host_queue needs exactly service_ms, submit_ms, after_ms, reply_ms, requests, order, ties, source, host")
+        if not isinstance(hq, dict) or set(hq) - {"stages", "pauses"} != {"service_ms", "request_ms", "reply_ms", "requests", "order", "ties", "source", "host"}:
+            raise ValueError("timing.host_queue needs exactly service_ms, request_ms, reply_ms, requests, order, ties, source, host")
         if hq["order"] not in ("arrival", "turns"):
             raise ValueError("timing.host_queue.order must be arrival or turns")
         if hq["requests"] not in ("on_loop", "gateway") or hq["ties"] not in ("fill_first", "market_first") or not str(hq["source"]).strip():
             raise ValueError("timing.host_queue: requests on_loop | gateway, ties fill_first | market_first, and a source")
-        lists = (("service_ms", {"book", "trade", "derivative", "report", "timer"} | ({"reply_hedge", "reply_quote", "reply_amend", "reply_cancel", "reply_turn"} if hq["requests"] == "gateway" else set())), ("submit_ms", {"report", "book", "timer"}), ("after_ms", {"report", "book", "timer"}))
+        kinds = {"book", "trade", "derivative", "report", "timer"} | ({"reply_hedge", "reply_quote", "reply_amend", "reply_cancel", "reply_turn"} if hq["requests"] == "gateway" else set())
+        rows_ok = lambda x: isinstance(x, (list, tuple)) and len(x) > 0 and all(isinstance(row, (list, tuple)) and len(row) == 2 and all(num(v) for v in row) for row in x)
         stages, end = hq.get("stages", []), 0
         if "stages" in hq and (not isinstance(stages, (list, tuple)) or not stages):
             raise ValueError("timing.host_queue.stages needs at least one row")
         for row in stages:
-            if not isinstance(row, dict) or set(row) != {"quotes_from", "quotes_to", *(name for name, _ in lists)} or type(row["quotes_from"]) is not int or type(row["quotes_to"]) is not int or not row["quotes_from"] == end < row["quotes_to"]:
-                raise ValueError("timing.host_queue.stages: rows of quotes_from, quotes_to, service_ms, submit_ms, after_ms, from 0 quotes and without gaps")
+            if not isinstance(row, dict) or set(row) != {"quotes_from", "quotes_to", "service_ms", "request_ms"} or type(row["quotes_from"]) is not int or type(row["quotes_to"]) is not int or not row["quotes_from"] == end < row["quotes_to"]:
+                raise ValueError("timing.host_queue.stages: rows of quotes_from, quotes_to, service_ms, request_ms, from 0 quotes and without gaps")
             end = row["quotes_to"]
         for block in (hq, *stages):
-            for name, kinds in lists:
-                if not isinstance(block[name], dict) or set(block[name]) != kinds or not all(time_ok(v) for v in block[name].values()):
-                    raise ValueError(f"timing.host_queue.{name} needs {sorted(kinds)}, each ms >= 0 or a rising list of quantiles")
+            if not isinstance(block["service_ms"], dict) or set(block["service_ms"]) != kinds or not all(time_ok(v) for v in block["service_ms"].values()):
+                raise ValueError(f"timing.host_queue.service_ms needs {sorted(kinds)}, each ms >= 0 or a rising list of quantiles")
+            if not isinstance(block["request_ms"], dict) or set(block["request_ms"]) != set(HOST_REQUESTS) or not all(rows_ok(v) for v in block["request_ms"].values()):
+                raise ValueError(f"timing.host_queue.request_ms needs {sorted(HOST_REQUESTS)}, each a list of [before, after] rows in ms >= 0")
+        pauses = hq.get("pauses", [])
+        if not rows_ok(pauses or [[0, 0]]) or [row[0] for row in pauses] != sorted(row[0] for row in pauses):
+            raise ValueError("timing.host_queue.pauses: rows of [seconds since the first order request, ms], rising")
         if not isinstance(hq["reply_ms"], dict) or {str(v).lower() for v in hq["reply_ms"]} != {str(v).lower() for v in venues}:
             raise ValueError(f"timing.host_queue.reply_ms needs one block per venue of the run: {sorted(venues)}")
         for v, row in hq["reply_ms"].items():
@@ -278,7 +289,8 @@ class TimelinesLatencyModel:
         self.host: dict | None = None                     # 12 Dec C5: None = off (nothing below is read)
         if hq:
             self.host = {"cfg": {**hq, "reply_ms": {str(v).lower(): row for v, row in hq["reply_ms"].items()}}, "rng": random.Random(cfg.seed * 1000 + 777), "free_ns": 0, "arrival_ns": 0, "message": None, "lanes": {},
-                         "reply_end": {}, "cancel_out": {}, "waits": {}, "hedges": [], "jobs": [], "handled": {}, "busy_ns": 0, "quotes": 0, "replies": []}
+                         "reply_end": {}, "cancel_out": {}, "waits": {}, "hedges": [], "jobs": [], "handled": {}, "busy_ns": 0, "quotes": 0, "replies": [],
+                         "began_ns": None, "pauses": [(int(s * 1e9), int(ms * 1e6)) for s, ms in hq.get("pauses", ())], "paused": [0, 0]}
         self.latency_scale = 1.0          # coordinator 4 Dec (STRESSED): hedge_faults.latency_scale, set by the replay only under hedge-fault injection; multiplies the entry and cancel draws (the backtester's rule)
 
     @property
@@ -299,7 +311,7 @@ class TimelinesLatencyModel:
         return ns
 
     # ---- 12 Dec C5 (timing.host_queue, OFF): the host as one queue --------------------------------------------------------------------------------------------------------------------------------
-    # A message (a market frame, a venue report, a timer) is taken up when the one before it is done: start = max(arrival, free). Its first order request leaves submit_ms later; with requests
+    # A message (a market frame, a venue report, a timer) is taken up when the one before it is done: start = max(arrival, free). Each order request leaves after its own time before it (request_ms); with requests
     # on_loop every request then holds the host for its reply, so everything behind it waits. The replay keeps each message at its arrival time (a first-in first-out queue changes no message's
     # view of the book: what arrived before it was applied before it) and adds the host's wait to the orders the message sends.
     def _host_draw(self, value) -> int:
@@ -308,6 +320,12 @@ class TimelinesLatencyModel:
         at = self.host["rng"].random() * (len(value) - 1)
         i = min(int(at), len(value) - 2)
         return int((value[i] + (value[i + 1] - value[i]) * (at - i)) * 1e6)
+
+    def _host_row(self, sort: str) -> tuple[int, int]:
+        """One measured message that made a request of this sort: the time before it and the time after it, together."""
+        rows = self.host["message"]["lists"]["request_ms"][sort]
+        before, after = rows[int(self.host["rng"].random() * len(rows))]
+        return int(before * 1e6), int(after * 1e6)
 
     def _host_lists(self) -> dict:
         """The handling times that hold now: the configuration's own, or with `stages` the row of the number of quotes the session has sent."""
@@ -338,6 +356,11 @@ class TimelinesLatencyModel:
         h = self.host
         self._host_finish()
         arrival = h["arrival_ns"] = max(int(arrival_ns), h["arrival_ns"])          # an event stamped out of order arrives, for the queue, at the latest time seen
+        while h["pauses"] and h["began_ns"] is not None and h["began_ns"] + h["pauses"][0][0] <= arrival:          # a memory clean-up: after the message in hand, before everything that waits
+            age, took = h["pauses"].pop(0)
+            start = self._host_start(h["began_ns"] + age, "pause", rounds=0)
+            self._host_job(start, start + took, "pause", h["began_ns"] + age)
+            h["paused"] = [h["paused"][0] + 1, h["paused"][1] + took]
         self._host_replies(arrival)
         start = self._host_start(arrival, stream or kind)
         mine = [j[0] for j in h["jobs"] if j[2] == (stream or kind)]
@@ -345,7 +368,7 @@ class TimelinesLatencyModel:
         while any(before(b) for b in h["replies"]):
             self._host_replies(min(b["arrival_ns"] for b in h["replies"] if before(b)))
             start = self._host_start(arrival, stream or kind)
-        h["message"] = {"kind": kind, "stream": stream or kind, "arrival_ns": arrival, "start_ns": start, "cursor_ns": start, "wait_ns": 0, "sent": False, "query": False, "fill": False, "lists": self._host_lists()}
+        h["message"] = {"kind": kind, "stream": stream or kind, "arrival_ns": arrival, "start_ns": start, "cursor_ns": start, "wait_ns": 0, "after_ns": 0, "sent": False, "query": False, "asked": False, "fill": False, "lists": self._host_lists()}
         h["handled"][kind] = h["handled"].get(kind, 0) + 1
         wait = h["waits"].setdefault(kind, [0, 0, 0])
         wait[0] += start - arrival
@@ -356,13 +379,16 @@ class TimelinesLatencyModel:
         h, m = self.host, self.host["message"]
         if m is None:
             return
-        end = m["cursor_ns"] + ((m["after_ns"] if "after_ns" in m else self._host_draw(m["lists"]["after_ms"][self._host_kind(m)])) if m["sent"] else self._host_draw(m["lists"]["service_ms"][m["kind"]]))
+        end = m["cursor_ns"] + (m["after_ns"] if m["sent"] else self._host_draw(m["lists"]["service_ms"][m["kind"]]))
         if m.get("ask_after"):
-            reply = self._host_draw(h["cfg"]["reply_ms"][m["ask_after"]]["QUERY_FILL"])
+            venue, question = m["ask_after"]
+            before, after = self._host_row("ask")
+            reply = self._host_draw(h["cfg"]["reply_ms"][venue][question])
             if h["cfg"]["requests"] == "on_loop":
-                end += reply
+                end += before + reply + after
             else:
-                self._host_lane((m["ask_after"], "reserved"), end, end, reply, None)
+                self._host_lane((venue, "reserved"), end + before, end + before, reply, None)
+                end += before + after
         self._host_job(m["start_ns"], end, m["stream"], m["arrival_ns"])
         h["message"] = None
 
@@ -402,10 +428,6 @@ class TimelinesLatencyModel:
             h["lanes"][back["lane"]] = max(h["lanes"].get(back["lane"], 0), end)
             h["handled"]["reply"] = h["handled"].get("reply", 0) + 1
 
-    @staticmethod
-    def _host_kind(m: dict) -> str:
-        return m["kind"] if m["kind"] in ("report", "book", "timer") else "book"          # a trade or a derivative that sends an order: as a book
-
     def host_now(self) -> int:
         """Host time inside the message in hand (with no message: when the host is free)."""
         m = self.host["message"]
@@ -418,12 +440,13 @@ class TimelinesLatencyModel:
         h, m = self.host, self.host["message"]
         m["fill"] = True
         if amended and hedge_first:
-            amended, m["ask_after"] = False, venue.lower()
+            amended, m["ask_after"] = False, (venue.lower(), "QUERY_FILL")
         out = h["cancel_out"].get(plan)
         own_cancel = h["cfg"]["requests"] == "on_loop" and out is not None and out[0] <= m["arrival_ns"] < out[1]
         if not (amended or own_cancel):
             return
-        m["query"] = True
+        m["query"] = m["asked"] = True
+        m["cursor_ns"] += self._host_draw(m["lists"]["service_ms"]["report"]) + self._host_row("ask")[0]          # 14 Dec: live, the report is handled first and the question goes out after it
         asked = max(m["cursor_ns"], h["reply_end"].get(plan, 0))
         if h["cfg"]["requests"] == "on_loop":
             m["cursor_ns"] += self._host_draw(h["cfg"]["reply_ms"][venue.lower()]["QUERY_FILL"])
@@ -432,16 +455,21 @@ class TimelinesLatencyModel:
             answered = self._host_lane((venue.lower(), "reserved"), asked, m["cursor_ns"], reply, None) + reply
             m["wait_ns"] = answered - m["cursor_ns"]
 
+    def host_amend_confirmed(self, venue: str) -> None:
+        """14 Dec: the venue's report that an amend is done is in hand. Live it owes the venue one question (private_stream, amend_lineage), which finds no fill; it goes out when the message is done."""
+        self.host["message"].setdefault("ask_after", (venue.lower(), "QUERY"))
+
     def _host_send_ns(self, request, now_ns: int) -> int:
         """When this request leaves the host, as a delay after `now_ns`."""
         h = self.host
         if h["message"] is None or now_ns > h["message"]["arrival_ns"] + 1000:          # (the OMS moves its own time on by single ns inside one message)
             self.host_message("timer", now_ns)                         # a deadline that fired after the message in hand came: the host's next job
         m, cfg = h["message"], h["cfg"]
-        if not m["sent"]:
-            m["cursor_ns"] += self._host_draw(m["lists"]["submit_ms"][self._host_kind(m)])
-            m["sent"] = True
         venue, action, plan = request.venue.lower(), str(request.action), request.parent_order_id
+        hedge = action == "SUBMIT" and not request.post_only
+        before, after = self._host_row({"CANCEL": "cancel", "REPLACE": "amend"}.get(action, "quote" if not hedge else "hedge_asked" if m["asked"] else "hedge"))
+        m["cursor_ns"] += m["after_ns"] + before                         # the rest of the request before it in this message, then its own time
+        m["after_ns"], m["sent"], m["asked"] = after, True, m["asked"] and not hedge
         reply = self._host_draw(cfg["reply_ms"][venue][action])
         leaves = m["cursor_ns"] + m["wait_ns"]
         if cfg["requests"] == "on_loop":
@@ -449,15 +477,14 @@ class TimelinesLatencyModel:
         else:
             urgent = action == "CANCEL" or not request.post_only
             lane = (venue, "reserved" if urgent else "quote")
-            if "after_ns" not in m:
-                m["after_ns"] = self._host_draw(m["lists"]["after_ms"][self._host_kind(m)])
             leaves = self._host_lane(lane, leaves, m["cursor_ns"] + m["after_ns"], reply, {"CANCEL": "reply_cancel", "REPLACE": "reply_amend"}.get(action, "reply_quote" if request.post_only else "reply_hedge"))
         h["quotes"] += request.post_only and action == "SUBMIT"
+        h["began_ns"] = leaves if h["began_ns"] is None else h["began_ns"]
         if request.post_only or action == "CANCEL":
             h["reply_end"][plan] = leaves + reply
         if action == "CANCEL":
             h["cancel_out"][plan] = (leaves, leaves + reply)
-        if action == "SUBMIT" and not request.post_only and m["fill"]:
+        if hedge and m["fill"]:
             m["fill"] = False                                           # one row per fill: its first hedge order
             h["hedges"].append({"fill_ns": m["arrival_ns"], "submit_ns": leaves, "waited_ns": m["start_ns"] - m["arrival_ns"], "query": m["query"], "venue": venue})
         return max(0, leaves - now_ns)
@@ -474,6 +501,8 @@ class TimelinesLatencyModel:
             out["fill_to_submit_ms"][k] = {"n": len(v), "p50": pct(v, .5), "p95": pct(v, .95), "p99": pct(v, .99), "max": None if not v else round(v[-1] / 1e6, 3)}
         if h["cfg"].get("stages"):
             out["stages"] = {"quotes_to": [row["quotes_to"] for row in h["cfg"]["stages"]], "quotes_sent": h["quotes"], "quotes_past_the_last_stage": max(0, h["quotes"] - h["cfg"]["stages"][-1]["quotes_to"])}
+        if "pauses" in h["cfg"]:
+            out["pauses"] = {"held_the_host": h["paused"][0], "ms": round(h["paused"][1] / 1e6, 3), "not_reached": len(h["pauses"])}
         out["host_busy_s"] = round(h["busy_ns"] / 1e9, 3)
         out["hedges"] = [[x["fill_ns"], x["submit_ns"] - x["fill_ns"], x["waited_ns"], int(x["query"])] for x in h["hedges"]]          # [fill report's arrival, to submit, the wait in it, venue asked first], ns
         return out
