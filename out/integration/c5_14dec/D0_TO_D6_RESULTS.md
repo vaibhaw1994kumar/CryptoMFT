@@ -58,6 +58,17 @@ Each run 1,368 s (22 min 48 s), the length of the earlier run. Medians, ms, by t
 
 **The test for attempt 3, fixed before its runs:** as before, plus two rows in each mode: the work after a plain hedge's request, and a report that sends nothing. PASS = no upward trend (p at least 0.05) in all eight rows. A tenth with fewer than three messages of a kind is left out and said.
 
+## D0b, attempt 3 (14 December, core f9a7149 / outer 015f33c, Tokyo): on the loop all four rows pass
+
+1,368 s, live seed 41, load 0.4 at the start and 0.7 at the end, nothing else running. Median ms by tenth of the run:
+
+| Row | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | Test |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Book message | 2.50 | 2.38 | 2.72 | 2.40 | 2.56 | 2.17 | 2.38 | 2.29 | 2.24 | 2.17 | p 0.99, PASS |
+| Plain hedge path | 7.08 | 7.39 | 7.98 | 8.09 | 7.66 | 6.92 | 7.10 | 7.38 | 7.04 | 6.91 | p 0.95, PASS |
+| After a hedge's request | 11.1 | 11.4 | 11.9 | 12.1 | 11.7 | 11.2 | 11.4 | 11.4 | 11.0 | 11.0 | p 0.89, PASS |
+| A report that sends nothing | 0.50 | 0.54 | 0.62 | 0.68 | 0.62 | 0.42 | 0.55 | 0.40 | 0.58 | 0.60 | p 0.57, PASS |
+
 ## D0c: the other work that grows with the session
 
 Found by a profile of minutes 1 and 2 against the last two minutes of the old 23-minute run, and by reading every loop over plans, chains and ledger rows.
@@ -127,6 +138,14 @@ Found by a profile of minutes 1 and 2 against the last two minutes of the old 23
 - **e) The parts are not independent.** Rank correlation of "to the first request" with "the rest of the message" for a fill report: +0.94 to +0.98; within one fifth of the run, where age plays no part, still +0.62 to +0.79. The requests' own time is nearly unrelated (+0.1).
 - **f) Handling time against other things:** strongly with the number of orders so far (+0.4 to +0.9; this is the slowdown that D0 removes), weakly with seconds since a fill and with the message rate (under 0.25 in size), except for reports and answers, which are slow close to a fill.
 
+## Two rules for reading D3 and D5, fixed 14 December 03:52 UTC (one live half of the new campaign, seed 41 on the loop, had been seen, with both readings of rule 1: both pass)
+
+1. **The recording machine's clock.** The 8 November recording was made on a machine whose clock was 78.8 ms behind the exchange's. The live half corrects for it (its rule: the clock is moved until the fastest message took 2 ms). **The replay did not:** it takes a resting fill as known at "exchange time plus the report delay", so on this recording every fill report came 35 to 70 ms after the print that caused it, at a quiet moment, while in the live half it comes with the print, at a busy one.
+   - From now on the replay gets the same correction as the live half of the same recording: the exchange's stamps are moved by the number the live half reports. Nothing else changes, no limit, no group, no time list.
+   - The reading without the correction is shown beside it, always. **The corrected one decides**, because only there do both sides see the same fill at the same moment.
+   - In the source this stays open for the owner: the replay ignores `timing.clock.host_offset_ns` on this path (`resting_fill_delivery_ns`). Recordings made on the Tokyo host have a good clock and are hardly touched.
+2. **No more lists by age.** They were there only because handling grew with the session. D0 removed the growth, so each timing file is now one list per sort of work for the whole run.
+
 ## D4: reuse note (before any code)
 
 - **Searched:** every reader of `timing.host_queue` (`simulation/timing.py`, `oms.process_throttled`, `queue_adapter`, `session_replay`), and the list maker `host_times` in `scripts/stress_feed.py`.
@@ -136,9 +155,24 @@ Found by a profile of minutes 1 and 2 against the last two minutes of the old 23
 - **NEW:** no file, no class. One method, `host_amend_confirmed` (the report of a confirmed amend has no hook today).
 
 
+## D4: what was built (all inside the replay's host model, `timing.host_queue`, OFF in every profile)
+
+| Fix | Evidence | Change | Tests |
+|---|---|---|---|
+| 1. A question that finds a fill has its own reply list | D2c: 15 to 18 ms against 8 | `QUERY_FILL` beside `QUERY`; a question counts as one when it also read the trade list | 2 |
+| 2. The time before a request and after it are drawn as one measured pair, by the sort of request | D2e: rank correlation 0.62 to 0.98; the time hardly depends on the message that carries the request | `request_ms` {quote, amend, cancel, hedge, hedge_asked, ask} takes the place of `submit_ms` and `after_ms`; a message with two requests pays both; messages with more than one are in no list | 3 |
+| 2b. A request belongs to the message that made it | found while testing fix 2: with the gateway a request can leave while a later message is in hand, and the list maker gave it to that later one | `host_times` uses the moment it was made | 1 |
+| 3. The replay asks the exchange as often as the live code, and when the live code does | D2d: the live code asks once when an amend is confirmed, the replay never did; the question after a fill goes out after the report's own handling | `host_amend_confirmed`, called from `oms.process_throttled_routes`; nothing with `oms.stream_amended_fills` | 2 |
+| 4. Long memory clean-ups are events of their own | D0d: about 15 in 23 minutes, 40 to 1,020 ms. One of 989 ms sat in a list of 63 cancels and was drawn sixty times too often | `pauses`: rows of [seconds since the first order request, ms]; their time is moved out of the other lists, none is dropped | 3 |
+
+- **Not changed:** the order of the queue (no evidence against it), and the clean-ups at their source.
+- **Broken on purpose:** 21 breaks; 18 caught at once, the other three after three tests got one more case each.
+- **Gates (Mac, frozen copy of the final code):** v1_18 3-hour identity 26 of 26 files; G0 PASS; 25 targeted test files pass, nothing fails (the two changed test files and the SDK pages were run again in the working tree). With `oms.running_totals` forced to `check` in 50 test files: the same six tests as before, and the known 5 ms recorder timing test, which passes when run alone.
+
 ## Added in this order (so far)
 
 - **New files:** none in the source. `out/integration/c5_14dec/`: this file, `D5_PART_LOCKED.md`, `d1_pairs.json` (results only).
 - **New classes:** none.
 - **New functions:** `economics.events_from` (read the list from a position without copying it); `ledger.audited_orders`; `oms._release_check` (the check after a plan closes, for the plans touched since the last one), `oms._carried_residual_full` (the full sum, for check mode), `oms._plan_kept_for` (the plan of an order from the kept list).
-- **New settings, all OFF:** `timing.host` (replay only).
+  In the replay's host model: `_host_row`, `host_amend_confirmed`. In `scripts/stress_feed.py`: `_collector_pauses` (moved out of `one_run`, now also used by the burst run).
+- **New settings, all OFF:** `timing.host` (replay only). Inside `timing.host_queue`: `request_ms` (in place of `submit_ms` and `after_ms`), `pauses`.

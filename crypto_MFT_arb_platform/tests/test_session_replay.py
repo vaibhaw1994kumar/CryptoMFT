@@ -1309,8 +1309,8 @@ class ProcessingTimeSetting(unittest.TestCase):
         self.assertNotIn("processing_ms", base["manifest"]["timing"]["latency_model"])
 
 
-HOST_QUEUE = {"service_ms": {"book": 1.0, "trade": 0.5, "derivative": 0.1, "report": 1.0, "timer": 0.1}, "submit_ms": {"report": 2.0, "book": 0.5, "timer": 0.2},
-              "after_ms": {"report": 3.0, "book": 0.5, "timer": 0.1},
+HOST_QUEUE = {"service_ms": {"book": 1.0, "trade": 0.5, "derivative": 0.1, "report": 1.0, "timer": 0.1},
+              "request_ms": {"quote": [[0.5, 0.5]], "amend": [[0.5, 0.5]], "cancel": [[0.5, 0.5]], "hedge": [[2.0, 3.0]], "hedge_asked": [[2.0, 3.0]], "ask": [[0.0, 0.0]]},        # per sort of request: [before it, after it]
               "reply_ms": {"bybit": {"SUBMIT": 10.0, "REPLACE": 12.0, "CANCEL": 20.0, "QUERY": 3.0, "QUERY_FILL": 6.0}, "binance": {"SUBMIT": 4.0, "REPLACE": 4.0, "CANCEL": 4.0, "QUERY": 4.0, "QUERY_FILL": 4.0}},
               "requests": "on_loop", "order": "arrival", "ties": "fill_first", "source": "ASSUMED: test numbers", "host": "test-host"}
 
@@ -1375,7 +1375,7 @@ class HostQueueC5(unittest.TestCase):
     def test_the_handling_times_follow_the_quotes_the_session_has_sent(self):
         """14 Dec, `stages`: handling an order grows with the session; each stage's own times hold while that many quotes are out, for every kind of time; the cancel, the amend and the hedge count none."""
         import dataclasses
-        row = lambda a, b, x: {"quotes_from": a, "quotes_to": b, "service_ms": {k: x for k in HOST_QUEUE["service_ms"]}, "submit_ms": {k: x for k in HOST_QUEUE["submit_ms"]}, "after_ms": {k: x for k in HOST_QUEUE["after_ms"]}}
+        row = lambda a, b, x: {"quotes_from": a, "quotes_to": b, "service_ms": {k: x for k in HOST_QUEUE["service_ms"]}, "request_ms": {k: [[x, x]] for k in HOST_QUEUE["request_ms"]}}
         stages = [row(0, 1, 1.0), row(1, 3, 10.0)]
         m, t, seen = self._model(stages=stages, requests="gateway", service_ms={k: 99.0 for k in HOST_QUEUE["service_ms"]}), 0, []
         for kind in ("quote", "hedge", "amend", "cancel", None, "quote", "quote", "hedge"):
@@ -1390,9 +1390,70 @@ class HostQueueC5(unittest.TestCase):
         self.assertEqual(m.host_report()["stages"], {"quotes_to": [1, 3], "quotes_sent": 4, "quotes_past_the_last_stage": 1})        # past the calibration: the last row holds, and it is said
         self.assertNotIn("stages", self._model().host_report())
         timing = self._cfg()[1].timing
-        for bad in ([], [row(1, 3, 1.0)], [row(0, 1, 1.0), row(2, 3, 1.0)], [row(0, 0, 1.0)], [{**row(0, 1, 1.0), "reply_ms": {}}], [{**row(0, 1, 1.0), "after_ms": {"book": 1.0}}], [row(0, 1.5, 1.0)], "x"):
+        for bad in ([], [row(1, 3, 1.0)], [row(0, 1, 1.0), row(2, 3, 1.0)], [row(0, 0, 1.0)], [{**row(0, 1, 1.0), "reply_ms": {}}], [{**row(0, 1, 1.0), "request_ms": {"quote": [[1.0, 1.0]]}}], [row(0, 1.5, 1.0)], "x"):
             with self.assertRaises(ValueError, msg=str(bad)[:60]):
                 dataclasses.replace(timing, host="test-host", host_queue={**HOST_QUEUE, "stages": bad})
+
+    def test_the_time_before_and_after_a_request_are_one_measured_pair_of_that_sort_of_request(self):
+        """14 Dec (the owner's D4): the two belong to the same measured message (a slow one is slow in both), they follow the sort of request and not the message that carries it, and each request of a message adds its own."""
+        hedge = [[1.0, 10.0], [2.0, 20.0], [7.0, 70.0]]
+        m, seen = self._model(request_ms={**HOST_QUEUE["request_ms"], "hedge": hedge, "quote": [[4.0, 1.0]], "cancel": [[3.0, 8.0]], "amend": [[6.0, 0.25]]}), set()
+        for i in range(60):
+            t = i * 1000 * self.MS
+            m.host_message(("report", "book", "timer", "trade", "derivative")[i % 5], t)
+            before = m.processing_ns(self._req("hedge"), t) / self.MS
+            m._host_finish()
+            seen.add((before, (m.host["free_ns"] - t) / self.MS - before - 4.0))                         # 4 ms on the wire
+        self.assertEqual(seen, {tuple(x) for x in hedge})
+        t = 100_000 * self.MS
+        m.host_message("book", t)
+        took = [m.processing_ns(self._req(kind, "BYBIT"), t) / self.MS for kind in ("cancel", "quote", "amend")]
+        m._host_finish()
+        self.assertEqual(took, [3.0, 3.0 + 20.0 + 8.0 + 4.0, 35.0 + 10.0 + 1.0 + 6.0])                   # each after the one before it: its reply, the rest of it, then its own time before
+        self.assertEqual((m.host["free_ns"] - t) / self.MS, 52.0 + 12.0 + 0.25)
+        asked = self._model(request_ms={**HOST_QUEUE["request_ms"], "hedge_asked": [[9.0, 11.0]]})
+        asked.host_message("report", 0)
+        asked.host_fill_report("BYBIT", "p1", True)
+        self.assertEqual(asked.processing_ns(self._req("hedge"), 0) / self.MS, 1.0 + 6.0 + 9.0)          # the report's own handling, the question, then this sort of hedge
+        asked._host_finish()
+        self.assertEqual(asked.host["free_ns"] / self.MS, 16.0 + 4.0 + 11.0)
+        import dataclasses
+        timing = self._cfg()[1].timing
+        for bad in ({}, {k: v for k, v in HOST_QUEUE["request_ms"].items() if k != "hedge_asked"}, {**HOST_QUEUE["request_ms"], "other": [[1.0, 1.0]]}, *({**HOST_QUEUE["request_ms"], "hedge": x} for x in ([], 1.0, [1.0, 2.0], [[1.0]], [[1.0, -2.0]], [[1.0, True]], [[float("nan"), 1.0]]))):
+            with self.subTest(bad=str(bad)[:80]), self.assertRaisesRegex(ValueError, "request_ms"):
+                dataclasses.replace(timing, host="test-host", host_queue={**HOST_QUEUE, "request_ms": bad})
+
+    def test_a_memory_clean_up_holds_the_host_at_the_age_it_had_when_it_was_measured(self):
+        """14 Dec (the owner's D4), optional `pauses`: rows [seconds since the session's first order request, ms]. It comes after the message in hand and before everything that waits."""
+        import dataclasses
+        for order in ("arrival", "turns"):
+            m = self._model(pauses=[[1.0, 400.0], [4.9995, 30.0]], order=order)
+            m.host_message("book", 0)
+            m.host_message("book", 9000 * self.MS)                        # no order yet: the clock of the pauses has not started
+            self.assertEqual(m.host["message"]["start_ns"] / self.MS, 9000, order)
+            m.host_message("book", 10_000 * self.MS)
+            m.processing_ns(self._req("quote", "BYBIT"), 10_000 * self.MS)
+            m.host_message("report", 10_900 * self.MS)
+            self.assertEqual(m.host["message"]["start_ns"] / self.MS, 10_900, order)
+            m.host_message("book", 11_100 * self.MS)                      # 1.0 s after the first request (10,000.5): held until 11,400.5
+            m.host_message("report", 11_200 * self.MS)
+            self.assertEqual(m.host["message"]["start_ns"] / self.MS, 11_401.5, order)
+            m.host_message("book", int(14_999.5 * self.MS))               # in hand for 1 ms when the second one is due, at 15,000
+            m.host_message("report", int(15_000.2 * self.MS))
+            self.assertEqual(m.host["message"]["start_ns"] / self.MS, 15_030.5, order)
+            self.assertEqual(m.host_report()["pauses"], {"held_the_host": 2, "ms": 430.0, "not_reached": 0})
+        m = self._model(pauses=[[0.0, 50.0]], order="turns", service_ms={**HOST_QUEUE["service_ms"], "trade": 5.0})
+        m.host_message("book", 0)
+        m.processing_ns(self._req("hedge"), 0)                            # leaves at 2, answered at 6, the rest until 9: the clean-up is due at 2
+        for _ in range(3):
+            m.host_message("trade", 0, "trade:BINANCE")                   # three that wait behind the book
+        m.host_message("report", 2 * self.MS)
+        self.assertEqual([[x / self.MS for x in j[:2]] + [j[2]] for j in m.host["jobs"]], [[0, 9, "book"], [9, 59, "pause"], [59, 64, "trade:BINANCE"], [64, 69, "trade:BINANCE"], [69, 74, "trade:BINANCE"]])
+        self.assertNotIn("pauses", self._model().host_report())
+        timing = self._cfg()[1].timing
+        for bad in ("x", [[1.0]], [[1.0, -1.0]], [[2.0, 1.0], [1.0, 1.0]], [1.0]):
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "pauses"):
+                dataclasses.replace(timing, host="test-host", host_queue={**HOST_QUEUE, "pauses": bad})
 
     def test_a_message_waits_for_the_one_before_it(self):
         m = self._model()
@@ -1419,7 +1480,7 @@ class HostQueueC5(unittest.TestCase):
         m.host_fill_report("BYBIT", "p1", False)
         m.processing_ns(self._req("hedge"), 5 * self.MS)
         self.assertTrue(m.host["hedges"][0]["query"])
-        self.assertEqual(m.host["hedges"][0]["submit_ns"], int((1.0 + 20.0 + 6.0 + 2.0) * self.MS))      # the cancel's reply, the rest of the book message, the question, the handling
+        self.assertEqual(m.host["hedges"][0]["submit_ns"], int((1.0 + 20.0 + 1.0 + 6.0 + 2.0) * self.MS))      # the cancel's reply, the rest of the book message, the report's own handling, the question, the handling
         g = self._model(requests="gateway")
         g.host_message("book", 0)
         g.processing_ns(self._req("cancel", "BYBIT", "p1"), 0)
@@ -1435,7 +1496,30 @@ class HostQueueC5(unittest.TestCase):
             m.host_message("report", 5 * self.MS)
             m.host_fill_report("BYBIT", "p1", True)
             m.processing_ns(self._req("hedge"), 5 * self.MS)
-            self.assertEqual(m.host["hedges"][0]["submit_ns"], (5 + 6 + 2) * self.MS, requests)
+            self.assertEqual(m.host["hedges"][0]["submit_ns"], (5 + 1 + 6 + 2) * self.MS, requests)
+
+    def test_the_question_goes_out_after_the_reports_own_handling_and_a_confirmed_amend_is_asked_about_once(self):
+        """14 Dec (the owner's D4: the replay's requests per message as the live code's). Live, the report of a fill that is not applied is handled first and the next message asks the venue; and the
+        venue's report that an amend is done owes one question too, with no fill in it (one round trip, QUERY)."""
+        ask = {**HOST_QUEUE["request_ms"], "ask": [[0.5, 2.5]]}
+        m = self._model(request_ms=ask)
+        m.host_message("report", 0)
+        m.host_fill_report("BYBIT", "p1", True)
+        self.assertEqual(m.processing_ns(self._req("hedge"), 0) / self.MS, 1.0 + 0.5 + 6.0 + 2.0)
+        for requests, free in (("on_loop", 1.0 + 0.5 + 3.0 + 2.5), ("gateway", 1.0 + 0.5 + 2.5)):       # through the gateway the loop does not wait for the answer
+            m = self._model(request_ms=ask, requests=requests)
+            m.host_message("report", 0)
+            m.host_amend_confirmed("BYBIT")
+            m._host_finish()
+            self.assertEqual(m.host["free_ns"] / self.MS, free, requests)
+            if requests == "gateway":
+                self.assertEqual(m.host["lanes"][("bybit", "reserved")] / self.MS, 1.0 + 0.5 + 3.0)
+        first = self._model(request_ms=ask)                              # hedge first (oms.stream_amended_fills): the same question, after the hedge
+        first.host_message("report", 0)
+        first.host_fill_report("BYBIT", "p1", True, hedge_first=True)
+        self.assertEqual(first.processing_ns(self._req("hedge"), 0) / self.MS, 2.0)
+        first._host_finish()
+        self.assertEqual(first.host["free_ns"] / self.MS, 2.0 + 4.0 + 3.0 + 0.5 + 6.0 + 2.5)
 
     def test_with_hedge_first_the_question_comes_after_and_costs_the_next_message_only_on_the_loop(self):
         """oms.stream_amended_fills in a replay with the host queue: the hedge leaves as for a never-amended quote; the question follows."""
@@ -1474,13 +1558,13 @@ class HostQueueC5(unittest.TestCase):
         m.host_message("book", 40 * self.MS)                              # the third answer is back at 33 and handled until 40
         self.assertEqual((m.host["handled"]["reply"], m.host["message"]["start_ns"] / self.MS), (3, 40))
         self.assertEqual(m.host["replies"], [])
-        far = self._model(requests="gateway", order="turns", service_ms={**HOST_QUEUE["service_ms"], "reply_hedge": 7.0, "reply_quote": 7.0})
+        far = self._model(requests="gateway", order="turns", request_ms={**HOST_QUEUE["request_ms"], "quote": [[2.0, 3.0]]}, service_ms={**HOST_QUEUE["service_ms"], "reply_hedge": 7.0, "reply_quote": 7.0})
         far.host_message("report", 0)
         far.processing_ns(self._req("quote", "BYBIT"), 0)                 # leaves at 2, back at 12, handled until 19
         far.host_message("report", 13 * self.MS)                          # behind the answer
         far.host_fill_report("BYBIT", "p1", False)
         self.assertEqual(far.processing_ns(self._req("hedge"), 13 * self.MS), (19 + 2 - 13) * self.MS)
-        two = self._model(requests="gateway", order="turns", service_ms={**HOST_QUEUE["service_ms"], "reply_hedge": 7.0, "reply_quote": 7.0, "book": 3.0})
+        two = self._model(requests="gateway", order="turns", request_ms={**HOST_QUEUE["request_ms"], "quote": [[2.0, 3.0]]}, service_ms={**HOST_QUEUE["service_ms"], "reply_hedge": 7.0, "reply_quote": 7.0, "book": 3.0})
         two.host_message("report", 0)
         two.processing_ns(self._req("quote", "BYBIT"), 0)                 # its answer is back at 12
         for _ in range(3):
@@ -1508,10 +1592,10 @@ class HostQueueC5(unittest.TestCase):
         self.assertEqual([b["took_ns"] / self.MS for b in each.host["replies"]], [1, 2, 3, 4])
         asked = self._model(requests="gateway", service_ms={**HOST_QUEUE["service_ms"], "reply_hedge": 7.0, "reply_quote": 7.0})
         asked.host_message("report", 0)
-        asked.host_fill_report("BYBIT", "p1", True)                       # the question: 6 ms; its answer brings the hedge, which is this message's own work, not a job beside it
+        asked.host_fill_report("BYBIT", "p1", True)                       # the report's own handling (1 ms), the question (6 ms); its answer brings the hedge, which is this message's own work, not a job beside it
         asked.processing_ns(self._req("hedge"), 0)
         asked.host_message("trade", 100 * self.MS)
-        self.assertEqual((asked.host["hedges"][0]["submit_ns"] / self.MS, asked.host["handled"]["reply"]), (8, 1))        # one answer: the hedge's
+        self.assertEqual((asked.host["hedges"][0]["submit_ns"] / self.MS, asked.host["handled"]["reply"]), (9, 1))        # one answer: the hedge's
         with self.assertRaisesRegex(ValueError, "reply"):
             dataclasses.replace(self._cfg()[1].timing, host="test-host", host_queue={**HOST_QUEUE, "requests": "gateway"})
 
@@ -1583,7 +1667,7 @@ class HostQueueC5(unittest.TestCase):
                 cfg.timing = dataclasses.replace(cfg.timing, host="test-host", host_queue=hq)
             rep = SessionReplay(cfg, profile, stream=stream())
             return rep, rep.run()
-        zero = {"service_ms": dict.fromkeys(HOST_QUEUE["service_ms"], 0), "submit_ms": dict.fromkeys(HOST_QUEUE["submit_ms"], 0), "after_ms": dict.fromkeys(HOST_QUEUE["after_ms"], 0),
+        zero = {"service_ms": dict.fromkeys(HOST_QUEUE["service_ms"], 0), "request_ms": dict.fromkeys(HOST_QUEUE["request_ms"], [[0, 0]]),
                 "reply_ms": {v: dict.fromkeys(row, 0) for v, row in HOST_QUEUE["reply_ms"].items()}, "requests": "on_loop", "order": "arrival", "ties": "fill_first", "source": "ASSUMED: zero", "host": "test-host"}
         _, base = run(None)
         _, same = run(zero)

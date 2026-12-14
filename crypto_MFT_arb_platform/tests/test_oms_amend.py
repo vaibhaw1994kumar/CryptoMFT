@@ -126,6 +126,22 @@ class AmendTests(unittest.TestCase):
         self.assertEqual(self.oms._hedge_specs[self.plan.parent_id]["maker_order_id"], new.order_id)
         self.assertEqual(len(self.bybit.submits), 1)                                                                          # one maker order was ever submitted
 
+    def test_a_replay_with_the_host_queue_is_told_when_the_venue_confirms_an_amend(self):
+        """14 Dec (the owner's D4): live, that report owes the venue one question (private_stream: amend_lineage), not with oms.stream_amended_fills. The replay's host takes the same time for it."""
+        from types import SimpleNamespace as N
+        from crypto_stat_arb.execution import ThrottleAction
+        for known, event, told in ((False, ExecutionEventType.ACKNOWLEDGED, ["BYBIT"]), (True, ExecutionEventType.ACKNOWLEDGED, []), (False, ExecutionEventType.AMEND_ACCEPTED, []),
+                                   (False, ExecutionEventType.REPLACED, []), (False, ExecutionEventType.REJECTED, [])):
+            with self.subTest(known=known, event=event):
+                self.build("silent")
+                self.oms.stream_amended_fills = frozenset({"BYBIT"}) if known else frozenset()
+                self.oms.request_amend(self.maker.order_id, Decimal("60070.0"), self.t)
+                req, asked = self.bybit.replaces[0], []
+                self.oms.router.latency_model = N(host={}, host_message=lambda *a: None, host_fill_report=lambda *a, **k: self.fail("no fill"), host_amend_confirmed=asked.append)
+                self.oms.router.process_throttled = lambda now: (N(request=req, throttle_action=ThrottleAction.DELIVERED, callbacks=(_cb(req, event),), release_ts_ns=now, deferred=False),)
+                self.oms.process_throttled_routes(self.t + 5 * MS)
+                self.assertEqual(asked, told)
+
     def test_a_fill_during_amend_pending_is_booked_once_and_the_residual_hedged_once(self):
         self.build("accept_only")
         self.oms.request_amend(self.maker.order_id, Decimal("60070.0"), self.t)

@@ -1412,10 +1412,51 @@ class ConcurrencyC1(unittest.TestCase):
             requests.append({"venue": "BINANCE", "action": "SUBMIT", "start_ns": t + 800 * ms, "end_ns": t + 805 * ms, "blocked_ns": 0})           # a hedge sent from elsewhere: not a quote
         out = self._harness().host_times(handled, [], requests)
         self.assertEqual([(s["quotes_from"], s["quotes_to"]) for s in out["stages"]], [(0, 2), (2, 4), (4, 6), (6, 8), (8, 10)])
-        self.assertEqual([s["after_ms"]["book"]["quantiles"] for s in out["stages"]], [[1.0, 2.0], [3.0, 4.0], [5.0, 6.0], [7.0, 8.0], [9.0, 10.0]])
+        self.assertEqual([[row[1] for row in s["request_ms"]["quote"]] for s in out["stages"]], [[1.0, 2.0], [3.0, 4.0], [5.0, 6.0], [7.0, 8.0], [9.0, 10.0]])
         self.assertEqual([s["service_ms"]["book"]["n"] for s in out["stages"]], [1, 2, 2, 2, 3])
-        self.assertEqual((out["service_ms"]["book"]["n"], out["after_ms"]["book"]["n"]), (10, 10))
-        self.assertEqual(out["submit_ms"]["book"]["quantiles"], [2.0] * 10)
+        self.assertEqual((out["service_ms"]["book"]["n"], len(out["request_ms"]["quote"])), (10, 10))
+        self.assertEqual([row[0] for row in out["request_ms"]["quote"]], [2.0] * 10)
+
+    def test_the_time_before_and_after_a_request_is_listed_by_the_sort_of_request_and_only_from_messages_that_sent_one(self):
+        """14 Dec (the owner's D4): what a message's request costs is nearly the same whatever kind of message carries it, so the pairs are kept by request, unsorted (each pair is one message)."""
+        ms, handled, requests = 1_000_000, [], []
+        def message(kind, t, end, *rows):
+            handled.append((kind, t * ms, end * ms))
+            for venue, action, start, took, lane in rows:
+                requests.append({"venue": venue, "action": action, "start_ns": start * ms, "end_ns": (start + took) * ms, "blocked_ns": took * ms, "lane": lane})
+        message("book", 0, 20, ("BYBIT", "SUBMIT", 4, 10, "quote"))                                                              # a quote: 4 before, 6 after
+        message("trade", 100, 130, ("BYBIT", "CANCEL", 103, 7, "reserved"))                                                      # 3, 20
+        message("report", 200, 222, ("BINANCE", "SUBMIT", 208, 4, "reserved"))                                                   # a hedge: 8, 10
+        message("timer", 300, 340, ("BYBIT", "QUERY", 301, 16, "reserved"), ("BINANCE", "SUBMIT", 326, 4, "reserved"))            # asked first: 9 from the answer to the hedge, 10 after it
+        message("book", 400, 450, ("BYBIT", "REPLACE", 406, 5, "quote"), ("BYBIT", "SUBMIT", 430, 10, "quote"))                  # two: in no list
+        message("book", 500, 520, ("BYBIT", "REPLACE", 506, 5, "quote"))                                                         # 6, 9
+        message("report", 600, 630, ("BYBIT", "QUERY", 605, 8, "reserved"))                                                      # a question alone: a sort of its own
+        message("reply_query", 700, 710, ("BYBIT", "QUERY", 706, 2, "reserved"))                                                  # made while an answer is handled: the answer's handling is not the question's
+        message("report", 800, 830, ("BINANCE", "SUBMIT", 806, 4, "reserved"), ("BYBIT", "QUERY", 815, 8, "reserved"))            # the question after the hedge (hedge first): in no list
+        out = self._harness().host_times(handled, [], requests)
+        self.assertEqual(out["request_ms"], {"quote": [[4.0, 6.0]], "amend": [[6.0, 9.0]], "cancel": [[3.0, 20.0]], "hedge": [[8.0, 10.0]], "hedge_asked": [[9.0, 10.0]], "ask": [[5.0, 17.0]]})
+        self.assertNotIn("report", out["service_ms"])
+        self.assertEqual(out["messages_with_more_than_one_request"], 2)
+        # through the gateway a request may leave while a later message is in hand: it belongs to the message that made it, and its wait is no handling time
+        handled, requests = [("report", 0, 12 * ms), ("book", 13 * ms, 30 * ms), ("trade", 40 * ms, 41 * ms)], [
+            {"venue": "BINANCE", "action": "SUBMIT", "start_ns": 20 * ms, "end_ns": 24 * ms, "blocked_ns": 0, "lane": "reserved", "queue_wait_ns": 13 * ms, "worker_start_wait_ns": 1 * ms}]
+        out = self._harness().host_times(handled, [], requests)
+        self.assertEqual((out["request_ms"], {k: v["mean"] for k, v in out["service_ms"].items()}), ({"hedge": [[6.0, 6.0]]}, {"book": 17.0, "trade": 1.0}))
+
+    def test_a_long_memory_clean_up_is_a_row_of_its_own_and_no_longer_part_of_the_message_it_fell_in(self):
+        """14 Dec (the owner's D4): its time is moved, not dropped: every list without it plus the pauses add up to what was measured. Its age counts from the first order request."""
+        ms = 1_000_000
+        ask = lambda action, venue, start, end, **k: {"venue": venue, "action": action, "start_ns": start * ms, "end_ns": end * ms, "blocked_ns": (end - start) * ms, **k}
+        handled = [("book", 0, 12 * ms), ("trade", 100 * ms, 1101 * ms), ("report", 2000 * ms, 2540 * ms), ("report", 3000 * ms, 3700 * ms), ("book", 4000 * ms, 4450 * ms), ("book", 5000 * ms, 5020 * ms)]
+        requests = [ask("SUBMIT", "BYBIT", 4, 9), ask("SUBMIT", "BINANCE", 2508, 2512), ask("SUBMIT", "BINANCE", 3007, 3011), ask("CANCEL", "BYBIT", 4003, 4413), ask("CANCEL", "BYBIT", 5001, 5011)]
+        pauses = [(50 * ms, 10 * ms), (100 * ms + 1000, 1000 * ms), (2001 * ms, 500 * ms), (3100 * ms, 600 * ms), (4004 * ms, 400 * ms)]        # between messages; in a trade; before a hedge; after one; in a request
+        out = self._harness().host_times(handled, [], requests, pauses)
+        self.assertEqual(out["pauses"], [[0.046, 10.0], [0.096, 1000.0], [1.997, 500.0], [3.096, 600.0], [4.0, 400.0]])
+        self.assertEqual(out["service_ms"]["trade"]["mean"], 1.0)
+        self.assertEqual(out["request_ms"], {"quote": [[4.0, 3.0]], "hedge": [[8.0, 28.0], [7.0, 89.0]], "cancel": [[3.0, 37.0], [1.0, 9.0]]})
+        self.assertEqual((out["reply_ms"]["BYBIT"]["CANCEL"]["quantiles"], out["reply_ms"]["BINANCE"]["SUBMIT"]["quantiles"]), ([10.0, 10.0], [4.0, 4.0]))
+        whole = self._harness().host_times(handled, [], requests)
+        self.assertEqual((whole["pauses"], whole["service_ms"]["trade"]["mean"], whole["request_ms"]["hedge"]), ([], 1001.0, [[508.0, 28.0], [7.0, 689.0]]))
 
     def test_a_question_that_finds_a_fill_has_its_own_times(self):
         """14 Dec (the owner's D4): it also reads the venue's trade list (two round trips against one). A trade list read for another request, or on the other venue, does not count."""

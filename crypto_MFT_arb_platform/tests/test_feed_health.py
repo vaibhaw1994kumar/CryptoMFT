@@ -478,7 +478,7 @@ class OwnLagOnTheHedgeVenue(SessionWiring):
         """Both books every 100 ms and one Bybit bid resting from the start; `lag_ms(venue, session seconds)` is the lag a live feed would report."""
         import dataclasses
         kinds = ("book", "trade", "derivative", "report", "timer")
-        zero = {"service_ms": dict.fromkeys(kinds, 0), "submit_ms": dict.fromkeys(("report", "book", "timer"), 0), "after_ms": dict.fromkeys(("report", "book", "timer"), 0),
+        zero = {"service_ms": dict.fromkeys(kinds, 0), "request_ms": dict.fromkeys(("quote", "amend", "cancel", "hedge", "hedge_asked", "ask"), [[0, 0]]),
                 "reply_ms": {v: dict.fromkeys(("SUBMIT", "REPLACE", "CANCEL", "QUERY", "QUERY_FILL"), 0) for v in ("bybit", "binance")}, "requests": "on_loop", "order": "arrival", "ties": "fill_first", "source": "ASSUMED: zero", "host": "test-host"}
         profile = copy.deepcopy(load_profile("perp_perp_maker_taker_v1_11"))
         profile["feed_health"]["actions"].update({**OFF, "own_lag": action})

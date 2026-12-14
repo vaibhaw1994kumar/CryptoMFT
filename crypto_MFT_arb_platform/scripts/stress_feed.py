@@ -476,14 +476,7 @@ async def one_run(rate: float, seconds: float, profile_seconds: float | None = N
                 profiler.disable()                                    # the profile covers the burst and its drain, not the shutdown summary
             paper.service.request_stop()                              # at once: after the last frame the feed is silent, and a silent feed is (rightly) a stale one
 
-        gc_pauses: dict[int, list] = {0: [], 1: [], 2: []}                 # every collector pause during the run (start ns, duration ns) per generation: the spikes that follow no close
-        gc_start: list = [0]
-        def gc_timer(phase, info):
-            if phase == "start":
-                gc_start[0] = time.perf_counter_ns()
-            else:
-                gc_pauses[info["generation"]].append((gc_start[0], time.perf_counter_ns() - gc_start[0]))
-        gc.callbacks.append(gc_timer)
+        gc_pauses, gc_timer = _collector_pauses()
         cpu0, wall0 = resource.getrusage(resource.RUSAGE_SELF), time.perf_counter()
         profiler = cProfile.Profile() if profile_seconds else None
         tasks = [asyncio.create_task(sampler()), asyncio.create_task(stopper())]
@@ -1049,11 +1042,13 @@ async def burst_run(capture: Path, start_s: float, seconds: float, *, profile: s
             paper.request_graceful_stop() if hasattr(paper, "request_graceful_stop") else paper.service.request_stop()
         stop_task = asyncio.create_task(stopper())
         cpu0 = resource.getrusage(resource.RUSAGE_SELF)
+        gc_pauses, gc_timer = _collector_pauses()
         summary = await asyncio.wait_for(paper.run(), timeout=seconds + 180)
+        gc.callbacks.remove(gc_timer)
         cpu1 = resource.getrusage(resource.RUSAGE_SELF)
         stop_task.cancel()
         report = burst_report(paper, window, venues, log, rows, t0[0], seconds)
-        report["host_ms"] = host_times([x for x in handled if x[1] >= t0[0]], log, rows["ORDER_REQUEST_TIMING"])
+        report["host_ms"] = host_times([x for x in handled if x[1] >= t0[0]], log, rows["ORDER_REQUEST_TIMING"], gc_pauses[2])
         report["session"] = {"status": summary.get("status"), "restart": paper.restart_summary(), "book_connections": {v: len(sockets.get((v, "book"), [])) for v in ("BINANCE", "BYBIT")},
                              "missed_fill_plans": plan.get("missed", 0), "limit_blocks": dict(paper.session.limit_blocks), "kill_switch": str(getattr(paper.session, "kill_reason", None))}
         report["checks"] = burst_checks(paper, venues, checkpoints, {v: x.sent[0] for v, x in venues.items()})
@@ -1110,16 +1105,35 @@ def own_lag_table(paper, orders: dict, fills: list, lags: list, flags: list, fin
                                  "fills_arrived_while_the_flag_was_up": sum(flagged(f["arrival_ns"]) for f in fills), "counters": dict(paper.session.feed_health_counters)}}
 
 
-def host_times(handled: list, log: list, requests: list) -> dict:
-    """The numbers timing.host_queue takes, from one burst: per message kind the handling time of one that sends no order, the time from its start to its first order request and the rest
-    of its handling after it (requests' own time taken out of each); per venue and action how long a request took. Sorted values each (every one, or 1001 quantiles at equal steps). `stages`: the first
+def _collector_pauses() -> tuple[dict, object]:
+    """From now on every collector pause (start ns, duration ns) per generation: the spikes that follow no close; and the callback, to take out of gc.callbacks at the end."""
+    pauses: dict[int, list] = {0: [], 1: [], 2: []}
+    began = [0]
+
+    def timer(phase, info):
+        if phase == "start":
+            began[0] = time.perf_counter_ns()
+        else:
+            pauses[info["generation"]].append((began[0], time.perf_counter_ns() - began[0]))
+    gc.callbacks.append(timer)
+    return pauses, timer
+
+
+def host_times(handled: list, log: list, requests: list, pauses: list = ()) -> dict:
+    """The numbers timing.host_queue takes, from one burst: per message kind the handling time of one that sends no order; per sort of request, from the messages that sent one
+    request and no other, [the time before it, the time after it] (requests' own time taken out of each; a hedge after a question: from the question's answer); per venue and action how long a request took. Sorted values each (every one, or 1001 quantiles at equal steps). `stages`: the first
     three again for five equal shares of the quotes the run sent (14 Dec: handling an order grows with the session)."""
     import bisect
+    pauses = sorted(pauses)                                                # 14 Dec: the long memory clean-ups (start, took): rows of their own, taken out of the time they fell in
+    fell = [p[0] for p in pauses]
+    paused = lambda a, b: sum(p[1] for p in pauses[bisect.bisect_left(fell, a):bisect.bisect_left(fell, b)])
+
     def grid(v):                                                           # 13 Dec: 21 points stretched the top 5% in a line up to the largest value and doubled the mean; every value, or 1001 points
         n = min(len(v), 1001)
         return None if n < 2 else [round(v[round((len(v) - 1) * k / (n - 1))] / 1e6, 4) for k in range(n)]
-    requests = sorted(requests, key=lambda r: r["start_ns"])
-    starts = [r["start_ns"] for r in requests]
+    made = lambda r: r["start_ns"] - (r.get("queue_wait_ns", 0) + r.get("worker_start_wait_ns", 0) if not r["blocked_ns"] else 0)            # 14 Dec: through the gateway it may leave while a later message is in hand
+    requests = sorted(requests, key=made)
+    starts = [made(r) for r in requests]
     quotes = sorted(r["start_ns"] for r in requests if r["venue"] == "BYBIT" and r["action"] == "SUBMIT")                # this harness quotes on Bybit only: one per plan
 
     asked = sorted((r["end_ns"] + r["reply_to_loop_ns"], r["action"] if r["action"] != "SUBMIT" else "QUOTE" if r["lane"] == "quote" else "HEDGE", r["end_ns"]) for r in requests if "reply_to_loop_ns" in r)
@@ -1140,30 +1154,43 @@ def host_times(handled: list, log: list, requests: list) -> dict:
 
     def lists(part: list) -> dict:
         service: dict[str, list] = {}
-        submit: dict[str, list] = {}
-        after: dict[str, list] = {}
+        pairs: dict[str, list] = {}
+        several = 0
         for kind, began, ended in part:
             mine = requests[bisect.bisect_left(starts, began):bisect.bisect_right(starts, ended)]
-            own = ended - began - sum(r["blocked_ns"] for r in mine)
-            first = next((r for r in mine if r["action"] != "QUERY"), None)
-            if first is None:
+            own = ended - began - sum(r["blocked_ns"] for r in mine) - paused(began, ended) + sum(paused(r["start_ns"], r["end_ns"]) for r in mine if r["blocked_ns"])
+            orders = [r for r in mine if r["action"] != "QUERY"]
+            if not mine:
                 service.setdefault(kind, []).append(own)
                 continue
-            submit.setdefault(kind, []).append(first["start_ns"] - began - sum(r["blocked_ns"] for r in mine if r["start_ns"] < first["start_ns"]))
-            after.setdefault(kind, []).append(own - submit[kind][-1])
+            if not orders:                                                  # questions only (one made while an answer is handled: that answer's handling is in it, so it is not listed)
+                if len(mine) == 1 and not kind.startswith("reply"):
+                    before = made(mine[0]) - began - paused(began, made(mine[0]))
+                    pairs.setdefault("ask", []).append([round(before / 1e6, 4), round((own - before) / 1e6, 4)])
+                continue
+            if len(orders) > 1 or mine[-1] is not orders[0]:
+                several += 1
+                continue
+            r, asked_first = orders[0], mine[:-1]
+            sort = {"CANCEL": "cancel", "REPLACE": "amend"}.get(r["action"], "quote" if r["venue"] == "BYBIT" else "hedge_asked" if asked_first or kind.startswith("reply") else "hedge")
+            if asked_first and sort != "hedge_asked":
+                several += 1
+                continue
+            before = made(r) - began - sum(x["blocked_ns"] for x in asked_first) - paused(began, made(r)) + sum(paused(x["start_ns"], x["end_ns"]) for x in asked_first if x["blocked_ns"])
+            skipped = made(asked_first[0]) - began - paused(began, made(asked_first[0])) if asked_first else 0             # the message's own time up to the question belongs to the question
+            pairs.setdefault(sort, []).append([round((before - skipped) / 1e6, 4), round((own - before) / 1e6, 4)])
         waits = [took for t, took in turns if part and part[0][1] <= t <= part[-1][1]]
         if waits:
             service["reply_turn"] = waits
         return {"service_ms": {k: {"n": len(v), "mean": round(sum(v) / len(v) / 1e6, 4), "quantiles": grid(sorted(v))} for k, v in sorted(service.items())},
-                "submit_ms": {k: {"n": len(v), "quantiles": grid(sorted(v))} for k, v in sorted(submit.items())},
-                "after_ms": {k: {"n": len(v), "quantiles": grid(sorted(v))} for k, v in sorted(after.items())}}
+                "request_ms": dict(sorted(pairs.items())), "messages_with_more_than_one_request": several}
     reply: dict[str, dict] = {}
     fills_read = {v: sorted(x["start_ns"] for x in log if x["venue"] == v and x["path"] in ("list", "userTrades")) for v in ("BYBIT", "BINANCE")}              # 14 Dec: a question that finds a fill also reads the trade list
     for r in requests:
         fill = r["action"] == "QUERY" and any(r["start_ns"] <= t <= r["end_ns"] for t in fills_read.get(r["venue"], ())[bisect.bisect_left(fills_read.get(r["venue"], ()), r["start_ns"]):][:1])
-        reply.setdefault(r["venue"], {}).setdefault("QUERY_FILL" if fill else r["action"], []).append(r["end_ns"] - r["start_ns"])
+        reply.setdefault(r["venue"], {}).setdefault("QUERY_FILL" if fill else r["action"], []).append(r["end_ns"] - r["start_ns"] - paused(r["start_ns"], r["end_ns"]))
     edges, sent = [round(len(quotes) * k / 5) for k in range(6)], [bisect.bisect_left(quotes, began) for _, began, _ in handled]
-    return {**lists(handled), "reply_ms": {v: {a: {"n": len(x), "quantiles": grid(sorted(x))} for a, x in sorted(row.items())} for v, row in sorted(reply.items())},
+    return {**lists(handled), "pauses": [[round((a - starts[0]) / 1e9, 3), round(took / 1e6, 4)] for a, took in pauses if starts and a >= starts[0]], "reply_ms": {v: {a: {"n": len(x), "quantiles": grid(sorted(x))} for a, x in sorted(row.items())} for v, row in sorted(reply.items())},
             "stages": [{"quotes_from": a, "quotes_to": b, **lists([x for x, n in zip(handled, sent) if a <= n < b or (b == edges[-1] and n == b)])} for a, b in zip(edges, edges[1:]) if b > a]}
 
 
