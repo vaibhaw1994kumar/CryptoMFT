@@ -4,7 +4,7 @@ from decimal import Decimal
 import json
 from pathlib import Path
 from collections import deque
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 import math
 import time
 from dataclasses import replace
@@ -14,7 +14,7 @@ from .economics import EconomicEventType
 from .funding import is_perpetual
 from .fees import Liquidity
 from .instruments import InstrumentMaster
-from .ledger import Ledger
+from .ledger import Ledger, _checked_total
 from .models import (
     ChildOrder,
     Opportunity,
@@ -489,6 +489,16 @@ class OMS:
         self._pair_closers: dict[str, dict[str, None]] = {}             # pair -> the closing plans that reserve it
         self._pair_open_closes: dict[str, None] = {}                    # closing plans not CLOSED
         self.pair_checks = 0                                            # reads compared in check mode
+        # 14 Dec (oms.running_totals, OFF = recompute): the unfinished plans. `_live_dirty` None = nothing kept yet: the first read looks at every plan (after a restart too).
+        self._live_dirty: dict[str, None] | None = None
+        self._live_seq: dict[str, int] = {}                             # plan -> its place in self.plans
+        self._live: dict[str, ParentPlan] = {}
+        self._live_list: list[ParentPlan] = []
+        self._live_unwinds: dict[str, int] = {}                         # plan -> its UNWIND children (residual_risk_snapshot counts them over the whole session)
+        self._live_unwind_total = 0
+        self._chain_seq: dict[str, int] = {}                            # plan -> its place in self.hedge_chains
+        self.live_checks = 0                                            # reads compared in check mode
+        self.ledger.running_totals = self.residual_policy.running_totals
         self._one_leg_plans: set[str] = set()                              # 11 Dec (sor.parent.one_leg): the children of a one-leg parent, a subset of _quote_plans (no hedge, no unwind; fills are the parent's position)
         self._quote_plans: set[str] = set()                                # CR-MQ part 2 (owner 13 Nov): plans that are a market-making quote (one post-only child, no hedge); marked at creation, rebuilt from the plan store
         self._hedge_specs: dict[str, dict[str, Any]] = {}                  # FILL_TRIGGERED: the declared hedge leg of a plan (no ChildOrder until a maker fill)
@@ -782,6 +792,7 @@ class OMS:
             for order in plan.children:
                 if order.state == OrderState.CREATED:
                     order.state = OrderState.REJECTED
+                    self._pair_touch(plan.parent_id)
                     order.reject_reason = reason
                     self.ledger.record("ORDER_NOT_SENT_REJECTED", ts_ns, parent_id=plan.parent_id, order_id=order.order_id, venue=order.venue, order_role=order.order_role, reason=reason)
         self._transition(plan, outcome, ts_ns, reason)
@@ -796,7 +807,7 @@ class OMS:
     def live_quotes(self) -> int:
         """Post-only orders that may still be live at a venue (a cancel in flight counts until confirmed). A CREATED child of a CLOSED plan was never sent and never will be (an arb plan refused
         before sending keeps its child CREATED for identity): not live (testnet run 2, 3 Dec: it held the graceful stop's drain to its deadline)."""
-        return sum(1 for plan in self.plans.values() for order in plan.children if order.post_only and order_may_be_live(plan, order))
+        return sum(1 for plan in self.live_plans() for order in plan.children if order.post_only and order_may_be_live(plan, order))
 
     def cancel_open_orders(self, reason: str, now_ns: int) -> int:
         return self._cancel_orders(
@@ -1031,7 +1042,7 @@ class OMS:
     def retry_flatten(self, venue: str, now_ns: int) -> int:
         """A new book on ``venue``: retry its open flatten plans now, not on the timer."""
         retried = 0
-        for plan in list(self.plans.values()):
+        for plan in list(self.live_plans()):
             if plan.inherited_base and plan.state != PlanState.CLOSED and plan.opportunity.buy_venue == venue and plan.parent_id not in self._unwind_dust:
                 self._finalize_plan(plan, now_ns, self._books)
                 retried += 1
@@ -1065,6 +1076,7 @@ class OMS:
             transitions=[{"ts_ns": now_ns, "state": PlanState.HEDGE_UNWIND.value, "reason": reason}],
         )
         self.plans[plan.parent_id] = plan
+        self._pair_touch(plan.parent_id)
         if shadow:
             self._flatten_shadow.add(plan.parent_id)
             self._persist(plan, now_ns, "FLATTEN_SHADOW")
@@ -1090,7 +1102,7 @@ class OMS:
                 out[(venue, base)] = out.get((venue, base), Decimal("0")) + sells
             if buys:
                 price = max((
-                    order.limit_price for plan in self.plans.values() for order in plan.children
+                    order.limit_price for plan in self.live_plans() for order in plan.children
                     if order.venue == venue and order.instrument_id == instrument_id and order.side == Side.BUY
                     and order.order_role != "PRIMARY"
                     and order.state in LIVE_ORDER_STATES
@@ -1119,7 +1131,7 @@ class OMS:
         unwinds are not, so margin counts them here (ECO04).
         """
         out: dict[tuple[str, str], tuple[Decimal, Decimal]] = {}
-        for plan in self.plans.values():
+        for plan in self.live_plans():
             if plan.parent_id in self._quote_plans:
                 continue            # 2i item 4 (owner 17 Nov; MM C3): a quote-book exit's UNWIND child is covered by its OWN package reservation (reserve(..., side)); counting it here too locked its base twice
             for order in plan.children:
@@ -1288,7 +1300,7 @@ class OMS:
     def residual_risk_snapshot(self) -> dict[str, object]:
         policy = self.residual_policy
         open_residuals = [
-            plan for plan in self.plans.values()
+            plan for plan in self.live_plans()
             if plan.state != PlanState.CLOSED and plan.residual_base != 0 and plan.parent_id not in self._quote_plans
         ]
         return {
@@ -1321,22 +1333,13 @@ class OMS:
             "open_residual_base": str(sum(
                 (abs(self._counted_residual(plan)) for plan in open_residuals), Decimal("0")
             )),
-            "unwind_children": sum(
+            "unwind_children": self._live_unwind_total if policy.running_totals != "recompute" else sum(
                 order.order_role == "UNWIND"
                 for plan in self.plans.values() for order in plan.children
             ),
-            "limit_breaches": sum(
-                event["event_type"] == "RESIDUAL_LIMIT_BREACH"
-                for event in self.ledger.events
-            ),
-            "legging_limit_bindings": sum(
-                event["event_type"] == "LEGGING_LIMIT_BOUND"
-                for event in self.ledger.events
-            ),
-            "legging_control_overrides": sum(
-                event["event_type"] == "LEGGING_CONTROL_OVERRIDE"
-                for event in self.ledger.events
-            ),
+            "limit_breaches": self.ledger.count_events("RESIDUAL_LIMIT_BREACH"),
+            "legging_limit_bindings": self.ledger.count_events("LEGGING_LIMIT_BOUND"),
+            "legging_control_overrides": self.ledger.count_events("LEGGING_CONTROL_OVERRIDE"),
             **({"carried_dust_base": str(self.dust_balance_total())} if self.dust_on else {}),
         }
 
@@ -1411,7 +1414,7 @@ class OMS:
         (a hedge chain that is retrying or unwinding closes it once): flattening it too exited the same exposure twice in the 2c rehearsal."""
         out: dict[str, Decimal] = {}
         exhausted_out = self.residual_policy.exhausted_flatten
-        for plan in self.plans.values():
+        for plan in self.live_plans():
             if plan.state == PlanState.CLOSED or plan.parent_id in self._flatten_shadow:
                 continue
             if exhausted_out and plan.parent_id in self.unwind_exhausted_alarms:
@@ -1836,14 +1839,14 @@ class OMS:
         `plan_ids` (owner 5 Dec E2): only those plans' chains and residuals count for the pending quantity and the oldest age (one parent order's alert); None = every plan, as before."""
         snap = self.residual_risk_snapshot()
         pending, starts = Decimal("0"), []
-        for pid, chains in self.hedge_chains.items():
+        for pid in self._live_chain_plans():
             if plan_ids is not None and pid not in plan_ids:
                 continue
-            for c in chains.values():
+            for c in self.hedge_chains[pid].values():
                 if c.state in self._CHAIN_OPEN and c.exposure_closed_ts is None:
                     pending += Decimal(str(max(0.0, c.exposure_qty - c.hedged_qty - c.unwound_qty)))
                     starts.append(c.opened_ts)
-        starts += [plan.residual_since_ts_ns / 1e9 for plan in self.plans.values() if plan.residual_since_ts_ns is not None and plan.state != PlanState.CLOSED
+        starts += [plan.residual_since_ts_ns / 1e9 for plan in self.live_plans() if plan.residual_since_ts_ns is not None and plan.state != PlanState.CLOSED
                    and (plan_ids is None or plan.parent_id in plan_ids)]
         if self.risk.kill_switch:
             blocked = f"kill_switch:{self.risk.kill_switch_reason}"
@@ -2045,6 +2048,7 @@ class OMS:
                 post_only=post_only,
             )
             plan.children.append(order)
+            self._pair_touch(plan.parent_id)
             if self.observer is not None:
                 self.observer.unwind_child(plan, order, ts_ns / 1e9)
             attempt_ts = self._next_execution_ts(ts_ns)
@@ -2086,6 +2090,7 @@ class OMS:
                 # to the plan; mark it terminal here rather than letting an
                 # unhandled exception abort the whole plan/session.
                 order.state = OrderState.REJECTED
+                self._pair_touch(plan.parent_id)
                 order.reject_reason = str(exc)
                 self._classify_reject(plan, order, attempt_ts)
                 self._residual_event(
@@ -2404,7 +2409,7 @@ class OMS:
         if books is not None:
             self._books.update(books)
         affected = []
-        for plan in list(self.plans.values()):
+        for plan in list(self.live_plans()):
             if plan.state != PlanState.HEDGE_UNWIND:
                 continue
             if only_due and self._residual_next_check.get(plan.parent_id, 0) > now_ns:
@@ -2819,7 +2824,7 @@ class OMS:
     def _purge_settled_owed_cancels(self, ts_ns: int) -> None:
         """An owed cancel whose order became terminal by any other route (a fill, a cancel report on the stream) is cleared here, with its CANCEL_OWED_RESOLVED record."""
         for order_id in list(self._cancel_owed):
-            found = next(((plan, x) for plan in self.plans.values() for x in plan.children if x.order_id == order_id), None)
+            found = next(((plan, x) for plan in self._plans_with(order_id) for x in plan.children if x.order_id == order_id), None)
             if found is None:
                 self._cancel_owed.pop(order_id, None)
             elif found[1].state in TERMINAL_ORDER_STATES:
@@ -3041,7 +3046,7 @@ class OMS:
             if deadline > now_ns:
                 break
             del self._lifetime_deadlines[order_id]
-            for plan in self.plans.values():
+            for plan in self._plans_with(order_id):
                 order = next((x for x in plan.children if x.order_id == order_id), None)
                 if order is None:
                     continue
@@ -3582,7 +3587,7 @@ class OMS:
         """Quote validity (owner 12 Nov): cancel one resting maker quote whose edge no longer clears the threshold, through the same cancel path as the order lifetime (the cancel tier of the rate limiter).
         Returns False when the order is not a live order with no cancel in flight. A fill that lands before the venue honours the cancel is booked by the normal fill path, once, and hedged.
         `detail` (C4, owner 23 Nov batch): extra fields for the QUOTE_WITHDRAWN record (the stale-quote rule's two book ages); absent, the record is exactly the old one."""
-        for plan in self.plans.values():
+        for plan in self._plans_with(order_id):
             order = next((x for x in plan.children if x.order_id == order_id), None)
             if order is None:
                 continue
@@ -3618,7 +3623,7 @@ class OMS:
         if self.amend_blocked:                                       # owner 16 Nov: the real-order amend guard (set by the session); the same refusal the session's own rule gives
             self.realism_counters["amend_refused_real_order_guard"] = self.realism_counters.get("amend_refused_real_order_guard", 0) + 1
             return self.amend_blocked
-        found = next(((plan, x) for plan in self.plans.values() for x in plan.children if x.order_id == order_id), None)
+        found = next(((plan, x) for plan in self._plans_with(order_id) for x in plan.children if x.order_id == order_id), None)
         if found is None:
             return "REFUSED:unknown_order"
         plan, order = found
@@ -3668,6 +3673,7 @@ class OMS:
             self._persist(plan, now_ns, "AMEND_TARGET", replacement_order_id=new.order_id, target=str(target))       # rebuilt on a restart
         order.amend_to_price = new_price
         plan.children.append(new)
+        self._pair_touch(plan.parent_id)
         if self.observer is not None:
             self.observer.amend_child(plan, order, new, now_ns / 1e9)
         self.ledger.record("AMEND_REQUESTED", now_ns, parent_id=plan.parent_id, order_id=order_id, replacement_order_id=new.order_id, venue=order.venue, old_price=str(order.limit_price), new_price=str(new_price),
@@ -3698,7 +3704,7 @@ class OMS:
         this order arrives, and the venue's self-trade mode is the backstop."""
         assert risk_class in ORDER_RISK_CLASSES, risk_class
         buy = side == Side.BUY
-        hit = [(pl, o) for pl in self.plans.values() if pl.parent_id != plan.parent_id for o in pl.children
+        hit = [(pl, o) for pl in self.live_plans() if pl.parent_id != plan.parent_id for o in pl.children
                if o.venue == venue and o.instrument_id == order.instrument_id and o.side != side and o.limit_price is not None and str(o.time_in_force).upper() != "IOC"
                and o.state not in (OrderState.CREATED, OrderState.CANCEL_PENDING) and order_may_be_live(pl, o)
                and (price is None or (price >= o.limit_price if buy else price <= o.limit_price))]
@@ -3720,7 +3726,7 @@ class OMS:
     def urgent_cancel(self, order_id: str, now_ns: int, reason: str = "urgent") -> bool:
         """Cancel a quote NOW, amend pending or not: every live order of its lineage gets a cancel, the old order and the replacement the venue may already have created (or will, when it processes the amend:
         the replacement is cancelled too, so no order survives the urgent cancel). Returns False when nothing was live."""
-        found = next(((plan, x) for plan in self.plans.values() for x in plan.children if x.order_id == order_id), None)
+        found = next(((plan, x) for plan in self._plans_with(order_id) for x in plan.children if x.order_id == order_id), None)
         if found is None:
             return False
         plan, order = found
@@ -3852,7 +3858,7 @@ class OMS:
 
     def lineage_remaining(self, order_id: str) -> Decimal | None:
         """What is still to be filled of the quote the order belongs to: the quote's quantity less the fills of every order of its lineage (a late fill on the old order reduces the replacement's remaining)."""
-        for plan in self.plans.values():
+        for plan in self._plans_with(order_id):
             order = next((x for x in plan.children if x.order_id == order_id), None)
             if order is None:
                 continue
@@ -4031,7 +4037,7 @@ class OMS:
     def note_cancel_requested(self, order_id: str, ts_ns: int) -> None:
         """Record that a cancel was sent for `order_id` (the same internal CANCEL_REQUESTED update the cancel path records):
         the order reads CANCEL_PENDING, stays live and can still fill until the venue answers."""
-        for plan in self.plans.values():
+        for plan in self._plans_with(order_id):
             for order in plan.children:
                 if order.order_id == order_id:
                     self._record_internal_update(
@@ -4122,7 +4128,7 @@ class OMS:
             return self._close_without_exposure(
                 plan, now, PlanState.REJECTED, "residual_breach_hold"
             )
-        unknown_chains = sorted(c.chain_id for group in self.hedge_chains.values() for c in group.values() if c.state in (HedgeState.UNKNOWN, HedgeState.ESCALATED))
+        unknown_chains = sorted(c.chain_id for pid in self._live_chain_plans() for c in self.hedge_chains[pid].values() if c.state in (HedgeState.UNKNOWN, HedgeState.ESCALATED))
         if unknown_chains:
             # unknown block (the backtester's count_unknown_exposure): while a hedge is UNKNOWN (or escalated and waiting on one), the exposure it may or may not have closed is of
             # unknown size, so no new package is admitted until the venue has answered
@@ -4861,6 +4867,7 @@ class OMS:
     def _hedge_move(self, plan: ParentPlan, chain: HedgeLifecycle, to: HedgeState, ts_ns: int, reason: str, **kw: Any) -> None:
         frm = chain.state
         chain.move(to, ts_ns / 1e9, reason, **kw)
+        self._pair_touch(plan.parent_id)
         if self.hedge_policy.cost_estimate == "record" and chain.chain_id not in self._chain_first_result and to in (
                 HedgeState.HEDGED, HedgeState.UNWINDING, HedgeState.ESCALATED, HedgeState.FAILED):     # 8 Dec gaps, batch 5: the failure rate of the estimate
             self._chain_first_result[chain.chain_id] = "hedged" if to is HedgeState.HEDGED else "failed"
@@ -4918,9 +4925,60 @@ class OMS:
         return out
 
     def _pair_touch(self, pid: str) -> None:
-        """14 Dec (oms.pair_positions): something that can change a pair's legs or an outstanding reservation happened on plan `pid`; _pair_sync works it out again at the next read."""
+        """14 Dec (oms.pair_positions, oms.running_totals): something that can change a pair's legs, an outstanding reservation or whether the plan is finished happened on plan `pid`: a fill, a child order or a
+        chain added or with a new state, the plan's own state. _pair_sync and live_plans work it out again at the next read."""
         if self._pair_dirty is not None:
             self._pair_dirty[pid] = None
+        if self._live_dirty is not None:
+            self._live_dirty[pid] = None
+
+    def _plan_settled(self, plan: ParentPlan) -> bool:
+        """Nothing more happens to this plan by itself: CLOSED, every child order ended for sure (a TIMED_OUT one may still be live), every hedge chain ended."""
+        return (plan.state == PlanState.CLOSED and all(o.state in (OrderState.FILLED, OrderState.REJECTED, OrderState.CANCELLED) for o in plan.children)
+                and all(c.state in (HedgeState.HEDGED, HedgeState.RECONCILED, HedgeState.FAILED) for c in self.hedge_chains.get(plan.parent_id, {}).values()))
+
+    def live_plans(self) -> Iterable[ParentPlan]:
+        """For a reader that looks for work left on a plan (open, or with an order or a hedge chain that may still act), in the order of `plans`. recompute: every plan of the session (the reader picks, as
+        before). 14 Dec (oms.running_totals incremental | check): only the plans not settled; a settled plan comes back when something touches it."""
+        mode = self.residual_policy.running_totals
+        if mode == "recompute":
+            return self.plans.values()
+        if self._live_dirty is None or self._live_dirty:
+            touched = list(self.plans) if self._live_dirty is None else [pid for pid in self._live_dirty if pid in self.plans]
+            self._live_dirty = {}
+            for pid in touched:
+                plan = self.plans[pid]
+                self._live_seq.setdefault(pid, len(self._live_seq))
+                unwinds = sum(order.order_role == "UNWIND" for order in plan.children)
+                self._live_unwind_total += unwinds - self._live_unwinds.get(pid, 0)
+                if unwinds:
+                    self._live_unwinds[pid] = unwinds
+                if self._plan_settled(plan):
+                    self._live.pop(pid, None)
+                else:
+                    self._live[pid] = plan
+            self._live_list = [self._live[pid] for pid in sorted(self._live, key=self._live_seq.__getitem__)]
+        if mode == "check":
+            self.live_checks += 1
+            _checked_total("the unfinished plans", [p.parent_id for p in self._live_list], [pid for pid, p in self.plans.items() if not self._plan_settled(p)])
+            _checked_total("the unwind orders", self._live_unwind_total, sum(o.order_role == "UNWIND" for p in self.plans.values() for o in p.children))
+        return self._live_list
+
+    def _live_chain_plans(self) -> list[str]:
+        """The plans of `hedge_chains`, in its own order: every one (recompute), or the unfinished ones (14 Dec, oms.running_totals on)."""
+        if self.residual_policy.running_totals == "recompute":
+            return list(self.hedge_chains)
+        if len(self._chain_seq) != len(self.hedge_chains):
+            self._chain_seq = {pid: i for i, pid in enumerate(self.hedge_chains)}
+        return sorted((plan.parent_id for plan in self.live_plans() if plan.parent_id in self._chain_seq), key=self._chain_seq.__getitem__)
+
+    def _plans_with(self, order_id: str) -> Iterator[ParentPlan]:
+        """The plan that holds this order, if any: the unfinished plans are looked at first (oms.running_totals on), then every plan."""
+        for plans in ((self.plans.values(),) if self.residual_policy.running_totals == "recompute" else (self.live_plans(), self.plans.values())):
+            for plan in plans:
+                if any(order.order_id == order_id for order in plan.children):
+                    yield plan
+                    return
 
     def _pair_sync(self) -> None:
         """14 Dec (oms.pair_positions incremental | check): bring the kept legs up to date. Only the plans touched since the last read are added up again, each from its own fills with the same functions as
@@ -5417,6 +5475,7 @@ class OMS:
             chain.venue, chain.instrument_id, chain.planned_limit = bind[0], bind[1], str(bind[2])
         if not dry:
             self.hedge_chains.setdefault(plan.parent_id, {})[chain.chain_id] = chain
+            self._pair_touch(plan.parent_id)
             self._chain_children[chain.chain_id] = []
         if plan_limit is not None:
             self._chain_plan[chain.chain_id] = plan_limit          # read by _hedge_cap_value: tighten only
@@ -6162,6 +6221,7 @@ class OMS:
         plan = ParentPlan(parent_id=stable_id("dust-host-parent", opportunity.opportunity_id), opportunity=opportunity, children=[], state=PlanState.DISPATCHED,
                           transitions=[{"ts_ns": now_ns, "state": PlanState.DISPATCHED.value, "reason": "hedge of the carried dust"}])
         self.plans[plan.parent_id] = plan
+        self._pair_touch(plan.parent_id)
         self._dust_host_plans.add(plan.parent_id)
         row["host"] = plan.parent_id
         spec = {"venue": key[0], "side": side, "instrument_id": key[1], "limit_price": touch, "max_qty": abs(bal), "requested_qty": Decimal("0"), "maker_order_id": "", "chain_seq": 0,
@@ -6406,6 +6466,7 @@ class OMS:
         self._chain_children[chain.chain_id].append(child.order_id)
         self._chain_of_child[child.order_id] = chain
         plan.children.append(child)
+        self._pair_touch(plan.parent_id)
         if self.observer is not None:
             self.observer.hedge_child(chain.chain_id, child, ts_ns / 1e9)
         was = chain.state
@@ -6563,8 +6624,8 @@ class OMS:
             if self.dust_bound_on and (self.dust_bound is None or self.dust_aggregate) and self.hedge_policy.dust_max_age_s is not None:
                 out += [row["since_ns"] + int(self.hedge_policy.dust_max_age_s * 1e9) + 1 for row in self._dust.values()
                         if row["exposure"] != 0 and row["since_ns"] is not None and not row.get("age_reached")]          # Phase 2 (aggregate): once a balance's age alarm is raised its timer is done
-        for parent_id, chains in self.hedge_chains.items():
-            plan = self.plans.get(parent_id)
+        for parent_id in self._live_chain_plans():
+            plan, chains = self.plans.get(parent_id), self.hedge_chains[parent_id]
             if plan is None or plan.state == PlanState.CLOSED:
                 continue                     # EMS 4 Dec step 13: _hedge_progress_all acts only on plans not CLOSED; a timer it never acts on stays due and stops every later timer
             for c in chains.values():
@@ -6586,7 +6647,7 @@ class OMS:
                     self._hedge_sched.pop(pid, None)
         if self.dust_on:
             self._dust_check(now_ns)
-        for parent_id in list(self.hedge_chains):
+        for parent_id in self._live_chain_plans():
             plan = self.plans.get(parent_id)
             if plan is not None and plan.state != PlanState.CLOSED:
                 self._fill_triggered_settle(plan, self._hedge_specs[parent_id], now_ns)

@@ -1888,7 +1888,7 @@ class ArbSessionStrategy:
 
     def pending_and_live_makers(self) -> tuple[PendingExposure, int]:
         pending, makers = PendingExposure(), 0
-        for plan in self.oms.plans.values():
+        for plan in self.oms.live_plans():
             for child in plan.children:
                 if child.state not in _LIVE_CHILD_STATES or child.venue not in self._feed_name:
                     continue
@@ -1922,9 +1922,9 @@ class ArbSessionStrategy:
         limit = self.strategy.config.close_unfilled_after_s
         if limit <= 0:
             return
-        for cid in self.oms._close_alloc:
-            plan = self.oms.plans.get(cid)
-            if plan is None or cid in self._close_unfilled_reported or plan.state.value == "CLOSED":
+        for plan in self.oms.live_plans():
+            cid = plan.parent_id
+            if cid not in self.oms._close_alloc or cid in self._close_unfilled_reported or plan.state.value == "CLOSED":
                 continue
             maker = plan.children[0] if plan.children else None
             if maker is None or maker.state not in _LIVE_CHILD_STATES or maker.filled_quantity >= maker.quantity:
@@ -1970,7 +1970,7 @@ class ArbSessionStrategy:
         now_s = now_ns / 1_000_000_000
         out = []
         hidden = self._hidden_feeds()
-        for plan in self.oms.plans.values():
+        for plan in self.oms.live_plans():
             for child in plan.children:
                 if not child.post_only or child.order_role != "PRIMARY" or child.state not in _WITHDRAWABLE_STATES or child.venue not in self._feed_name:
                     continue
@@ -1997,13 +1997,13 @@ class ArbSessionStrategy:
         window, _venue = self.strategy.funding_window_state(now_ns / 1_000_000_000)
         if window == "blocked":                                      # owner 14 Nov: the funding window starts: every resting primary quote is withdrawn (not only the ones whose edge fell)
             return [{"order_id": child.order_id, "net_bps": None, "reason": "funding_window"}
-                    for plan in self.oms.plans.values() for child in plan.children
+                    for plan in self.oms.live_plans() for child in plan.children
                     if child.post_only and child.order_role == "PRIMARY" and child.state in _WITHDRAWABLE_STATES and child.venue in self._feed_name and child.quantity - child.filled_quantity > 0
                     and not self._parent_rules(plan) and not self._withdraw_exempt(plan, child)]
         hidden = self._hidden_feeds()
         gone: list[dict] = []
         if hidden:                                                           # step 7 (owner 2 Dec: withdraw it): a resting quote whose plan's hedge venue is hidden, whether or not quote_withdraw is on
-            for plan in self.oms.plans.values():
+            for plan in self.oms.live_plans():
                 for child in plan.children:
                     if (child.post_only and child.order_role == "PRIMARY" and child.state in _WITHDRAWABLE_STATES and child.venue in self._feed_name and child.quantity - child.filled_quantity > 0
                             and self._feed_name[child.venue] not in hidden and self._hedge_feed_of(plan, child) in hidden):
@@ -2015,7 +2015,7 @@ class ArbSessionStrategy:
             return gone
         now_s = now_ns / 1_000_000_000
         out = []
-        for plan in self.oms.plans.values():
+        for plan in self.oms.live_plans():
             for child in plan.children:
                 if not child.post_only or child.order_role != "PRIMARY" or child.state not in _WITHDRAWABLE_STATES or child.venue not in self._feed_name:
                     continue

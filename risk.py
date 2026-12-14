@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from .ledger import _checked_total
 from .models import ChildOrder, Opportunity, OrderState, ParentPlan, stable_id
 
 
@@ -420,6 +421,7 @@ class RiskEngine:
         self.carried_residual_base = Decimal("0")
         self.reservations: dict[str, PackageReservation] = {}
         self.last_reconciliation: ReconciliationReport | None = None
+        self._exposure_kept: dict[str, Any] | None = None      # 14 Dec (oms.running_totals): the kept sums of _exposure_sums
         self.last_pretrade_validation: PreTradeValidationReport | None = None
         self.suspended_venues: dict[str, dict[str, Any]] = {}
         self.exposure_state = ExposureControlState.NORMAL
@@ -1182,6 +1184,56 @@ class RiskEngine:
             return "0" if observed == 0 else "Infinity"
         return str(observed / limit)
 
+    def _exposure_sums(self, plans: dict[str, ParentPlan], ledger: Any | None, fresh: bool = False) -> tuple[dict, dict]:
+        """Filled quantity per (strategy, venue, instrument) and the last fill price, from the fill events. 14 Dec (oms.running_totals, OFF = recompute): incremental keeps both and adds only the fills recorded
+        since the last read; a fill whose order is in none of `plans` is never kept: that read is a full one, until its plan is known."""
+        mode = "recompute" if fresh or ledger is None else getattr(ledger, "running_totals", "recompute")
+        if mode != "recompute":
+            k = self._exposure_kept
+            if k is None or k["ledger"] is not ledger or k["plans"] is not plans or k["pos"] > len(ledger.events):
+                k = self._exposure_kept = {"ledger": ledger, "plans": plans, "pos": 0, "quantities": {}, "prices": {}}
+            for index in range(k["pos"], len(ledger.events)):
+                event = ledger.events[index]
+                if event.get("event_type") == "FILL":
+                    plan = plans.get(str(event.get("parent_id", "")))
+                    if plan is None or not any(o.order_id == event.get("order_id") for o in plan.children):
+                        break
+                    self._add_fill(event, plan.opportunity.strategy_id, k["quantities"], k["prices"])
+                k["pos"] = index + 1
+            else:
+                kept = dict(k["quantities"]), dict(k["prices"])
+                return kept if mode == "incremental" else _checked_total("the exposure", kept, self._exposure_sums(plans, ledger, fresh=True))
+        order_strategy = {
+            order.order_id: plan.opportunity.strategy_id
+            for plan in plans.values() for order in plan.children
+        }
+        opportunity_strategy = {
+            plan.opportunity.opportunity_id: plan.opportunity.strategy_id
+            for plan in plans.values()
+        }
+        quantities: dict[tuple[str, str, str], Decimal] = {}
+        last_prices: dict[tuple[str, str], Decimal] = {}
+        if ledger is not None:
+            for event in ledger.events:
+                if event.get("event_type") != "FILL":
+                    continue
+                strategy_id = order_strategy.get(str(event.get("order_id", "")))
+                strategy_id = strategy_id or opportunity_strategy.get(
+                    str(event.get("opportunity_id", "")), "UNKNOWN"
+                )
+                self._add_fill(event, strategy_id, quantities, last_prices)
+        return quantities, last_prices
+
+    @staticmethod
+    def _add_fill(event: dict, strategy_id: str, quantities: dict, last_prices: dict) -> None:
+        venue, instrument_id = str(event["venue"]), str(event["instrument_id"])
+        quantity = Decimal(str(event["fill_quantity"]))
+        if str(event["side"]) == "SELL":
+            quantity = -quantity
+        key = (strategy_id, venue, instrument_id)
+        quantities[key] = quantities.get(key, Decimal("0")) + quantity
+        last_prices[(venue, instrument_id)] = Decimal(str(event["fill_price"]))
+
     def _exposure_values(
         self,
         *,
@@ -1203,34 +1255,7 @@ class RiskEngine:
         """
         plans = plans or {}
         mark_prices = dict(mark_prices or {})
-        order_strategy = {
-            order.order_id: plan.opportunity.strategy_id
-            for plan in plans.values() for order in plan.children
-        }
-        opportunity_strategy = {
-            plan.opportunity.opportunity_id: plan.opportunity.strategy_id
-            for plan in plans.values()
-        }
-        quantities: dict[tuple[str, str, str], Decimal] = {}
-        last_prices: dict[tuple[str, str], Decimal] = {}
-        if ledger is not None:
-            for event in ledger.events:
-                if event.get("event_type") != "FILL":
-                    continue
-                venue = str(event["venue"])
-                instrument_id = str(event["instrument_id"])
-                strategy_id = order_strategy.get(str(event.get("order_id", "")))
-                strategy_id = strategy_id or opportunity_strategy.get(
-                    str(event.get("opportunity_id", "")), "UNKNOWN"
-                )
-                quantity = Decimal(str(event["fill_quantity"]))
-                if str(event["side"]) == "SELL":
-                    quantity = -quantity
-                key = (strategy_id, venue, instrument_id)
-                quantities[key] = quantities.get(key, Decimal("0")) + quantity
-                last_prices[(venue, instrument_id)] = Decimal(
-                    str(event["fill_price"])
-                )
+        quantities, last_prices = self._exposure_sums(plans, ledger)
         for order in projected_orders:
             key = (projected_strategy_id, order.venue, order.instrument_id)
             quantity = order.quantity if order.side.value == "BUY" else -order.quantity
@@ -2010,12 +2035,6 @@ class RiskEngine:
                 issue.setdefault("venue", local.venue)
                 issue.setdefault("instrument_id", local.instrument_id)
         observed_orders = venue_orders or {}
-        submitted = {
-            str(event.get("order_id"))
-            for event in ledger.events
-            if event.get("event_type") == "ORDER_LIFECYCLE"
-            and event.get("lifecycle_event") == "SUBMIT"
-        }
         for order_id, snapshot in observed_orders.items():
             local = local_orders.get(order_id)
             if local is None:
@@ -2054,6 +2073,12 @@ class RiskEngine:
                     "venue_quantity": str(venue_fill),
                 })
         if require_venue_orders:
+            submitted = {
+                str(event.get("order_id"))
+                for event in ledger.events
+                if event.get("event_type") == "ORDER_LIFECYCLE"
+                and event.get("lifecycle_event") == "SUBMIT"
+            }
             for order_id in sorted(submitted - set(observed_orders)):
                 local = local_orders.get(order_id)
                 issues.append({
@@ -2285,7 +2310,7 @@ class RiskEngine:
             issues=tuple(issues),
             local_orders=len(local_orders),
             venue_orders=len(observed_orders),
-            fills=sum(event["event_type"] == "FILL" for event in ledger.events),
+            fills=ledger.count_events("FILL"),
             venue_snapshots=len(venue_risk),
             suspended_venues=tuple(sorted(self.suspended_venues)),
             resolved_venues=tuple(resolved_venues),

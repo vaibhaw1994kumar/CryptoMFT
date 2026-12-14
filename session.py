@@ -1515,13 +1515,13 @@ class TradingSession:
     def _breaker_inputs(self) -> tuple[float, int, int, bool]:
         """(|net base|, hedge chains not yet settled, our orders resting or in flight, True when no hedge chain is UNKNOWN: the open orders are reconciled)."""
         pending = unknown = 0
-        for chains in self.oms.hedge_chains.values():
-            for chain in chains.values():
+        for plan in self.oms.live_plans():
+            for chain in self.oms.hedge_chains.get(plan.parent_id, {}).values():
                 if chain.state not in (HedgeState.HEDGED, HedgeState.RECONCILED, HedgeState.FAILED):
                     pending += 1
                 if chain.state == HedgeState.UNKNOWN:
                     unknown += 1
-        open_orders = sum(1 for plan in self.oms.plans.values() for order in plan.children if order.state in LIVE_ORDER_STATES)
+        open_orders = sum(1 for plan in self.oms.live_plans() for order in plan.children if order.state in LIVE_ORDER_STATES)
         return self._net_abs(), pending, open_orders, unknown == 0
 
     def attach_depth_quality(self, states: dict, name_of=None) -> None:
@@ -1616,7 +1616,7 @@ class TradingSession:
             net_d += self.oms.dust_adj_closed()                       # carried dust is not flattened (below the venue minimum it could not be sent; the next hedge takes it in)
         net = abs(float(net_d))
         if not first:
-            flatten_open = any(p.inherited_base and p.state != PlanState.CLOSED for p in self.oms.plans.values())
+            flatten_open = any(p.inherited_base and p.state != PlanState.CLOSED for p in self.oms.live_plans())
             if net <= 1e-10 or flatten_open or now_ns - self._breaker_last_attempt_ns < self._breaker_backoff_ns:
                 return
             if self._breaker_dust is not None and abs(net - self._breaker_dust["net_base"]) < 1e-12:
@@ -1776,7 +1776,7 @@ class TradingSession:
         """User 7 Dec (status item 15): what an incident capture keeps of the session at each mark of its ring and at the trigger (live_feed.IncidentCapture.risk_state, read only with
         incident_capture.risk_state): monitor_state() plus the alert context, the position per venue and the count of orders that may still be live per venue. Aggregates only, no order ids. Read only."""
         positions = {v: str(sum((q for (pv, _i), q in self.ledger.positions.items() if pv == v), Decimal("0"))) for v in self.cfg.venues}
-        live = Counter(order.venue for plan in self.oms.plans.values() for order in plan.children if order_may_be_live(plan, order))
+        live = Counter(order.venue for plan in self.oms.live_plans() for order in plan.children if order_may_be_live(plan, order))
         return {"sampled_ts_ns": int(now_ns), **self.monitor_state(), "alert_context": self.alert_context(now_ns), "positions_base": positions,
                 "open_orders": {"total": sum(live.values()), "by_venue": dict(sorted(live.items()))}}
 
@@ -2104,7 +2104,7 @@ class TradingSession:
                 # Phase 2 F02 c: the stressed case funded on THIS venue without a transfer: the hard cap plus every resting maker quote filling during a cancel (the worst outstanding fill), at the
                 # initial margin of that notional, plus its exit at the stressed move (ASSUMED: the largest 60 s move of the reference day). Below it: no new entry (the A4 stop).
                 live_only = bool(cfg.get("resting_live_only"))                  # SOR open item 5: a CREATED child of a CLOSED plan was never sent (oms.order_may_be_live); OFF = as before
-                resting = sum((o.quantity - o.filled_quantity for p in self.oms.plans.values() for o in p.children
+                resting = sum((o.quantity - o.filled_quantity for p in self.oms.live_plans() for o in p.children
                                if o.order_role == "PRIMARY" and o.post_only and (order_may_be_live(p, o) if live_only else o.state in LIVE_ORDER_STATES)), Decimal("0"))
                 notional = (cap + resting) * mark
                 need = schedule.initial(notional)
@@ -2132,7 +2132,7 @@ class TradingSession:
         from .margin import initial_margin_use, margin_room_base, venue_budget_drift
         plan, pause = Decimal(str(m.get("plan", 0.5))), Decimal(str(m.get("pause", 0.6)))
         resting: dict[str, Decimal] = {}
-        for p in self.oms.plans.values():
+        for p in self.oms.live_plans():
             for o in p.children:
                 if o.order_role == "PRIMARY" and o.post_only and order_may_be_live(p, o):      # a child refused before sending is not a pending fill (5 Dec Tokyo parent cut: it took the margin room to 0)
                     resting[o.venue] = resting.get(o.venue, Decimal("0")) + (o.quantity - o.filled_quantity)
@@ -2264,7 +2264,7 @@ class TradingSession:
             by_unsafe = actions.get("unsafe", "none") == "cancel_quotes_and_pause" and row["state"] == "UNSAFE"
             if worse and (by_level or by_unsafe):
                 withdrawn = 0
-                for plan in list(self.oms.plans.values()):
+                for plan in list(self.oms.live_plans()):
                     for child in plan.children:
                         if child.post_only and child.order_role == "PRIMARY" and child.state in (OrderState.ACKNOWLEDGED, OrderState.PARTIAL) and child.quantity - child.filled_quantity > 0:
                             if self.oms.withdraw_quote(child.order_id, now, f"feed_health:{row['state']}:{row['venue']}:{row['stream']}", None):
@@ -2287,7 +2287,7 @@ class TradingSession:
         behind = {v for v in self._hedge_venues() if self._own_lag_behind(v)}
         if not behind:
             return
-        for plan in list(self.oms.plans.values()):
+        for plan in list(self.oms.live_plans()):
             if plan.state == PlanState.CLOSED:
                 continue
             for child in plan.children:
@@ -2620,7 +2620,7 @@ class TradingSession:
         """Evaluate one child order against the session's state: the breaker, the reachable exposure (filled + resting primary orders + hedge children in UNKNOWN), the limits, the bands from the touch."""
         resting: dict[tuple[str, str], float] = {}
         unknown: dict[tuple[str, str], float] = {}
-        for plan in self.oms.plans.values():
+        for plan in self.oms.live_plans():
             for order in plan.children:
                 if order.state not in LIVE_ORDER_STATES and order.state.value != "TIMED_OUT":      # TIMED_OUT = UNKNOWN: it may still be live at the venue, so it counts
                     continue
@@ -3725,7 +3725,7 @@ class TradingSession:
         if not (getattr(self.cfg, "sor", None) or {}).get("self_cross_preference"):
             return cap
         buy = it.side == "buy"
-        own = [o.limit_price for pl in self.oms.plans.values() for o in pl.children
+        own = [o.limit_price for pl in self.oms.live_plans() for o in pl.children
                if o.venue == venue and o.limit_price is not None and str(o.time_in_force).upper() != "IOC" and o.side.value.lower() != it.side and order_may_be_live(pl, o)]
         if own:
             mine = min(own) if buy else max(own)

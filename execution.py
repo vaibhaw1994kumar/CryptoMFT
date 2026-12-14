@@ -103,6 +103,9 @@ class ResidualPolicy:
     # every plan of the session at every read (today: it gets slower with the session's age); incremental = keep the answers and add up again only the plans something changed on; check = both, and a
     # difference stops the run (tests and replays).
     pair_positions: str = "recompute"
+    # 14 Dec (owner's D0: a session must not get slower with its age): the ledger's account sums and event counts, the risk check's exposure sums and the list of unfinished plans. recompute (default) = read every
+    # event and every plan of the session at every use (today); incremental = keep them and add only what is new; check = both, and a difference stops the run (tests and replays).
+    running_totals: str = "recompute"
     # Build instructions of 7 Dec, Step 1e (the 7 Dec code-gap review: the hedge clock started at local receipt): a hedge chain's deadline clock and the plan's residual clock start at the
     # venue's execution time of the maker fill when the order update carries one earlier than its receipt, else at local receipt; HEDGE_CHAIN_OPENED says which. False (default) = local receipt.
     clock_from_venue_time: bool = False
@@ -124,8 +127,9 @@ class ResidualPolicy:
     def __post_init__(self) -> None:
         if self.max_residual_base < 0:
             raise ValueError("maximum residual size must be non-negative")
-        if self.pair_positions not in ("recompute", "incremental", "check"):
-            raise ValueError(f"oms.pair_positions must be recompute, incremental or check, got {self.pair_positions!r}")
+        for key in ("pair_positions", "running_totals"):
+            if getattr(self, key) not in ("recompute", "incremental", "check"):
+                raise ValueError(f"oms.{key} must be recompute, incremental or check, got {getattr(self, key)!r}")
         if self.max_residual_age_ns < 0:
             raise ValueError("maximum residual age must be non-negative")
         if self.unwind_price_slippage_bps < 0:

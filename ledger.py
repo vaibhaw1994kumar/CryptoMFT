@@ -87,10 +87,19 @@ class VenueCapitalState:
         }
 
 
+def _checked_total(what: str, kept: object, fresh: object) -> object:
+    """14 Dec (oms.running_totals check): the kept answer against the full sum, order and every decimal included. A difference stops the run. Returns the full one."""
+    if str(kept) != str(fresh):
+        raise RuntimeError(f"oms.running_totals check: {what} differs: kept {kept}, in full {fresh}")
+    return fresh
+
+
 class Ledger:
     def __init__(self) -> None:
         self.event_sink = None
         self._audit: dict | None = None          # 2i item 6: the incremental state of audit_order_fills
+        self.running_totals = "recompute"        # 14 Dec (oms.running_totals, set by the OMS): recompute | incremental | check
+        self._kept: dict | None = None           # the kept sums of _sums
         self.events: list[dict] = []
         self.positions: dict[tuple[str, str], Decimal] = {}
         self.cash_deltas: dict[str, Decimal] = {}
@@ -483,33 +492,13 @@ class Ledger:
             order_count=sum(len(plan.children) for plan in plans.values()),
         )
 
-    def funding_received_by_venue(self) -> dict[str, Decimal]:
-        """Net FUNDING booked per venue, in the reporting currency, positive = received (a reversal carries the negated value, so a rebooked settlement nets out). The one sum of
-        funding the account state and the execution reconciliation both read (owner 29 Nov). A venue appears only when a FUNDING event with an amount was booked on it."""
-        out: dict[str, Decimal] = {}
-        for event in self.events:
-            if event["event_type"] == "FUNDING" and event.get("amount") not in (None, ""):
-                venue = str(event["venue"])
-                out[venue] = out.get(venue, Decimal("0")) + Decimal(str(event["amount"]))
-        return out
-
-    def recalculate_account_state(
-        self,
-        *,
-        mark_prices: dict[tuple[str, str], Decimal] | None = None,
-        initial_capital_by_venue: dict[str, Decimal] | None = None,
-        reserved_capacity: dict[str, object] | None = None,
-    ) -> dict[str, object]:
-        """Rebuild positions, PnL, balances and available capacity from events."""
-        marks = mark_prices or {}
-        initial = initial_capital_by_venue or {}
-        positions: dict[tuple[str, str], PositionAccountState] = {}
-        fees_by_venue: dict[str, Decimal] = {}
-        funding_by_venue = self.funding_received_by_venue()
-        borrow_cost_by_venue: dict[str, Decimal] = {}
-        transfer_fees_by_venue: dict[str, Decimal] = {}
-        for event in self.events:
+    def _fold_events(self, t: dict, stop: int) -> None:
+        """Add the events from t["pos"] up to `stop` to the sums `t`: the one place the account's positions, fees, funding, borrow and transfer costs are added up (a full read starts at 0)."""
+        positions, fees_by_venue, borrow_cost_by_venue, transfer_fees_by_venue, counts = t["positions"], t["fees"], t["borrow"], t["transfer"], t["counts"]
+        for index in range(t["pos"], stop):
+            event = self.events[index]
             event_type = event["event_type"]
+            counts[event_type] = counts.get(event_type, 0) + 1
             if event_type == "FILL":
                 key = (str(event["venue"]), str(event["instrument_id"]))
                 state = positions.setdefault(
@@ -581,6 +570,55 @@ class Ledger:
                 fees_by_venue[venue] = fees_by_venue.get(
                     venue, Decimal("0")
                 ) + fee_delta
+            elif event_type == "FUNDING" and event.get("amount") not in (None, ""):
+                venue = str(event["venue"])
+                t["funding"][venue] = t["funding"].get(venue, Decimal("0")) + Decimal(str(event["amount"]))
+        t["pos"] = stop
+
+    def _sums(self, fresh: bool = False) -> dict:
+        """The sums over every event. 14 Dec (oms.running_totals, OFF = recompute): incremental keeps them and adds only the events recorded since the last read; nothing kept is ever saved."""
+        stop, t = len(self.events), None if fresh or self.running_totals == "recompute" else self._kept
+        if t is None or t["pos"] > stop:
+            t = {"pos": 0, "positions": {}, "fees": {}, "borrow": {}, "transfer": {}, "funding": {}, "counts": {}}
+            if not fresh and self.running_totals != "recompute":
+                self._kept = t
+        self._fold_events(t, stop)
+        return t
+
+    def count_events(self, event_type: str) -> int:
+        """How many events of one type were recorded."""
+        if self.running_totals == "recompute":
+            return sum(event["event_type"] == event_type for event in self.events)
+        n = self._sums()["counts"].get(event_type, 0)
+        return n if self.running_totals == "incremental" else _checked_total(f"the count of {event_type}", n, sum(event["event_type"] == event_type for event in self.events))
+
+    def funding_received_by_venue(self) -> dict[str, Decimal]:
+        """Net FUNDING booked per venue, in the reporting currency, positive = received (a reversal carries the negated value, so a rebooked settlement nets out). The one sum of
+        funding the account state and the execution reconciliation both read (owner 29 Nov). A venue appears only when a FUNDING event with an amount was booked on it."""
+        return dict(self._sums()["funding"]) if self.running_totals != "check" else _checked_total("funding", dict(self._sums()["funding"]), self._sums(fresh=True)["funding"])
+
+    def recalculate_account_state(
+        self,
+        *,
+        mark_prices: dict[tuple[str, str], Decimal] | None = None,
+        initial_capital_by_venue: dict[str, Decimal] | None = None,
+        reserved_capacity: dict[str, object] | None = None,
+        fresh: bool = False,
+    ) -> dict[str, object]:
+        """Rebuild positions, PnL, balances and available capacity from events. `fresh` = from every event, whatever oms.running_totals says."""
+        if self.running_totals == "check" and not fresh:
+            args = {"mark_prices": mark_prices, "initial_capital_by_venue": initial_capital_by_venue, "reserved_capacity": reserved_capacity}
+            self.running_totals = "incremental"
+            try:
+                kept = self.recalculate_account_state(**args)
+            finally:
+                self.running_totals = "check"
+            return _checked_total("the account state", kept, self.recalculate_account_state(**args, fresh=True))
+        marks = mark_prices or {}
+        initial = initial_capital_by_venue or {}
+        t = self._sums(fresh)
+        positions, fees_by_venue, funding_by_venue = t["positions"], t["fees"], t["funding"]
+        borrow_cost_by_venue, transfer_fees_by_venue = t["borrow"], t["transfer"]
 
         missing_now: list[str] = []
         for key, state in positions.items():
