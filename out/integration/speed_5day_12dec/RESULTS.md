@@ -160,3 +160,99 @@ EXPLORATORY. USD 500,000 parent, buys, 3,600 s, v1_22 TEST, simulated fills; Byb
 - TWAP misses its deadline in 9 of 32 windows. Three orders stop far short (30 Oct `s7200` 16%, 3 Dec `s18000` and 4 Dec `s21600` 66%); in all three the price rose. The cost band is the LIKELY cause (as found for 30 Oct w1), not checked here for the other two.
 - 29 Oct `s21600`: the parent ended with nothing left to buy, but 109.6 SOL of it was bought on neither leg net at the end; it is the cell with the residual limit breach. LIKELY an unwind, not checked. It counts as 97.7% complete and not as a miss.
 - The limits for stage 2 are in `PREREGISTRATION.md`, sixth note.
+
+## Stage 2: the adaptive controller against TWAP (14 Dec)
+Read after the limits were committed (outer 378f3d4). EXPLORATORY, same labels as stage 1. Differences are adaptive minus TWAP; + = adaptive is dearer.
+
+**Verdict on set B by the registered rule: NOT DECIDABLE. The estimate points to dearer, not cheaper.** The controller is not adopted and nothing is switched on.
+
+| Set B (4 days, 26 windows) | TWAP | Adaptive | Difference | CHEAPER needed | Met |
+|---|---|---|---|---|---|
+| Shortfall without funding, bps | 4.60 | 6.55 | **+1.95**, 95% interval -1.26 to +5.16 | -1.0 or lower, interval below 0 | no |
+| Completion | 93.9% | 97.7% | +3.8 points | no more than 2 points lower | yes |
+| Deadline misses | 9 | 11 | +2 | no more than TWAP | **no** |
+| p95 per increment (day means), bps | 8.83 | 10.78 | +1.95 | at most +1.0 | **no** |
+| p95 / p99 pooled, bps | 8.87 / 10.94 | 9.19 / 13.54 | +0.32 / +2.60 | reported only | |
+| Cost per completed unit (unweighted mean of increments), bps | 4.43 | 4.42 | -0.01, -0.51 to +0.49 | reported only | |
+
+The two p95 readings disagree: the day means fail the limit, the pooled figure would pass it. The registered one is the day means.
+
+| Set | Windows | Difference, bps | 95% interval | Day means |
+|---|---|---|---|---|
+| A, five days | 32 | +1.81 | -0.40 to +4.01 | 29 Oct +1.23, 30 Oct +1.62, 3 Dec -0.27, 4 Dec +4.63, 7 Dec +1.82 |
+| B, verdict | 26 | +1.95 | -1.26 to +5.16 | as above without 29 Oct |
+| C, Singapore days | 11 | +3.22 | -14.6 to +21.1 (two days) | +4.63, +1.82 |
+| Stressed windows | 15 | +1.96 | -2.49 to +6.40 | 29 Oct +0.80, 3 Dec -0.66, 4 Dec +5.86, 7 Dec +1.82 |
+| Other windows | 17 | +0.69 | -0.87 to +2.26 | 29 Oct +1.45, 30 Oct +1.62, 3 Dec +0.02, 4 Dec -0.31 |
+| No speed test had read them | 27 | +1.77 | -0.42 to +3.96 | all five days |
+| Both arms met the deadline | 20 | +1.96 | -0.72 to +4.64 | post-hoc |
+
+Adaptive was cheaper in 12 of 32 windows, and on one day of five. Funding does not change the picture (A with funding: +1.81; booked for 29, 30 Oct and 3 Dec only).
+
+| Window | TWAP | Adaptive | Difference | Per completed unit | Completion TWAP / adaptive | Deadline TWAP / adaptive | p95 | Price move, bps | Stressed |
+|---|---|---|---|---|---|---|---|---|---|
+| 29 s10800 | 5.09 | 8.69 | +3.60 | +0.18 | 100.0% / 100.0% | ok / ok | +3.05 | +8 |  |
+| 29 s18000 | 4.42 | 5.33 | +0.92 | +0.12 | 100.0% / 99.6% | ok / miss | +1.22 | +32 |  |
+| 29 s21600 | 2.89 | 4.28 | +1.39 | -0.06 | 97.7% / 100.0% | ok / ok | -1.24 | -102 |  |
+| 29 s28800 | 4.35 | 4.24 | -0.11 | -0.04 | 100.0% / 100.0% | ok / ok | +0.55 | -52 |  |
+| 29 s39600 | 1.96 | 4.31 | +2.35 | +0.06 | 100.0% / 66.1% | ok / ok | +0.99 | +59 | yes |
+| 29 s43200 | 4.90 | 4.15 | -0.75 | -1.07 | 100.0% / 100.0% | ok / ok | +0.22 | -73 | yes |
+| 30 s7200 | 0.62 | 5.36 | +4.74 | +0.42 | 16.0% / 98.5% | miss / miss | +3.10 | +122 |  |
+| 30 s10800 | 4.16 | 6.66 | +2.50 | +0.14 | 94.1% / 99.8% | miss / miss | +0.17 | +178 |  |
+| 30 s18000 | 5.88 | 5.01 | -0.88 | -0.62 | 100.0% / 98.8% | ok / miss | -2.23 | +40 |  |
+| 30 s21600 | 1.43 | 3.20 | +1.77 | +0.44 | 100.0% / 100.0% | ok / ok | +1.39 | -17 |  |
+| 30 s28800 | 5.31 | 7.27 | +1.97 | +0.86 | 100.0% / 100.0% | ok / ok | +2.54 | -15 |  |
+| 30 s36000 | 3.12 | 3.36 | +0.24 | -0.40 | 100.0% / 98.9% | ok / miss | -1.25 | +54 |  |
+| 30 s39600 | 4.18 | 3.92 | -0.26 | -0.18 | 100.0% / 100.0% | ok / ok | -0.55 | -24 |  |
+| 30 s43200 | 5.24 | 8.10 | +2.86 | +0.24 | 100.0% / 100.0% | ok / ok | +2.57 | -25 |  |
+| 03 s7200 | 4.85 | 4.33 | -0.52 | -0.34 | 100.0% / 100.0% | ok / ok | -0.14 | -13 |  |
+| 03 s10800 | 2.28 | 2.13 | -0.15 | -0.20 | 100.0% / 100.0% | ok / ok | -0.06 | -118 | yes |
+| 03 s18000 | 2.11 | 3.50 | +1.39 | +0.09 | 66.3% / 99.6% | miss / miss | -0.34 | +54 |  |
+| 03 s28800 | 6.11 | 5.43 | -0.67 | -0.36 | 100.0% / 100.0% | ok / ok | -1.49 | -90 |  |
+| 03 s36000 | 4.52 | 3.27 | -1.25 | -0.77 | 100.0% / 100.0% | ok / ok | -1.16 | -92 | yes |
+| 03 s39600 | 5.51 | 4.94 | -0.58 | -0.89 | 100.0% / 100.0% | ok / ok | -2.72 | -134 | yes |
+| 03 s43200 | 5.04 | 4.94 | -0.10 | -0.18 | 100.0% / 100.0% | ok / ok | -0.41 | -10 |  |
+| 04 s7200 | 5.23 | 18.43 | +13.20 | +0.48 | 100.0% / 100.0% | ok / ok | +13.66 | +4 | yes |
+| 04 s18000 | 4.77 | 13.66 | +8.88 | +1.33 | 100.0% / 66.2% | ok / ok | +20.29 | -91 | yes |
+| 04 s21600 | 2.97 | 4.52 | +1.55 | -0.98 | 66.3% / 99.4% | miss / miss | -0.77 | +74 | yes |
+| 04 s28800 | 6.18 | 5.98 | -0.20 | -0.82 | 100.0% / 100.0% | ok / ok | +1.23 | -41 | yes |
+| 04 s36000 | 4.93 | 4.61 | -0.31 | -0.71 | 100.0% / 100.0% | ok / ok | -1.03 | -71 |  |
+| 07 s7200 | 4.01 | 6.08 | +2.07 | +0.28 | 100.0% / 100.0% | ok / ok | +1.38 | -116 | yes |
+| 07 s10800 | 5.75 | 7.36 | +1.60 | +0.42 | 99.3% / 99.3% | miss / miss | +3.91 | +11 | yes |
+| 07 s18000 | 3.49 | 5.70 | +2.20 | +0.43 | 98.3% / 98.3% | miss / miss | +0.25 | -75 | yes |
+| 07 s21600 | 7.49 | 9.13 | +1.64 | +0.46 | 97.6% / 97.6% | miss / miss | +1.07 | -57 | yes |
+| 07 s28800 | 6.82 | 9.93 | +3.11 | +0.55 | 98.3% / 98.3% | miss / miss | +1.63 | -205 | yes |
+| 07 s39600 | 5.38 | 5.68 | +0.30 | -0.05 | 96.3% / 96.3% | miss / miss | -0.40 | -86 | yes |
+
+### Why it costs more (after the fact, description only)
+- **Execution walk is the whole difference:** +2.00 bps on set B (A: +1.82, interval +0.03 to +3.62). Fees are 0.32 bps lower, the price drift 0.26 bps higher.
+- **The controller buys in larger pieces.** Its largest piece is 29% of the order at the median window and 70% at most; TWAP's is 9% and 26%. The hedge of a large piece sells through the Binance book.
+
+| Size of the piece, % of the order | TWAP: pieces, share of buying, cost | Adaptive: pieces, share of buying, cost |
+|---|---|---|
+| under 10 | 477, 97%, 4.59 bps | 410, 34%, 4.02 bps |
+| 10 to 20 | 4, 2%, 7.71 bps | 69, 31%, 6.09 bps |
+| 20 to 35 | 1, 1%, 7.35 bps | 28, 24%, 6.85 bps |
+| 35 and over | none | 8, 11%, 10.97 bps |
+
+  Cost here is weighted by size, all 32 windows. Piece size was not varied at random, so this is an association. It explains why the unweighted cost per completed unit shows no difference: it counts a 5,000 SOL piece and a 5 SOL piece alike.
+- **Two windows of 4 Dec stand out.** `s7200` (+13.2 bps): 5,171 of 7,336 SOL were bought 17 s after the open and hedged from 68.25 down to 68.00. `s18000` (+8.9 bps): 2,430 SOL were bought, not hedged on Binance, and sold back on Bybit by an unwind, at 10.5 bps of the whole order. Without both, set B is +0.88 (-0.72 to +2.48): smaller, same sign.
+- Two adaptive cells unwound a third of the order (`04 s18000`, `29 s39600`); they are the two with a `RESIDUAL_LIMIT_BREACH`. Why Binance did not take those hedges was not checked.
+- **What it does better:** it finishes. The three orders TWAP left at 16%, 66% and 66% reached 98.5%, 99.6% and 99.4%. Under the primary measure that costs it: an unfilled pair order is marked at about zero.
+- The hour's price direction explains little: the slope is 0.005 bps per bps of price move, correlation 0.14 over 32 windows.
+
+### Limits
+- Simulated fills, fill model unvalidated. The 5,171 SOL bought in one piece is the simulator's doing, and large pieces are where it is least tested. Own takes refill in 3.5 s (ASSUMED).
+- Four days for the verdict, buys only, one size, one setting. Binance reconnects are not in the exclusion lists.
+- The Singapore cells ran with the log-only residual switch, the others without.
+
+### Days needed, worked out again
+The day-to-day spread of the difference is 2.02 bps on set B (planning figure 2.1). To see a true 1.0 bps difference at 80% power needs about 34 days (was 36).
+
+### What follows
+Recording 30 more days for this setting is not worth it: the estimate is on the wrong side and the cause is visible. A version with a cap on the size of one piece is the natural next test. It would be a new test with its own pre-registration, on days not used here, because the idea comes from these days. Not built; owner's decision.
+
+### One-off scripts
+`s3_report.py n1` and `n1table` as committed, on the host that has each recording. `n1_5day.json` and `n1table_5day.json` hold their output. The two-stage table, the per-increment pooling and the piece-size table were short read-only scripts on the Mac, not kept as source.
+
+Added in stages 1 and 2: new files `n1_5day.json`, `n1table_5day.json` (data). New source files, classes, functions: none. No `src/` change, so no identity, G0 or test run.
