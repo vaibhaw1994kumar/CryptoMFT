@@ -1309,6 +1309,343 @@ class ProcessingTimeSetting(unittest.TestCase):
         self.assertNotIn("processing_ms", base["manifest"]["timing"]["latency_model"])
 
 
+HOST_QUEUE = {"service_ms": {"book": 1.0, "trade": 0.5, "derivative": 0.1, "report": 1.0, "timer": 0.1}, "submit_ms": {"report": 2.0, "book": 0.5, "timer": 0.2},
+              "after_ms": {"report": 3.0, "book": 0.5, "timer": 0.1},
+              "reply_ms": {"bybit": {"SUBMIT": 10.0, "REPLACE": 12.0, "CANCEL": 20.0, "QUERY": 6.0}, "binance": {"SUBMIT": 4.0, "REPLACE": 4.0, "CANCEL": 4.0, "QUERY": 4.0}},
+              "requests": "on_loop", "order": "arrival", "ties": "fill_first", "source": "ASSUMED: test numbers"}
+
+
+class HostQueueC5(unittest.TestCase):
+    """Concurrency order 12 Dec, C5 (timing.host_queue, OFF): the replay's host handles one message at a time, and an order leaves when the host gets to it."""
+
+    def _cfg(self, profile="perp_perp_maker_taker_v1_5", root=""):
+        prof = load_profile(profile)
+        return prof, apply_profile(prof, dataset="mar2024", data_root=root, pair="SOLUSDT", start_date="2024-03-11", end_date="2024-03-11", output_dir="/tmp/x_hq")
+
+    def _model(self, **change):
+        import dataclasses
+        from crypto_stat_arb.simulation.timing import Timelines, TimelinesLatencyModel
+        hq = {**HOST_QUEUE, **change}
+        if hq["requests"] == "gateway":                                   # 14 Dec: handling an answer is a message of its own there
+            none = dict.fromkeys(("reply_hedge", "reply_quote", "reply_amend", "reply_cancel", "reply_turn"), 0.0)
+            hq["service_ms"] = {**none, **hq["service_ms"]}
+            hq.update({"stages": [{**row, "service_ms": {**none, **row["service_ms"]}} for row in hq["stages"]]} if "stages" in hq else {})
+        return TimelinesLatencyModel(Timelines(dataclasses.replace(self._cfg()[1].timing, host_queue=hq)))
+
+    @staticmethod
+    def _req(kind, venue="BINANCE", plan="p1"):
+        from types import SimpleNamespace as NS
+        return {"hedge": NS(action="SUBMIT", time_in_force="IOC", post_only=False, venue=venue, parent_order_id=plan), "quote": NS(action="SUBMIT", time_in_force="GTC", post_only=True, venue=venue, parent_order_id=plan),
+                "amend": NS(action="REPLACE", time_in_force="GTC", post_only=True, venue=venue, parent_order_id=plan), "cancel": NS(action="CANCEL", time_in_force="GTC", post_only=True, venue=venue, parent_order_id=plan)}[kind]
+
+    MS = 1_000_000
+
+    def test_off_by_default_and_refused_when_incomplete(self):
+        import dataclasses
+        from crypto_stat_arb.simulation.timing import Timelines, TimelinesLatencyModel
+        cfg = self._cfg()[1]
+        self.assertEqual(cfg.timing.host_queue, {})
+        self.assertNotIn("host_queue", cfg.timing.describe())
+        m = TimelinesLatencyModel(Timelines(cfg.timing))
+        self.assertIsNone(m.host)
+        self.assertNotIn("host_queue", m.to_dict())
+        for bad in ({k: v for k, v in HOST_QUEUE.items() if k != "source"}, {**HOST_QUEUE, "requests": "other"}, {**HOST_QUEUE, "ties": ""}, {**HOST_QUEUE, "order": "lifo"}, {**HOST_QUEUE, "service_ms": {"book": 1.0}},
+                    {**HOST_QUEUE, "reply_ms": {"bybit": HOST_QUEUE["reply_ms"]["bybit"]}}, {**HOST_QUEUE, "service_ms": {**HOST_QUEUE["service_ms"], "book": [2.0, 1.0]}}, {**HOST_QUEUE, "extra": 1}):
+            with self.assertRaises(ValueError):
+                dataclasses.replace(cfg.timing, host_queue=bad)
+
+    def test_the_handling_times_follow_the_quotes_the_session_has_sent(self):
+        """14 Dec, `stages`: handling an order grows with the session; each stage's own times hold while that many quotes are out, for every kind of time; the cancel, the amend and the hedge count none."""
+        import dataclasses
+        row = lambda a, b, x: {"quotes_from": a, "quotes_to": b, "service_ms": {k: x for k in HOST_QUEUE["service_ms"]}, "submit_ms": {k: x for k in HOST_QUEUE["submit_ms"]}, "after_ms": {k: x for k in HOST_QUEUE["after_ms"]}}
+        stages = [row(0, 1, 1.0), row(1, 3, 10.0)]
+        m, t, seen = self._model(stages=stages, requests="gateway", service_ms={k: 99.0 for k in HOST_QUEUE["service_ms"]}), 0, []
+        for kind in ("quote", "hedge", "amend", "cancel", None, "quote", "quote", "hedge"):
+            t += 1000 * self.MS
+            m.host_message("report", t)
+            took = None if kind is None else m.processing_ns(self._req(kind, "BYBIT" if kind != "hedge" else "BINANCE"), t) / self.MS
+            m._host_finish()
+            seen.append((kind, took, (m.host["free_ns"] - t) / self.MS, m.host["quotes"]))
+        self.assertEqual(seen, [("quote", 1.0, 2.0, 1), ("hedge", 10.0, 20.0, 1), ("amend", 10.0, 20.0, 1), ("cancel", 10.0, 20.0, 1), (None, None, 10.0, 1), ("quote", 10.0, 20.0, 2), ("quote", 10.0, 20.0, 3), ("hedge", 10.0, 20.0, 3)])
+        m.host_message("report", t + 1000 * self.MS)
+        m.processing_ns(self._req("quote", "BYBIT"), t + 1000 * self.MS)
+        self.assertEqual(m.host_report()["stages"], {"quotes_to": [1, 3], "quotes_sent": 4, "quotes_past_the_last_stage": 1})        # past the calibration: the last row holds, and it is said
+        self.assertNotIn("stages", self._model().host_report())
+        timing = self._cfg()[1].timing
+        for bad in ([], [row(1, 3, 1.0)], [row(0, 1, 1.0), row(2, 3, 1.0)], [row(0, 0, 1.0)], [{**row(0, 1, 1.0), "reply_ms": {}}], [{**row(0, 1, 1.0), "after_ms": {"book": 1.0}}], [row(0, 1.5, 1.0)], "x"):
+            with self.assertRaises(ValueError, msg=str(bad)[:60]):
+                dataclasses.replace(timing, host_queue={**HOST_QUEUE, "stages": bad})
+
+    def test_a_message_waits_for_the_one_before_it(self):
+        m = self._model()
+        m.host_message("book", 0)                                         # held 1 ms
+        m.host_message("report", int(0.4 * self.MS))                    # comes at 0.4, taken up at 1.0
+        m.host_fill_report("BYBIT", "p1", False)
+        self.assertEqual(m.processing_ns(self._req("hedge"), int(0.4 * self.MS)), int(2.6 * self.MS))       # 1.0 + 2.0 - 0.4
+        self.assertEqual(m.host["hedges"][0]["waited_ns"], int(0.6 * self.MS))
+
+    def test_a_request_on_the_loop_holds_everything_behind_it_and_the_gateway_does_not(self):
+        for requests, expected in (("on_loop", 1.0 + 10.0 + 2.0 - 3.0), ("gateway", 2.0)):
+            m = self._model(requests=requests)
+            m.host_message("book", 0)
+            m.processing_ns(self._req("quote", "BYBIT", "p0"), 0)         # leaves at 0.5; on the loop its reply is back at 10.5 and the rest of the 1 ms of handling is done at 11
+            m.host_message("report", 3 * self.MS)
+            m.host_fill_report("BYBIT", "p1", False)
+            self.assertAlmostEqual(m.processing_ns(self._req("hedge"), 3 * self.MS) / self.MS, expected, places=6)
+
+    def test_a_fill_behind_its_own_cancel_is_asked_from_the_venue_on_the_loop(self):
+        m = self._model()
+        m.host_message("book", 0)
+        m.processing_ns(self._req("cancel", "BYBIT", "p1"), 0)            # 0.5 to 20.5
+        m.host_message("report", 5 * self.MS)
+        m.host_fill_report("BYBIT", "p1", False)
+        m.processing_ns(self._req("hedge"), 5 * self.MS)
+        self.assertTrue(m.host["hedges"][0]["query"])
+        self.assertEqual(m.host["hedges"][0]["submit_ns"], int((1.0 + 20.0 + 6.0 + 2.0) * self.MS))      # the cancel's reply, the rest of the book message, the question, the handling
+        g = self._model(requests="gateway")
+        g.host_message("book", 0)
+        g.processing_ns(self._req("cancel", "BYBIT", "p1"), 0)
+        g.host_message("report", 5 * self.MS)
+        g.host_fill_report("BYBIT", "p1", False)
+        g.processing_ns(self._req("hedge"), 5 * self.MS)
+        self.assertFalse(g.host["hedges"][0]["query"])
+        self.assertEqual(g.host["hedges"][0]["submit_ns"], 7 * self.MS)
+
+    def test_a_fill_of_an_amended_quote_is_asked_from_the_venue_with_either(self):
+        for requests in ("on_loop", "gateway"):
+            m = self._model(requests=requests)
+            m.host_message("report", 5 * self.MS)
+            m.host_fill_report("BYBIT", "p1", True)
+            m.processing_ns(self._req("hedge"), 5 * self.MS)
+            self.assertEqual(m.host["hedges"][0]["submit_ns"], (5 + 6 + 2) * self.MS, requests)
+
+    def test_with_hedge_first_the_question_comes_after_and_costs_the_next_message_only_on_the_loop(self):
+        """oms.stream_amended_fills in a replay with the host queue: the hedge leaves as for a never-amended quote; the question follows."""
+        for requests, next_start in (("on_loop", 5 + 2 + 4 + 3 + 6), ("gateway", 5 + 2 + 3)):       # on the loop the hedge's own reply (4) is waited for too
+            m = self._model(requests=requests)
+            m.host_message("report", 5 * self.MS)
+            m.host_fill_report("BYBIT", "p1", True, hedge_first=True)
+            m.processing_ns(self._req("hedge"), 5 * self.MS)
+            self.assertEqual((m.host["hedges"][0]["submit_ns"], m.host["hedges"][0]["query"]), (7 * self.MS, False), requests)
+            m.host_message("book", 6 * self.MS)
+            self.assertEqual(m.host["message"]["start_ns"], next_start * self.MS, requests)
+            if requests == "gateway":
+                self.assertEqual(m.host["lanes"][("bybit", "reserved")], (10 + 6) * self.MS)
+
+    def test_the_gateway_sends_one_request_at_a_time_per_lane_and_the_hedge_lane_is_its_own(self):
+        m = self._model(requests="gateway")
+        m.host_message("book", 0)
+        first = m.processing_ns(self._req("quote", "BINANCE", "a"), 0)
+        self.assertEqual(m.processing_ns(self._req("quote", "BINANCE", "b"), 0), first + 4 * self.MS)        # the same lane: after the first reply
+        m.host_message("report", 2 * self.MS)
+        m.host_fill_report("BYBIT", "p1", False)
+        self.assertEqual(m.processing_ns(self._req("hedge"), 2 * self.MS), 2 * self.MS)                      # its own lane: no wait for the quotes
+
+    def test_the_gateway_handles_an_answer_before_its_lane_takes_the_next_request(self):
+        """14 Dec: the answer of a hedge (4 ms on the wire) is handled on the loop (7 ms) after the message in hand and one more of each stream that waits; only then the next hedge of that venue leaves."""
+        import dataclasses
+        m = self._model(requests="gateway", order="turns", service_ms={**HOST_QUEUE["service_ms"], "reply_hedge": 7.0, "reply_quote": 7.0})
+        for plan in ("p1", "p2", "p3"):                                   # three fills at once; a report is 2 ms to its hedge and 3 ms after it
+            m.host_message("report", 0)
+            m.host_fill_report("BYBIT", plan, False)
+            m.processing_ns(self._req("hedge", plan=plan), 0)
+        # p1 leaves at 2, its answer is back at 6; p2 is in hand from 5 to 10, so the answer is handled 10 to 17 and p2 leaves at 17 (its answer back at 21). p3 waits
+        # at 6 as the first of its stream, so it has its turn at 10, before the answer; its hedge is behind both answers (15 to 22, 22 to 29) and leaves at 29.
+        self.assertEqual([x["submit_ns"] / self.MS for x in m.host["hedges"]], [2, 17, 29])
+        self.assertEqual((m.host["handled"].get("reply", 0), m.host["message"]["start_ns"] / self.MS), (0, 10))
+        m.host_message("book", 40 * self.MS)                              # the third answer is back at 33 and handled until 40
+        self.assertEqual((m.host["handled"]["reply"], m.host["message"]["start_ns"] / self.MS), (3, 40))
+        self.assertEqual(m.host["replies"], [])
+        far = self._model(requests="gateway", order="turns", service_ms={**HOST_QUEUE["service_ms"], "reply_hedge": 7.0, "reply_quote": 7.0})
+        far.host_message("report", 0)
+        far.processing_ns(self._req("quote", "BYBIT"), 0)                 # leaves at 2, back at 12, handled until 19
+        far.host_message("report", 13 * self.MS)                          # behind the answer
+        far.host_fill_report("BYBIT", "p1", False)
+        self.assertEqual(far.processing_ns(self._req("hedge"), 13 * self.MS), (19 + 2 - 13) * self.MS)
+        two = self._model(requests="gateway", order="turns", service_ms={**HOST_QUEUE["service_ms"], "reply_hedge": 7.0, "reply_quote": 7.0, "book": 3.0})
+        two.host_message("report", 0)
+        two.processing_ns(self._req("quote", "BYBIT"), 0)                 # its answer is back at 12
+        for _ in range(3):
+            two.host_message("book", 11 * self.MS, "book:BYBIT")          # one in hand from 11 to 14, one more (14 to 17), then the answer (17 to 24), then the third (24 to 27)
+        two.host_message("trade", 30 * self.MS)
+        self.assertEqual((two.host["handled"]["reply"], two.host["waits"]["book"][0] / self.MS, two.host["free_ns"] / self.MS), (1, 3 + 13, 27))
+        turn = self._model(requests="gateway", order="turns", service_ms={**HOST_QUEUE["service_ms"], "reply_hedge": 7.0, "reply_turn": 4.0})
+        for plan in ("p1", "p2"):
+            turn.host_message("report", 0)
+            turn.host_fill_report("BYBIT", plan, False)
+            turn.processing_ns(self._req("hedge", plan=plan), 0)
+        self.assertEqual([x["submit_ns"] / self.MS for x in turn.host["hedges"]], [2, 21])                 # 17 as above, and 4 for the streams' turn before the answer
+        busy = self._model(requests="gateway", order="turns", service_ms={**HOST_QUEUE["service_ms"], "reply_hedge": 7.0, "reply_quote": 7.0, "trade": 5.0})
+        for _ in range(6):
+            busy.host_message("trade", 0, "trade:BINANCE")                # six trades of 5 ms
+        busy.host_message("report", 1 * self.MS)                          # after the one in hand and two more: from 15 to 20, its hedge leaves at 17, the answer is back at 21
+        busy.host_fill_report("BYBIT", "p1", False)
+        busy.processing_ns(self._req("hedge"), 1 * self.MS)
+        busy.host_message("book", 22 * self.MS)
+        self.assertEqual([[x / self.MS for x in j[:2]] + [j[2]] for j in busy.host["jobs"]], [[20, 25, "trade:BINANCE"], [25, 30, "trade:BINANCE"], [30, 37, "reply"], [37, 42, "trade:BINANCE"]])      # after one more message of each stream that waits
+        each = self._model(requests="gateway", service_ms={**HOST_QUEUE["service_ms"], "reply_quote": 1.0, "reply_amend": 2.0, "reply_hedge": 3.0, "reply_cancel": 4.0})
+        each.host_message("report", 0)
+        for kind in ("quote", "amend", "hedge", "cancel"):
+            each.processing_ns(self._req(kind, "BYBIT"), 0)
+        self.assertEqual([b["took_ns"] / self.MS for b in each.host["replies"]], [1, 2, 3, 4])
+        asked = self._model(requests="gateway", service_ms={**HOST_QUEUE["service_ms"], "reply_hedge": 7.0, "reply_quote": 7.0})
+        asked.host_message("report", 0)
+        asked.host_fill_report("BYBIT", "p1", True)                       # the question: 6 ms; its answer brings the hedge, which is this message's own work, not a job beside it
+        asked.processing_ns(self._req("hedge"), 0)
+        asked.host_message("trade", 100 * self.MS)
+        self.assertEqual((asked.host["hedges"][0]["submit_ns"] / self.MS, asked.host["handled"]["reply"]), (8, 1))        # one answer: the hedge's
+        with self.assertRaisesRegex(ValueError, "reply"):
+            dataclasses.replace(self._cfg()[1].timing, host_queue={**HOST_QUEUE, "requests": "gateway"})
+
+    def test_an_event_stamped_earlier_than_the_last_one_does_not_turn_time_back(self):
+        m = self._model()
+        m.host_message("book", 10 * self.MS)
+        m.host_message("book", 4 * self.MS)
+        self.assertEqual(m.host["message"]["arrival_ns"], 10 * self.MS)
+        self.assertEqual(m.host["message"]["start_ns"], 11 * self.MS)
+
+    def test_the_host_is_free_after_the_last_reply_and_the_rest_of_the_handling(self):
+        m = self._model()
+        m.host_message("report", 0)
+        m.host_fill_report("BYBIT", "p1", False)
+        m.processing_ns(self._req("hedge"), 0)                            # leaves at 2, answered at 6, then 3 ms more
+        m.host_message("book", 3 * self.MS)
+        self.assertEqual(m.host["message"]["start_ns"], 9 * self.MS)
+
+    def test_with_turns_a_report_passes_a_long_backlog_of_one_stream_and_the_work_is_not_lost(self):
+        """The live loop (arrival stamps on): each stream hands over after each frame, so a fill waits for the frame in hand and two rounds of the streams that wait, not for the whole backlog."""
+        for order, start in (("arrival", 5.0 + 0.1), ("turns", 0.5 + 2 * 0.5 + 0.1)):
+            m = self._model(order=order)
+            for _ in range(10):                                           # ten trades of 0.5 ms at time 0, and one derivative frame
+                m.host_message("trade", 0, "trade:BINANCE")
+            m.host_message("derivative", 0, "derivative:BYBIT")
+            m.host_message("report", int(0.2 * self.MS), "report:BYBIT")
+            self.assertEqual(m.host["message"]["start_ns"], int(round(start * self.MS)), order)
+            if order == "turns":                                          # the report took 1 ms in front of the rest, which ends that much later: a trade at 5.2 ms still waits for it
+                m.host_message("trade", int(5.2 * self.MS), "trade:BINANCE")
+                self.assertEqual(m.host["message"]["start_ns"], int(round((10 * 0.5 + 0.1 + 1.0) * self.MS)))
+                continue
+            m.host_message("book", 20 * self.MS, "book:BINANCE")        # the rest of the backlog is done after it: nothing is lost
+            self.assertEqual(m.host["busy_ns"], int(round((10 * 0.5 + 0.1 + 1.0) * self.MS)), order)
+            self.assertEqual(m.host["message"]["start_ns"], 20 * self.MS)
+        m = self._model(order="turns")                                    # a stream's own messages keep their order
+        for _ in range(6):
+            m.host_message("trade", 0, "trade:BINANCE")
+        self.assertEqual(m.host["message"]["start_ns"], int(2.5 * self.MS))
+
+    def test_with_turns_a_request_on_the_loop_still_holds_every_stream(self):
+        m = self._model(order="turns")
+        m.host_message("book", 0, "book:BINANCE")
+        m.processing_ns(self._req("quote", "BYBIT", "p0"), 0)             # 0.5, then 10 for the reply, then 0.5
+        m.host_message("report", 3 * self.MS, "report:BYBIT")
+        self.assertEqual(m.host["message"]["start_ns"], 11 * self.MS)
+
+    def test_an_unwind_after_the_hedge_is_not_a_second_row(self):
+        m = self._model()
+        m.host_message("report", 0)
+        m.host_fill_report("BYBIT", "p1", False)
+        m.processing_ns(self._req("hedge"), 0)
+        m.processing_ns(self._req("hedge"), 0)
+        self.assertEqual(len(m.host["hedges"]), 1)
+
+    def test_quantile_lists_are_drawn_inside_their_range_and_repeat_with_the_seed(self):
+        a, b = self._model(), self._model()
+        draws = [a._host_draw([1.0, 2.0, 9.0]) for _ in range(20_000)]
+        self.assertEqual(draws, [b._host_draw([1.0, 2.0, 9.0]) for _ in range(20_000)])
+        self.assertTrue(all(self.MS <= d <= 9 * self.MS for d in draws))
+        self.assertAlmostEqual(sorted(draws)[10_000] / self.MS, 2.0, delta=0.2)
+
+    @unittest.skipUnless(SLICES.is_dir(), "March slices not available (the profile needs a data root)")
+    def test_in_a_replay_the_hedge_leaves_when_the_host_gets_to_it_and_the_books_are_the_same(self):
+        import dataclasses
+        def run(hq):
+            profile, cfg = self._cfg(root=str(SLICES))
+            cfg.arb.max_position_base, cfg.arb.participation_max = 1.0, 0.0
+            if hq:
+                cfg.timing = dataclasses.replace(cfg.timing, host_queue=hq)
+            rep = SessionReplay(cfg, profile, stream=stream())
+            return rep, rep.run()
+        zero = {"service_ms": dict.fromkeys(HOST_QUEUE["service_ms"], 0), "submit_ms": dict.fromkeys(HOST_QUEUE["submit_ms"], 0), "after_ms": dict.fromkeys(HOST_QUEUE["after_ms"], 0),
+                "reply_ms": {v: dict.fromkeys(row, 0) for v, row in HOST_QUEUE["reply_ms"].items()}, "requests": "on_loop", "order": "arrival", "ties": "fill_first", "source": "ASSUMED: zero"}
+        _, base = run(None)
+        _, same = run(zero)
+        self.assertEqual(base["fills"], same["fills"])                    # a host that takes no time changes nothing
+        self.assertEqual(base["orders"], same["orders"])
+        rep, slow = run(HOST_QUEUE)
+        row = slow["manifest"]["timing"]["latency_model"]["host_queue"]["fill_to_submit_ms"]["all"]
+        self.assertEqual(row["n"], 1)
+        self.assertGreaterEqual(row["p50"], 2.0)
+        self.assertNotIn("host_queue", base["manifest"]["timing"]["latency_model"])
+        hedge = lambda r: next(o for o in r["orders"] if o["venue"] == "BINANCE" and o["state"] != "CREATED")
+        self.assertGreaterEqual(hedge(slow)["terminal_ts_ns"] - hedge(base)["terminal_ts_ns"], 2 * self.MS - 1)
+        self.assertEqual(base["events"], slow["events"])
+        market, _ = run({**HOST_QUEUE, "ties": "market_first"})
+        self.assertTrue(market.feeder.market_first_ties)
+        self.assertFalse(rep.feeder.market_first_ties)
+
+    def test_the_paper_session_gives_the_own_lag_action_the_live_feeds_reading(self):
+        """C2 (feed_health.actions.own_lag): through the live command's own builder; without arrival stamps the lag cannot be read and the start is refused."""
+        import json
+        import tempfile
+        from crypto_stat_arb.live_feed import LiveFeedSettings
+        from crypto_stat_arb.paper_live import LivePaperSession
+        from new_backtest import session_replay as sr
+        prof, cfg = self._cfg("perp_perp_maker_taker_v1_20")
+
+        def paper(tmp, stamps):
+            setup = sr.live_paper_setup("perp_perp_maker_taker_v1_20", case_label="concurrency_12dec", overrides=["feed_health.actions.own_lag=withdraw_quotes", "feed_health.own_lag_ms=20",
+                                                                                                                  f"oms.session_limits.feed_arrival_stamp={str(stamps).lower()}"])
+            cfg_file = Path(tmp) / "cfg.json"
+            cfg_file.write_text(json.dumps(SessionReplay(cfg, prof).raw_config))
+            return LivePaperSession(cfg_file, Path(tmp) / f"paper{stamps}", "own-lag", LiveFeedSettings(udp_enabled=False, binance_market="linear", bybit_market="linear", durable=False, arrival_stamp=stamps),
+                                    queue_simulation=setup["queue_simulation"], session_kwargs=setup["session_kwargs"], strategy_builder=setup["strategy_builder"], tick_seconds=3600,
+                                    profile_lifecycle=setup["profile_lifecycle"], session_writer=setup["session_writer"])
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaisesRegex(ValueError, "arrival_stamp"):
+                paper(tmp, False)
+            session = paper(tmp, True).session
+            asked, lag = [], [30]
+            session.feed_lag_provider = lambda venue: asked.append(venue) or {"lag_ns": lag[0] * 1_000_000, "queued_frames": 1}
+            self.assertTrue(session._feed_health_blocks(1_000))                       # 30 ms behind, the limit is 20
+            self.assertEqual(set(asked), {"BINANCE"})                                 # the hedge venue, not the maker's
+            lag[0] = 20
+            self.assertFalse(session._feed_health_blocks(1_000))                      # at the limit is not over it
+            self.assertEqual(session.oms.router.request_hook, session._note_order_request)        # and the feed hears how long a request held the loop
+            setup = sr.live_paper_setup("perp_perp_maker_taker_v1_20", case_label="concurrency_12dec", overrides=['oms.hedge_lag_cap={"budget_ms": 5.0, "table": [[10, 0], [50, 2.0]], "quantile": 0.95, "source": "test"}'])
+            for cap in (None, setup["hedge_lag_cap"]):                                # oms.hedge_lag_cap reads the same lag, so it needs the hook too
+                session = LivePaperSession(Path(tmp) / "cfg.json", Path(tmp) / f"cap{cap is None}", "cap", LiveFeedSettings(udp_enabled=False, binance_market="linear", bybit_market="linear", durable=False),
+                                           queue_simulation=setup["queue_simulation"], session_kwargs=setup["session_kwargs"], strategy_builder=setup["strategy_builder"], tick_seconds=3600,
+                                           profile_lifecycle=setup["profile_lifecycle"], session_writer=setup["session_writer"], hedge_lag_cap=cap).session
+                self.assertEqual(session.oms.router.request_hook is not None, cap is not None)
+
+    def test_every_switch_of_the_order_passes_the_profile_loader_and_the_paper_setup(self):
+        """The path the live command takes (found 13 Dec: `session` was an unknown profile field, so session.private_first could not be switched on)."""
+        from new_backtest import session_replay as sr
+        from new_backtest.profiles import ProfileError, apply_overrides
+        cap = '{"budget_ms": 5.0, "table": [[10, 0], [50, 2.0]], "quantile": 0.95, "source": "test"}'
+        sets = ["session.private_first=true", "oms.hedge_lag_cap=" + cap, "oms.order_gateway=true", "operations.hedge_contention_record=true",
+                "feed_health.actions.own_lag=withdraw_quotes", 'oms.stream_amended_fills=["BYBIT"]']
+        setup = sr.live_paper_setup("perp_perp_maker_taker_v1_20", overrides=sets, case_label="concurrency_12dec")
+        self.assertEqual((setup["private_first"], setup["order_gateway"], setup["hedge_lag_cap"]["budget_ns"]), (True, True, 5_000_000))
+        off = sr.live_paper_setup("perp_perp_maker_taker_v1_20")
+        self.assertEqual((off["private_first"], off["order_gateway"], off["hedge_lag_cap"]), (False, False, None))
+        with self.assertRaises((ValueError, ProfileError)):
+            sr.live_paper_setup("perp_perp_maker_taker_v1_20", overrides=["session.privatefirst=true"], case_label="typo")
+        doc = apply_overrides(load_profile("perp_perp_maker_taker_v1_20"), sets, "concurrency_12dec")
+        rep = SessionReplay(apply_profile(doc, pair="SOLUSDT", start_date="2026-11-08", end_date="2026-11-08", data_root="", output_dir=""), doc)          # the harness builds one for its configuration
+        self.assertIn("oms.order_gateway", rep.config_notes["live_loop_switches"])
+        self.assertEqual(rep.session.oms.stream_amended_fills, frozenset({"BYBIT"}))
+        with self.assertRaisesRegex(ValueError, "host_queue"):
+            rep.run_recorded([]) if rep.recorded else rep._run_events([])
+
+    def test_paper_strips_it_and_lists_it(self):
+        from new_backtest import session_replay as sr
+        import json as _json
+        setup = sr.live_paper_setup("perp_perp_maker_taker_v1_18", overrides=["timing.host_queue=" + _json.dumps(HOST_QUEUE)], case_label="host_queue_12dec")
+        self.assertIn("timing.host_queue", setup["profile_lifecycle"]["replay_only_settings_not_applied_in_paper"])
+        self.assertIsNone(setup["session_kwargs"]["latency_model"].host)
+
+
 class ProcessingTimeIocValue(unittest.TestCase):
     """Owner 9 Dec ("yes put measured processing time in v1_20"): processing_ms may set "ioc", the processing time of a taker order (SUBMIT, IOC, not PostOnly). Such an order gets it IN PLACE OF
     strategy + risk; a quote submit, a cancel and a replace keep strategy + risk. A paper session strips the setting and lists it as replay-only (its own processing time is real)."""

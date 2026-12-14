@@ -1237,6 +1237,190 @@ class PerPairCloseReservation(unittest.TestCase):
         self.assertFalse(h.reduce_only)
         self.assertFalse(b.children[0].reduce_only)
 
+    # 14 Dec (owner: "build the pair_positions fix"; oms.pair_positions, OFF = recompute): the pairs' legs kept up to date instead of added up from every plan of the session at every read.
+    def pair_mode(self, mode):
+        """Every OMS built while this is on runs with oms.pair_positions = mode."""
+        from unittest import mock
+        real = OMS.__init__
+
+        def init(oms, *args, **kw):
+            real(oms, *args, **kw)
+            oms.residual_policy = replace(oms.residual_policy, pair_positions=mode)
+        return mock.patch.object(OMS, "__init__", init)
+
+    def test_every_case_of_this_class_gives_the_same_with_the_legs_kept_up_to_date(self):
+        names = [n for n in dir(self) if n.startswith("test_") and "kept" not in n and "pair_positions" not in n]
+        self.assertGreater(len(names), 8)
+        for mode in ("check", "incremental"):
+            for name in names:
+                with self.subTest(mode=mode, case=name), self.pair_mode(mode):
+                    type(self)(name).debug()
+
+    def long_session(self, mode, seed, *, restart=False, read=True):
+        """A session of 60 random steps on two instruments: entries either way, part fills, closes, failed and part-filled closing hedges (unwinds), late fills on closed plans, a restart in the middle."""
+        import random
+        import tempfile
+        from crypto_stat_arb.execution import ResidualPolicy
+        from crypto_stat_arb.instruments import InstrumentMaster
+        from crypto_stat_arb.plan_store import ParentPlanStore
+        rng, other = random.Random(seed), "ETH-USDT-PERP"
+        books = scenario_books()
+        for (v, _), b in list(books.items()):
+            books[(v, other)] = replace(b, instrument_id=other)
+        rows = [scenario_instruments().get(v, INSTR) for v in ("BINANCE", "BYBIT")]
+        seen, counts = [], {}
+        with tempfile.TemporaryDirectory() as d:
+            def build():
+                inst = InstrumentMaster(rows + [replace(r, instrument_id=other, symbol="ETHUSDT", base="ETH") for r in rows])
+                limits = risk()
+                limits.limits = replace(limits.limits, max_gross_notional=Decimal("1000000"), max_residual_base=Decimal("50"))
+                self.oms = OMS(inst, limits, self.ledger, router=StrategyDirectedRouter(inst, adapters={"BYBIT": self.bybit, "BINANCE": self.binance}), dispatch_policy=DispatchPolicy.FILL_TRIGGERED,
+                               plan_store=self.store, hedge_policy=HedgePolicy(late_fill_after_close="reopen"), order_timeout_policy=OrderTimeoutPolicy(kill_on_unresolved=False),
+                               residual_policy=ResidualPolicy(max_residual_base=Decimal("0.002"), max_residual_age_ns=5 * S, hold_new_risk_on_breach=False, max_unwind_attempts=50, pair_positions=mode))
+                self.oms.close_reservation = True
+                self.oms._books.update(books)
+                if mode == "check":                                                  # and a read at every step the OMS saves: in the middle of a fill, a reopening, a reservation
+                    oms, saved = self.oms, self.oms._persist
+
+                    def persist(*args, **kw):
+                        saved(*args, **kw)
+                        for i in (INSTR, other):
+                            oms.pair_positions(i)
+                        oms.close_outstanding()
+                    self.oms._persist = persist
+            self.setUp()
+            self.books = books
+            self.store = ParentPlanStore(Path(d) / "plans.sqlite")
+            build()
+            look = lambda: seen.append([[(p, sorted((v, str(q)) for v, q in r.items())) for p, r in self.oms.pair_positions(i).items()] for i in (INSTR, other)]
+                                       + [[(k, str(q)) for k, q in self.oms.close_outstanding().items()]]
+                                       + [tuple(map(str, self.oms.closable_quantity(v, h, i))) for i in (INSTR, other) for v, h in (("BYBIT", "BINANCE"), ("BINANCE", "BYBIT"))])
+            for k in range(60):
+                ts = (k + 1) * 10 * S
+                for b in books.values():
+                    b.last_receive_ts_ns = ts                                             # a fresh book at every step
+                self.bybit.script[:] = []
+                self.binance.script[:] = [rng.choice([("fill", None), ("fill", None), ("ioc_partial", "0.1"), ("reject", "-2010")]) for _ in range(3)] + [("fill", None)] * 6
+                kind, inst = rng.choice(["entry", "entry", "close", "close", "late"]), rng.choice([INSTR, other])
+                live = [p for p in self.oms.plans.values() if p.children and p.children[0].state.value in ("ACKNOWLEDGED", "PARTIAL")]
+                if kind == "late":
+                    done = [p for p in self.oms.plans.values() if p.state.value == "CLOSED" and p.children and p.children[0].order_role == "PRIMARY" and 0 < p.children[0].filled_quantity < p.children[0].quantity]
+                    if done:
+                        p = rng.choice(done)
+                        self.fill(p, str(min(p.children[0].quantity, p.children[0].filled_quantity + Decimal("0.1"))), ts, ExecutionEventType.CANCELLED)
+                        counts["late"] = counts.get("late", 0) + 1
+                else:
+                    sell = rng.random() < 0.4
+                    self.bybit.script.append("ack")                                  # the quote rests; anything else on BYBIT (an unwind) fills
+                    qty = str(rng.choice(["0.5", "1.0", "1.7"]))
+                    opp = replace(opportunity(qty), opportunity_id=f"{kind}-{k}", instrument_id=inst, observed_ts_ns=ts, buy_venue="BYBIT", sell_venue="BINANCE", buy_price=Decimal("100.0"), sell_price=Decimal("99.0"))
+                    if sell:
+                        opp = replace(opp, buy_venue="BINANCE", sell_venue="BYBIT", buy_price=Decimal("99.0"), sell_price=Decimal("100.0"))
+                    live.append(self.oms.execute(opp, books, maker_venue="BYBIT", close_pair=kind == "close"))
+                    counts[kind] = counts.get(kind, 0) + 1
+                for p in live:
+                    m = p.children[0]
+                    if p.state.value != "CLOSED" and m.state.value in ("ACKNOWLEDGED", "PARTIAL") and rng.random() < 0.7:
+                        self.fill(p, str(min(m.quantity, m.filled_quantity + Decimal(rng.choice(["0.2", "0.5", "1.7"])))), ts + MS, ExecutionEventType.PARTIAL)
+                        if m.state.value == "PARTIAL" and p.state.value != "CLOSED" and rng.random() < 0.5:
+                            self.fill(p, str(m.filled_quantity), ts + 2 * MS, ExecutionEventType.CANCELLED)
+                self.oms.advance_time(ts + 6 * S, books)
+                if read:
+                    look()
+                if restart and k == 30:
+                    before = seen[-1]
+                    self.store.close()
+                    self.store = ParentPlanStore(Path(d) / "plans.sqlite")
+                    build()
+                    look()
+                    self.assertEqual([sorted(x) for x in seen[-1][:3]], [sorted(x) for x in before[:3]])      # worked out again from the plan store: the same pairs and reservations (the store gives the plans by id)
+            self.store.close()
+        counts["unwind"] = sum(1 for e in self.ledger.events if e["event_type"] == "UNWIND_ORDER_CREATED") or sum(1 for p in self.oms.plans.values() for o in p.children if o.order_role == "UNWIND")
+        counts["late_booked"] = sum(1 for e in self.ledger.events if e["event_type"] == "LATE_FILL_AFTER_CLOSE")
+        return seen, counts, [(e["event_type"], str(e)) for e in self.ledger.events]
+
+    def test_the_kept_legs_equal_the_sums_over_random_sessions_with_late_fills_unwinds_two_instruments_and_a_restart(self):
+        total = {}
+        for seed in range(6):
+            for restart in (False, True):
+                with self.subTest(seed=seed, restart=restart):
+                    old, counts, events = self.long_session("recompute", seed, restart=restart)
+                    kept, _, kept_events = self.long_session("incremental", seed, restart=restart)
+                    self.assertEqual(old, kept)                                       # the answers, their order and every decimal
+                    self.assertEqual(events, kept_events)                             # and everything the OMS did
+                    self.long_session("check", seed, restart=restart)                 # every read inside the OMS too
+                    self.assertGreater(self.oms.pair_checks, 100)
+                    for k, n in counts.items():
+                        total[k] = total.get(k, 0) + n
+        for k, least in (("entry", 150), ("close", 100), ("unwind", 50), ("late_booked", 10)):
+            self.assertGreater(total[k], least, total)
+
+    def test_check_mode_of_the_kept_legs_stops_on_a_difference(self):
+        with self.pair_mode("check"):
+            self.setUp()
+        a = self.entry("a", "2.0", 1 * MS)
+        self.assertEqual(self.oms.pair_positions(INSTR)[a.parent_id]["BYBIT"], Decimal("2.0"))
+        self.oms._pair_net[INSTR][a.parent_id]["BYBIT"] = Decimal("1.9")
+        with self.assertRaisesRegex(RuntimeError, "pair_positions check"):
+            self.oms.pair_positions(INSTR)
+
+    def test_a_caller_cannot_change_the_kept_legs_and_a_finished_close_leaves_the_kept_list(self):
+        with self.pair_mode("incremental"):
+            self.setUp()
+        a = self.entry("a", "2.0", 1 * MS)
+        self.oms.pair_positions(INSTR)[a.parent_id]["BYBIT"] = Decimal("9")
+        self.assertEqual(self.oms.pair_positions(INSTR)[a.parent_id], {"BYBIT": Decimal("2.0"), "BINANCE": Decimal("-2.0")})
+        c = self.close("c", "2.0", 10 * MS)
+        self.assertEqual(sum(self.oms.close_outstanding().values()), Decimal("4.0"))
+        self.assertEqual(list(self.oms._pair_open_closes), [c.parent_id])
+        saved = self.oms._persist
+        self.oms._persist = lambda *args, **kw: (saved(*args, **kw), self.oms.close_outstanding())      # read between the cancel and the plan's end too
+        self.cancel_rest(c, 2 * S)                                                    # cancelled with nothing filled: released, and no longer walked
+        self.oms.advance_time(5 * S, self.books)
+        self.assertEqual((c.state.value, self.oms.close_outstanding(), self.oms._pair_open_closes), ("CLOSED", {}, {}))
+
+    def test_closed_pairs_cost_nothing_once_the_legs_are_kept(self):
+        def sums(mode, pairs):
+            with self.pair_mode(mode):
+                self.setUp()
+            def fresh(ts):
+                for b in self.books.values():
+                    b.last_receive_ts_ns = ts
+                return ts
+            for i in range(pairs):
+                self.entry(f"e{i}", "1.0", fresh((10 * i + 1) * S))
+                self.fill(self.close(f"c{i}", "1.0", fresh((10 * i + 5) * S)), "1.0", (10 * i + 6) * S, ExecutionEventType.FILLED)
+            self.entry("open", "1.0", fresh((10 * pairs + 1) * S))
+            self.oms.pair_positions(INSTR)
+            real, n = self.oms._signed_fills, [0]
+            self.oms._signed_fills = lambda *a: (n.__setitem__(0, n[0] + 1), real(*a))[1]
+            self.assertEqual(len(self.oms.pair_positions(INSTR)), 1)
+            self.oms.closable_quantity("BYBIT", "BINANCE", INSTR)
+            return n[0]
+        self.assertGreater(sums("recompute", 20), 3 * sums("recompute", 5))
+        self.assertEqual((sums("incremental", 5), sums("incremental", 20)), (0, 0))
+
+    def test_pair_positions_is_off_in_every_profile_and_read_from_the_profile(self):
+        from crypto_stat_arb.config import config_from_raw, raw_config_from_profile
+        from crypto_stat_arb.config_schema import unknown_keys
+        from crypto_stat_arb.execution import ResidualPolicy
+        from new_backtest.profiles import load_profile
+        kw = dict(pair="SOLUSDT", venues=("bybit", "binance"), ticks={"bybit": 0.01, "binance": 0.01}, quantity_steps={"bybit": 0.1, "binance": 0.01}, size_base=1.0, seed=7)
+        self.assertEqual(ResidualPolicy(max_residual_base=Decimal("1"), max_residual_age_ns=1).pair_positions, "recompute")
+        for f in sorted((Path(__file__).resolve().parents[1] / "profiles").glob("*.yaml")):
+            self.assertNotIn("pair_positions", f.read_text(), f.name)
+        prof = load_profile("perp_perp_maker_taker_v1_20")
+        raw, _ = raw_config_from_profile(prof, **kw)
+        self.assertNotIn("pair_positions", raw["oms"]["residual"])
+        self.assertEqual(config_from_raw(raw)[0].residual_policy.pair_positions, "recompute")
+        raw, _ = raw_config_from_profile(dict(prof, oms={**prof["oms"], "pair_positions": "incremental"}), **kw)
+        self.assertEqual([k for k in unknown_keys(raw) if "pair_positions" in k], [])
+        self.assertEqual(config_from_raw(raw)[0].residual_policy.pair_positions, "incremental")
+        raw, _ = raw_config_from_profile(dict(prof, oms={**prof["oms"], "pair_positions": "fast"}), **kw)
+        with self.assertRaisesRegex(ValueError, "oms.pair_positions"):
+            config_from_raw(raw)
+
+
 class HedgeDustCarry(Scenario):
     """Owner 16 Nov (hedge dust carry; HedgePolicy dust_carry next_hedge). Maker BUY on BYBIT at 100, hedge SELL on BINANCE at 99.0 (lot 0.001, minimum notional 5: the smallest hedge is 0.051). A hedge chunk below the
     venue minimum is not sent and not unwound: it is carried in one signed balance per (hedge venue, instrument), added to the next hedge, and sent alone as soon as it reaches the minimum."""

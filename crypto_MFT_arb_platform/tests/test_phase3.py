@@ -956,7 +956,7 @@ class B5PolicyTable(unittest.TestCase):
         self.assertFalse(arb["block_on_toxic"])
         self.assertNotIn("stale_quote_rule", arb)
         self.assertTrue(arb["quote_withdraw"])
-        self.assertEqual({k for k, r in table.items() if r[3] == "BUILT_OFF"}, {"QUOTE_FAILS_ENTRY_CHECK", "BOOK_TOXIC"})
+        self.assertEqual({k for k, r in table.items() if r[3] == "BUILT_OFF"}, {"QUOTE_FAILS_ENTRY_CHECK", "BOOK_TOXIC", "QUOTE_HEDGE_BOOK_BEHIND"})
 
 
 
@@ -1285,6 +1285,237 @@ class GapsBatch6_8Dec(unittest.TestCase):
         keys = {sw.key for sw in SWITCHES}
         self.assertIn("sor.route_health", keys)
         self.assertIn("hedge_path_timing", next(sw.note for sw in SWITCHES if sw.key == "operations"))
+
+
+class ConcurrencyC1(unittest.TestCase):
+    """Concurrency order of 12 Dec, C1 (operations.hedge_contention_record): record only. The v1_5 test replay, the live feed's lag reading, and the stand-in venue of scripts/stress_feed.py."""
+
+    def _harness(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+        import stress_feed
+        return stress_feed
+
+    def test_on_records_every_hedge_and_request_and_changes_nothing(self):
+        run = GapsBatch6_8Dec()._run
+        with tempfile.TemporaryDirectory() as tmp:
+            off, _ = run(Path(tmp) / "off")
+            on, _ = run(Path(tmp) / "on", ops={"hedge_contention_record": True})
+        self.assertIsNone(off.session.oms.contention_hook)
+        self.assertIsNone(off.session.oms.router.request_hook)
+        stages = on.session.stage_timer.report()
+        hedges = sum(1 for e in on.session.ledger.events if e["event_type"] == "HEDGE_SUBMIT")
+        self.assertGreater(hedges, 0)
+        self.assertEqual(stages["hedge_cap_feed_lag_ns"]["count"], hedges)
+        self.assertTrue(any(k.startswith("order_request_blocked_ns:") for k in stages))
+        self.assertFalse(any(k.startswith(("order_request_blocked_ns", "hedge_cap_feed")) for k in off.session.stage_timer.report()))
+        strip = lambda s: [(e["event_type"], e.get("ts_ns"), e.get("order_id"), e.get("quantity")) for e in s.session.ledger.events]
+        self.assertEqual(strip(off), strip(on))
+
+    def test_the_switch_is_checked_and_registered(self):
+        from crypto_stat_arb.config_schema import SCHEMA
+        from new_backtest.profiles import SWITCHES
+        self.assertIn("hedge_contention_record", SCHEMA["operations"])
+        self.assertIn("hedge_contention_record", next(sw.note for sw in SWITCHES if sw.key == "operations"))
+        with tempfile.TemporaryDirectory() as tmp, self.assertRaises(ValueError):
+            GapsBatch6_8Dec()._run(Path(tmp) / "bad", ops={"hedge_contention_record": "yes"})
+
+    def test_feed_lag_is_the_wait_of_the_oldest_queued_frame(self):
+        from collections import deque
+        from types import SimpleNamespace
+        from crypto_stat_arb.live_feed import LiveOrderBookService as L
+        fake = SimpleNamespace(_loop_blocks=deque(), _arrival={"BINANCE": SimpleNamespace(queue=deque([("a", 0, 1_000), ("b", 0, 4_000)]))}, settings=SimpleNamespace(arrival_stamp=True), monotonic_ns=lambda: 9_000)
+        self.assertEqual(L.book_feed_lag(fake, "BINANCE"), {"lag_ns": 8_000, "queued_frames": 2})
+        fake._arrival["BINANCE"].queue.clear()
+        self.assertEqual(L.book_feed_lag(fake, "BINANCE"), {"lag_ns": 0, "queued_frames": 0})
+        self.assertEqual(L.book_feed_lag(fake, "BYBIT"), {"lag_ns": None, "queued_frames": None})       # no connection: unknown, never zero
+        fake.settings.arrival_stamp = False
+        self.assertEqual(L.book_feed_lag(fake, "BINANCE"), {"lag_ns": None, "queued_frames": None})
+
+    def test_reply_delays_follow_each_exchanges_own_measured_quantiles(self):
+        sf = self._harness()
+        for venue, (p1, p50, p90, p99, top) in {"BINANCE": (3.5, 3.906, 4.776, 14.467, 16.146), "BYBIT": (5.058, 7.28, 9.109, 18.31, 30.973), "OKX": (13.317, 18.686, 28.375, 37.531, 242.29)}.items():
+            for q, want in ((0.0, p1), (0.5, p50), (0.9, p90), (0.99, p99), (1.0, top)):
+                self.assertAlmostEqual(sf.draw_reply_ms(venue, q), want)
+
+    def _venue(self, sf, venue="BYBIT", share=0.0, mean=1000.0):
+        import random
+        import time
+        log, plan = [], {"venue": "BYBIT", "in_flight_share": share, "resting_mean_s": mean}
+        v = sf.stand_in_venue(venue, rng=random.Random(1), now_ns=time.time_ns, log=log, plan=plan, touch={"wall_minus_perf": time.time_ns() - time.perf_counter_ns(), "fees": {}, (venue, "ask"): "100.01", (venue, "bid"): "100.00"})
+        return v, log
+
+    def test_the_stand_in_is_driven_by_the_real_transports_round_trips(self):
+        """A Bybit quote is two round trips (create, then read), an amend two, a cancel two; a filled Binance hedge two (order, then the fill's fee)."""
+        from crypto_stat_arb.testnet import BinanceFuturesTestnetTransport, BybitV5LinearTestnetTransport
+        sf = self._harness()
+        key = memoryview(b"stand-in:stand-in")
+        v, log = self._venue(sf)
+        bybit = BybitV5LinearTestnetTransport(symbols={"X": "SOLUSDT"}, http=v.http)
+        base = {"instrument_id": "X", "side": "BUY", "order_type": "LIMIT", "price": "100", "quantity": "1", "time_in_force": "GTC", "post_only": True}
+        got = bybit({**base, "action": "SUBMIT", "order_id": "q1"}, key)
+        self.assertEqual([e["event_type"] for e in got], ["ACKNOWLEDGED"])
+        self.assertEqual([x["path"] for x in log], ["create", "realtime"])
+        got = bybit({**base, "action": "REPLACE", "order_id": "q2", "target_order_id": "q1", "price": "99.9"}, key)
+        self.assertEqual([e["event_type"] for e in got], ["REPLACED", "ACKNOWLEDGED"])
+        got = bybit({"action": "CANCEL", "instrument_id": "X", "order_id": "c1", "target_order_id": "q2"}, key)
+        self.assertEqual(got[-1]["event_type"], "CANCELLED")
+        self.assertEqual([x["path"] for x in log], ["create", "realtime", "amend", "realtime", "cancel", "realtime"])
+        self.assertGreater(min(x["end_ns"] - x["start_ns"] for x in log), 4_000_000)
+        h, hlog = self._venue(sf, "BINANCE")
+        binance = BinanceFuturesTestnetTransport(symbols={"X": "SOLUSDT"}, http=h.http)
+        got = binance({"action": "SUBMIT", "instrument_id": "X", "order_id": "h1", "side": "SELL", "order_type": "LIMIT", "price": "99", "quantity": "1", "time_in_force": "IOC", "post_only": False}, key)
+        self.assertEqual((got[-1]["event_type"], float(got[-1]["average_price"])), ("FILLED", 100.0))
+        self.assertEqual([x["path"] for x in hlog], ["order", "userTrades"])
+
+    def test_without_the_kept_alive_connection_each_request_pays_for_a_new_one(self):
+        import random
+        import time
+        from unittest import mock
+        from crypto_stat_arb import testnet
+        sf, loads, took = self._harness(), [], {}
+        for new in (False, True):
+            log = []
+            v = sf.stand_in_venue("BYBIT", rng=random.Random(1), now_ns=time.time_ns, log=log, plan={"venue": "BYBIT", "in_flight_share": 0.0, "resting_mean_s": 1e3}, touch={"wall_minus_perf": 0, "fees": {}},
+                                  new_connection=new)
+            with mock.patch.object(testnet, "verified_ssl_context", lambda: loads.append(new)):
+                for _ in range(5):
+                    v.http("GET", "https://x/v5/order/realtime?orderLinkId=q", {}, None, 1.0)
+            took[new] = sum(x["end_ns"] - x["start_ns"] for x in log) / 1e6
+        self.assertEqual(loads, [True] * 5)                                          # the certificate store is loaded for each request, as testnet.urllib_http does
+        self.assertGreater(took[True], took[False] + 5 * 2 * 5.058)                  # two more round trips each, none under the measured p1
+
+    def test_the_own_lag_table_counts_what_each_limit_would_have_touched(self):
+        from types import SimpleNamespace as N
+        sf, ms = self._harness(), 1_000_000
+        sock = N(prefix=1, times=[10 * ms, 20 * ms, 90 * ms])                         # due at 10, 20 and 90 ms; the first two wait until 40 ms
+        ends = [(sock, 0), (sock, 40 * ms), (sock, 41 * ms), (sock, 90 * ms)]
+        orders = {"a": {"tif": "PostOnly", "status": "Filled", "born": 5 * ms, "filled_at": 30 * ms}, "b": {"tif": "PostOnly", "status": "Cancelled", "born": 50 * ms, "t": 60 * ms}, "h": {"tif": "IOC"}}
+        fills = [{"venue_fill_ns": 30 * ms, "arrival_ns": 33 * ms}, {"venue_fill_ns": 12 * ms, "arrival_ns": 15 * ms}, {"venue_fill_ns": 70 * ms, "arrival_ns": 73 * ms}]
+        lags = [(8 * ms, 0, True), (25 * ms, 15 * ms, False), (32 * ms, 22 * ms, True), (55 * ms, 0, True)]
+        health = N(policy=N(own_lag_ns=100 * ms), report=lambda: {"own_lag_episodes": 1, "feeds": {"x": {"own_lag_events": 2, "own_lag_max_ms": 30.0}}})
+        paper = N(session=N(feed_health=health, _feed_health_cfg={"actions": {"own_lag": "none"}}, feed_health_counters={}))
+        out = sf.own_lag_table(paper, orders, fills, lags, [(32 * ms, True), (40 * ms, False)], ends, 0, "BINANCE")
+        row = out["by_own_lag_ms"]
+        # at 30 ms the book is 20 ms behind, at 12 ms 2 ms, at 70 ms nothing waits; a withdrawal needs 3.64 ms to reach the exchange
+        self.assertEqual([row[k]["fills_while_behind"] for k in (1, 2, 10, 20)], [2, 1, 1, 0])
+        self.assertEqual([row[k]["of_those_a_withdrawal_could_have_been_in_time"] for k in (1, 10)], [1, 1])
+        self.assertEqual([(row[k]["decision_steps_held"], row[k]["new_quotes_missed_that_passed_every_check"], row[k]["resting_quotes_withdrawn"]) for k in (10, 20, 50)], [(2, 1, 1), (1, 1, 0), (0, 0, 0)])
+        self.assertEqual((out["resting_quotes"], out["new_quotes"], out["flag_of_this_run"]["fills_arrived_while_the_flag_was_up"]), (2, 3, 1))
+
+    def test_the_handling_times_are_also_given_by_the_quotes_sent(self):
+        """14 Dec (C5): every message is in exactly one stage, the stage of the quotes sent before it began, and the whole run's lists stay as they were."""
+        ms, handled, requests = 1_000_000, [], []
+        for i in range(10):                                                # each second: a quote (2 ms to the request, 5 on the wire, i+1 after it), then a book message of i+1 ms
+            t = i * 1000 * ms
+            handled += [("book", t, t + (2 + 5 + i + 1) * ms), ("book", t + 500 * ms, t + (500 + i + 1) * ms)]
+            requests.append({"venue": "BYBIT", "action": "SUBMIT", "start_ns": t + 2 * ms, "end_ns": t + 7 * ms, "blocked_ns": 5 * ms})
+            requests.append({"venue": "BINANCE", "action": "SUBMIT", "start_ns": t + 800 * ms, "end_ns": t + 805 * ms, "blocked_ns": 0})           # a hedge sent from elsewhere: not a quote
+        out = self._harness().host_times(handled, [], requests)
+        self.assertEqual([(s["quotes_from"], s["quotes_to"]) for s in out["stages"]], [(0, 2), (2, 4), (4, 6), (6, 8), (8, 10)])
+        self.assertEqual([s["after_ms"]["book"]["quantiles"] for s in out["stages"]], [[1.0, 2.0], [3.0, 4.0], [5.0, 6.0], [7.0, 8.0], [9.0, 10.0]])
+        self.assertEqual([s["service_ms"]["book"]["n"] for s in out["stages"]], [1, 2, 2, 2, 3])
+        self.assertEqual((out["service_ms"]["book"]["n"], out["after_ms"]["book"]["n"]), (10, 10))
+        self.assertEqual(out["submit_ms"]["book"]["quantiles"], [2.0] * 10)
+
+    def test_an_answer_is_timed_by_what_was_asked(self):
+        """14 Dec (C5): booking a hedge's answer takes far longer than noting a quote's, so they are separate lists; a row is named after the last answer that came before it."""
+        ms, handled, requests = 1_000_000, [], []
+        for i, (action, lane) in enumerate([("SUBMIT", "quote"), ("SUBMIT", "reserved"), ("REPLACE", "quote"), ("CANCEL", "reserved"), ("QUERY", "reserved")] * 2):
+            t = i * 100 * ms
+            requests.append({"venue": "BYBIT", "action": action, "lane": lane, "start_ns": t, "end_ns": t + 5 * ms, "blocked_ns": 0, "reply_to_loop_ns": 2 * ms})
+            handled.append(("reply", t + 7 * ms + 1000, t + 7 * ms + 1000 + (i % 5 + 1) * ms))
+        out = self._harness().host_times(handled, [], requests)["service_ms"]
+        self.assertEqual({k: (v["n"], v["mean"]) for k, v in out.items()}, {"reply_quote": (2, 1.0), "reply_hedge": (2, 2.0), "reply_amend": (2, 3.0), "reply_cancel": (2, 4.0), "reply_query": (2, 5.0), "reply_turn": (10, 0.0)})
+        handled, requests = [("book", 0, 10 * ms), ("trade", 10 * ms, 13 * ms), ("book", 13 * ms, 17 * ms), ("reply", 18 * ms, 20 * ms), ("trade", 20 * ms, 21 * ms)], requests[:1]
+        requests[0] = {**requests[0], "end_ns": 5 * ms, "reply_to_loop_ns": 13 * ms}                       # back while the first book was in hand: the trade and the second book went before it
+        self.assertEqual(self._harness().host_times(handled, [], requests)["service_ms"]["reply_turn"]["mean"], 7.0)
+        requests[0] = {**requests[0], "end_ns": 25 * ms, "reply_to_loop_ns": 7 * ms}                        # back while nothing was in hand: it waited for nobody's turn
+        idle = handled[:3] + [("book", 26 * ms, 31 * ms), ("reply", 33 * ms, 34 * ms)]
+        self.assertEqual(self._harness().host_times(idle, [], requests)["service_ms"]["reply_turn"]["mean"], 0.0)
+
+    def test_the_bursts_pass_checks_fail_on_a_wrong_book_a_doubled_hedge_and_a_lost_report(self):
+        """Owner 12 Dec (concurrency additions, 3): the checks of scripts/stress_feed.py burst_checks; a check that cannot fail proves nothing."""
+        from types import SimpleNamespace as N
+        sf = self._harness()
+        snap = json.dumps({"type": "snapshot", "data": {"b": [["100", "1"], ["99", "2"]], "a": [["101", "1"]]}})
+        d1, d2 = (json.dumps({"type": "delta", "data": {"b": b, "a": []}}) for b in ([["99", "0"]], [["98", "5"]]))
+        frames, empty = [snap, d1, json.dumps({"op": "pong"}), d2], {"b": {}, "a": {}}
+        right = (((100.0, 1.0), (98.0, 5.0)), ((101.0, 1.0),))
+
+        def run(seen=right, hedges=(("h1", 0.2),), ours=0.2, checkpoints=None, extra=()):
+            child = lambda oid, venue, role, q: N(order_id=oid, venue=venue, order_role=role, filled_quantity=q)
+            plan = N(parent_id="p", children=[child("q1", "BYBIT", "PRIMARY", ours)] + [child(i, "BINANCE", "HEDGE", q) for i, q in hedges])
+            paper = N(session=N(oms=N(plans={"p": plan}), ledger=N(events=[])))
+            venues = {"BYBIT": N(orders={"q1": {"id": "q1", "cum": 0.2}, **{i: {"id": i, "cum": 0.1} for i in extra}}), "BINANCE": N(orders={i: {"id": i, "cum": q} for i, q in hedges})}
+            return sf.burst_checks(paper, venues, [("BYBIT", 4, frames, empty, seen)] if checkpoints is None else checkpoints, {})
+        self.assertTrue(run()["pass"], run())
+        skipped = run(seen=(((100.0, 1.0), (99.0, 2.0), (98.0, 5.0)), ((101.0, 1.0),)))                 # the platform skipped one update
+        self.assertEqual((skipped["pass"], skipped["books"]["different_n"]), (False, 1))
+        doubled = run(hedges=(("h1", 0.2), ("h2", 0.2)))
+        self.assertEqual((doubled["pass"], doubled["hedges"]["hedged_too_much"]), (False, 1))
+        missing = run(hedges=())
+        self.assertEqual((missing["pass"], missing["hedges"]["hedged_too_little"]), (False, 1))
+        lost = run(ours=0.0)                                                                          # the exchange filled the quote, the platform never heard
+        self.assertEqual((lost["pass"], lost["order_reports"]["different"]), (False, 1))
+        self.assertFalse(run(extra=("ghost",))["pass"])                                               # an order at the exchange that the platform does not know
+        self.assertFalse(run(checkpoints=[])["pass"])                                                 # nothing compared is not a pass
+
+    def test_prints_mode_fills_a_quote_only_when_a_recorded_print_goes_through_it(self):
+        import time
+        from crypto_stat_arb.testnet import BybitV5LinearTestnetTransport
+        sf = self._harness()
+        v, _ = self._venue(sf)
+        plan = v.plan
+        now = time.perf_counter_ns()
+        plan.update(next_print=0, prints=[(now - 1, "Sell", 99.0), (now + 60_000_000, "Buy", 99.0), (now + 61_000_000, "Sell", 100.1), (now + 62_000_000, "Sell", 100.0), (now + 63_000_000, "Sell", 99.0)])
+        bybit = BybitV5LinearTestnetTransport(symbols={"X": "SOLUSDT"}, http=v.http)
+        base = {"instrument_id": "X", "side": "BUY", "order_type": "LIMIT", "price": "100", "quantity": "1", "time_in_force": "GTC", "post_only": True}
+        bybit({**base, "action": "SUBMIT", "order_id": "q1"}, memoryview(b"stand-in:stand-in"))
+        self.assertEqual(v.fills, [])                                       # the print before the quote does not fill it
+        time.sleep(0.08)
+        bybit({**base, "action": "QUERY", "order_id": "q1"}, memoryview(b"stand-in:stand-in"))
+        self.assertEqual([(f["venue_fill_ns"] - now, f["qty"], f["kind"]) for f in v.fills], [(62_000_000, 1.0, "print")])          # the first seller at or under 100, once
+
+    def test_a_fill_planned_for_a_request_in_flight_arrives_while_it_is(self):
+        from crypto_stat_arb.testnet import BybitV5LinearTestnetTransport
+        sf = self._harness()
+        v, log = self._venue(sf, share=1.0)
+        bybit = BybitV5LinearTestnetTransport(symbols={"X": "SOLUSDT"}, http=v.http)
+        base = {"instrument_id": "X", "side": "BUY", "order_type": "LIMIT", "price": "100", "quantity": "1", "time_in_force": "GTC", "post_only": True}
+        key = memoryview(b"stand-in:stand-in")
+        bybit({**base, "action": "SUBMIT", "order_id": "q1"}, key)
+        self.assertEqual(v.fills, [])
+        bybit({**base, "action": "REPLACE", "order_id": "q2", "target_order_id": "q1", "price": "99.9"}, key)
+        import time
+        time.sleep(0.05)
+        bybit({**base, "action": "QUERY", "order_id": "q1"}, key)                       # any later call brings the stand-in's clock forward
+        self.assertEqual([f["kind"] for f in v.fills], ["in_flight"])
+        amend = log[2]
+        self.assertGreaterEqual(v.fills[0]["arrival_ns"], amend["start_ns"] - 1)
+        self.assertLess(v.fills[0]["arrival_ns"], amend["start_ns"] + 60_000_000)
+
+
+class ConcurrencyC2(unittest.TestCase):
+    """Concurrency order of 12 Dec, C2: the lag reading after a loop block. The rule itself is feed_health.actions.own_lag: tests/test_feed_health.py, OwnLagOnTheHedgeVenue."""
+
+    def test_after_a_loop_block_the_lag_counts_from_its_start_until_the_readers_have_caught_up(self):
+        import asyncio
+        import time
+        from types import SimpleNamespace as N
+        from crypto_stat_arb import live_feed as lf
+
+        async def go():
+            box = lf._ArrivalBox()
+            fake = N(_arrival={"BINANCE": box}, _loop_blocks=lf.deque(), settings=N(arrival_stamp=True), monotonic_ns=time.monotonic_ns, LOOP_TURNS_TO_CATCH_UP=lf.LiveOrderBookService.LOOP_TURNS_TO_CATCH_UP)
+            lag = lambda: lf.LiveOrderBookService.book_feed_lag(fake, "BINANCE")["lag_ns"]
+            self.assertEqual(lag(), 0)
+            time.sleep(0.02)
+            lf.LiveOrderBookService.note_loop_block(fake, 20_000_000)
+            self.assertGreaterEqual(lag(), 20_000_000)                       # the queue is empty, but nothing has been read since the block began
+            for _ in range(6):
+                await asyncio.sleep(0)
+            self.assertEqual((lag(), len(fake._loop_blocks)), (0, 0))
+        asyncio.run(go())
 
 
 if __name__ == "__main__":
@@ -4468,3 +4699,97 @@ class GapsBatch5_8Dec(unittest.TestCase):
         from new_backtest.profiles import SWITCHES
         self.assertIn("sor.parent.new_risk_hold", {s.key for s in SWITCHES})
         self.assertTrue({"session_states", "order_verdict_record"} <= set(SCHEMA["operations"]))
+
+
+class ConcurrencyC4(unittest.TestCase):
+    """12 Dec C4 (concurrency order): the OMS half of oms.hedge_lag_cap and the two switches. SYNTHETIC books."""
+    TABLE = {"budget_ms": 1.0, "table": [[10, 0.5], [50, 2.0]], "quantile": 0.95, "source": "test"}
+
+    def hedge(self, lag_ms, *, cfg=True, size_aware=True, max_slip=15.0, applied=0):
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from test_fill_triggered import Base
+        from crypto_stat_arb.config import hedge_lag_cap_from_profile
+        from crypto_stat_arb.execution import ExecutionEventType
+        from crypto_stat_arb.hedge_lifecycle import HedgePolicy
+        b = Base()
+        b.build(hedge=[("fill", None)], policy=HedgePolicy(touch_slack_bps=1.0, size_aware=size_aware, max_slip_bps=max_slip))
+        self.asked = []
+        if cfg:
+            b.oms.hedge_lag_cap = hedge_lag_cap_from_profile({"oms": {"hedge_lag_cap": self.TABLE}})
+            b.oms.hedge_book_refresh = lambda venue, budget: self.asked.append((venue, budget)) or {"applied": applied, "lag_ns": int(lag_ms * 1e6), "spent_ns": 10}
+        b.fill("0.01", ExecutionEventType.FILLED)
+        self.b = b
+        return float(b.binance.submits[0].price)
+
+    def test_the_allowance_grows_with_the_lag_left_and_never_past_the_maximum(self):
+        touch = 60000.0
+        bps = lambda px: round((px / touch - 1) * 1e4, 1)
+        for size_aware in (True, False):
+            self.assertEqual(bps(self.hedge(0, cfg=False, size_aware=size_aware)), 1.0)
+            self.assertEqual(bps(self.hedge(0, size_aware=size_aware)), 1.0)                  # no lag left: the cap as before
+            self.assertEqual(self.asked, [("BINANCE", 1_000_000)])
+            self.assertEqual(bps(self.hedge(10, size_aware=size_aware)), 1.5)
+            self.assertEqual(bps(self.hedge(11, size_aware=size_aware)), 3.0)
+            self.assertEqual(bps(self.hedge(500, size_aware=size_aware)), 15.0)               # beyond the table: the absolute limit, no further
+            self.assertEqual(bps(self.hedge(50, size_aware=size_aware, max_slip=2.0)), 2.0)
+        row = next(e for e in self.b.ledger.events if e["event_type"] == "HEDGE_LAG_CAP")
+        self.assertEqual((row["lag_left_ns"], row["allowance_bps"], row["frames_applied"]), (50_000_000, 2.0, 0))
+        self.assertIsNone(self.b.oms._hedge_lag_now)
+
+    def test_the_cap_is_taken_from_the_book_after_the_refresh(self):
+        from decimal import Decimal
+        from test_fill_triggered import Base, INSTR
+        from crypto_stat_arb.config import hedge_lag_cap_from_profile
+        from crypto_stat_arb.execution import ExecutionEventType
+        from crypto_stat_arb.hedge_lifecycle import HedgePolicy
+        from test_oms import make_book
+        b = Base()
+        b.build(hedge=[("fill", None)], policy=HedgePolicy(touch_slack_bps=1.0, size_aware=True))
+        b.oms.hedge_lag_cap = hedge_lag_cap_from_profile({"oms": {"hedge_lag_cap": self.TABLE}})
+
+        def refresh(venue, budget):
+            b.oms._books[("BINANCE", INSTR)] = make_book("BINANCE", "60011.90", "60012.00")
+            return {"applied": 3, "lag_ns": 0, "spent_ns": 1}
+        b.oms.hedge_book_refresh = refresh
+        b.fill("0.01", ExecutionEventType.FILLED)
+        self.assertGreaterEqual(b.binance.submits[0].price, Decimal("60012.00") * Decimal("1.0000999"))
+
+    def test_a_refresh_that_breaks_the_book_holds_the_hedge_and_is_no_failed_attempt(self):
+        """Found 13 Dec in a Tokyo burst: the book broke inside the hedge's own refresh, the hedge order was made and refused, and the breaker tripped. It waits for the book instead, as with any broken book."""
+        from test_fill_triggered import Base, INSTR
+        from crypto_stat_arb.config import hedge_lag_cap_from_profile
+        from crypto_stat_arb.execution import ExecutionEventType
+        from crypto_stat_arb.hedge_lifecycle import HedgePolicy
+        from crypto_stat_arb.models import BookState
+        b = Base()
+        b.build(hedge=[("fill", None)], policy=HedgePolicy(touch_slack_bps=1.0, size_aware=True))
+        b.oms.hedge_lag_cap = hedge_lag_cap_from_profile({"oms": {"hedge_lag_cap": self.TABLE}})
+        book, calls = b.oms._books[("BINANCE", INSTR)], []
+
+        def refresh(venue, budget):
+            calls.append(venue)
+            if len(calls) == 1:
+                book.state = BookState.GAP_DETECTED
+            return {"applied": 1, "lag_ns": 0, "spent_ns": 1}
+        b.oms.hedge_book_refresh = refresh
+        b.fill("0.01", ExecutionEventType.FILLED)
+        kinds = [e["event_type"] for e in b.ledger.events]
+        self.assertEqual((len(b.binance.submits), kinds.count("HEDGE_SUBMIT"), kinds.count("HEDGE_DISPATCH_HELD")), (0, 0, 1))
+        self.assertIsNone(b.oms._hedge_lag_now)
+        book.state = BookState.VALID
+        b.oms.advance_time(b.now + 1_000_000 if hasattr(b, "now") else 10_000_000_000, b.oms._books)
+        self.assertEqual((len(b.binance.submits), calls), (1, ["BINANCE", "BINANCE"]))
+
+    def test_the_switches_are_checked_registered_and_off_everywhere(self):
+        from crypto_stat_arb.config import hedge_lag_cap_from_profile, private_first_from_profile
+        from new_backtest.profiles import SWITCHES, load_profile
+        for bad in ({}, {**self.TABLE, "budget_ms": -1}, {**self.TABLE, "table": []}, {**self.TABLE, "table": [[10, 1.0], [10, 2.0]]}, {**self.TABLE, "table": [[10, 2.0], [20, 1.0]]}, {**self.TABLE, "quantile": 1.0},
+                    {**self.TABLE, "source": " "}, {**self.TABLE, "extra": 1}):
+            with self.assertRaises(ValueError):
+                hedge_lag_cap_from_profile({"oms": {"hedge_lag_cap": bad}})
+        with self.assertRaises(ValueError):
+            private_first_from_profile({"session": {"private_first": 1}})
+        self.assertTrue({"session.private_first", "oms.hedge_lag_cap", "oms.order_gateway"} <= {s.key for s in SWITCHES})
+        for path in sorted((Path(__file__).resolve().parents[1] / "profiles").glob("*.yaml")):
+            p = load_profile(path.stem)
+            self.assertEqual((private_first_from_profile(p), hedge_lag_cap_from_profile(p)), (False, None), path.stem)

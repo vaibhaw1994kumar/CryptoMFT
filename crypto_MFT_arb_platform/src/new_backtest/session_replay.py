@@ -23,12 +23,13 @@ import gzip
 import json
 import dataclasses
 from array import array
+from collections import Counter, deque
 from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, Iterable
 
-from crypto_stat_arb.config import book_gate_rule_from_profile, check_real_order_profile, config_from_raw, profile_lifecycle, dislocation_from_profile, feed_health_config_report, feed_health_from_profile, hedge_dust_fields, raw_config_from_profile, session_limits_from_profile
+from crypto_stat_arb.config import book_gate_rule_from_profile, check_real_order_profile, config_from_raw, profile_lifecycle, dislocation_from_profile, feed_health_config_report, feed_health_from_profile, hedge_dust_fields, hedge_lag_cap_from_profile, order_gateway_from_profile, private_first_from_profile, raw_config_from_profile, session_limits_from_profile
 from crypto_stat_arb.derivatives import DerivativeTicker
 from crypto_stat_arb.metrics import regime_sample
 from crypto_stat_arb.ems.layer import hedge_policy_fields
@@ -51,7 +52,6 @@ from .fill_engine import MakerExecutor
 from .fill_model import EmpiricalFillModel
 from .latency_model import LatencyBook
 from .timing import FixedOffsetAligner, Timelines, TimelinesLatencyModel, TruthBooks, dead_feed_blocks
-from collections import Counter
 from .event_loader import BOOK, DELTA, delta_fields, files_read, note_file_read, reset_files_read, snapshot_levels
 from .order_book import OrderBook
 
@@ -646,6 +646,17 @@ class SessionReplay:
             self.feeder.market_first_ties = config.timing is None or config.timing.equal_time_policy == "market_first"
             self.config_notes["session_equal_time_policy"] = ("ON: " + ("market_first" if self.feeder.market_first_ties else "cancel_first") + " on the session runtime (market_first: an event at t reaches the "
                                                               "venue before the timers due at t)")
+        self._host_ahead: deque = deque()                                 # 12 Dec C5 (timing.host_queue, OFF): events read ahead of the loop, for the lag of a venue's book on the host
+        self._host_events_src = None
+        if self.latency_model is not None and self.latency_model.host is not None:
+            self.feeder.market_first_ties = config.timing.host_queue["ties"] == "market_first"
+            self.session.feed_lag_provider = self._host_feed_lag
+            self.config_notes["timing_host_queue"] = (f"ON: one message at a time on the host; requests {config.timing.host_queue['requests']}; order {config.timing.host_queue['order']}; ties {config.timing.host_queue['ties']}; times: "
+                                                      f"{config.timing.host_queue['source']}; timing.processing_ms is not added. Each message is kept at its arrival time, its orders leave later")
+        live_only = [name for name, on in (("oms.order_gateway", order_gateway_from_profile(profile)), ("session.private_first", private_first_from_profile(profile)),
+                                           ("oms.hedge_lag_cap", hedge_lag_cap_from_profile(profile)), ("oms.session_limits.arrival_buffer_frames", ((profile.get("oms") or {}).get("session_limits") or {}).get("arrival_buffer_frames"))) if on]
+        if live_only:                                                     # 12 Dec C3 and C4: the live loop's own switches
+            self.config_notes["live_loop_switches"] = f"not applied in a replay: {live_only} (timing.host_queue requests: gateway replays the order gateway's effect on timing)"
         self.decision_clock = None
         if getattr(config, "session_monotonic_clock", False):            # parity diagnosis (4 Dec, OFF): the session's "now" never goes back (paper's wall clock never does)
             from crypto_stat_arb.sim_clock import SimulationClock
@@ -861,6 +872,8 @@ class SessionReplay:
         return self._run_events(events)
 
     def _run_events(self, events: Iterable) -> dict[str, Any]:
+        if self.session._own_lag_hedge is not None and (self.latency_model is None or self.latency_model.host is None):       # 12 Dec C2 (at the run, not the build: the live harness builds one for its config)
+            raise ValueError(f"feed_health.actions.own_lag {self.session._own_lag_hedge} in a replay needs timing.host_queue: without it every message is handled at its arrival and the lag is always 0")
         replay_interlock(session=self.session)
         if self.equity_exclusion is not None and self.session.feed_health is None:      # refused before the first event, not at the first sample
             raise ValueError("equity_curve_exclude_unsafe needs the profile's feed_health block (no feed-health monitor in this session)")
@@ -873,6 +886,8 @@ class SessionReplay:
 
     def _run_loop(self, events: Iterable) -> dict[str, Any]:
         limit_ns = None if self.config.max_event_ts is None else int(self.config.max_event_ts * _NS)
+        if self._host_events_src is None and self.latency_model is not None and self.latency_model.host is not None:
+            events = self._host_stream(events)
         for event in events:
             if isinstance(event, DerivativeTicker):
                 self._derivative(event)
@@ -1055,6 +1070,8 @@ class SessionReplay:
                                        instrument_id=self.instrument_id, venue_names=self.names, eligibility_policy=new.alignment_policy, view_books=self._decision_views)
         new.strategies.append(self.shim)
         new.strategy = self.shim
+        new.feed_lag_provider = old.feed_lag_provider                     # 12 Dec C2
+        new.wire_request_hook()
         if self._impact_model is not None and new.oms.hedge_policy.cost_estimate == "record":
             new.oms.impact_model = old.oms.impact_model
         if getattr(self.config.venue_state, "depth_quality", False):
@@ -1184,8 +1201,31 @@ class SessionReplay:
         predictions = getattr(self, "_predictions", None)           # Step 5e: set by _cost_chain only when a hedge chain carried an estimate; None otherwise and the report is as before
         return lifecycle_report(orders, pairs, markout_rows, chains, self._regime_samples, self.regime_boundaries, **({"predictions": predictions} if predictions is not None else {}))
 
+    def _host_stream(self, events: Iterable) -> Iterable:
+        """12 Dec C5: the events, with those `_host_feed_lag` has read ahead handed out first."""
+        self._host_events_src = iter(events)
+        while True:
+            event = self._host_ahead.popleft() if self._host_ahead else next(self._host_events_src, None)
+            if event is None:
+                return
+            yield event
+
+    def _host_feed_lag(self, venue: str) -> dict:
+        """C5: the live feed's book_feed_lag, on the host queue: the book frames of `venue` that have arrived by the host's time and have not been handled; the lag is the wait of the oldest."""
+        now = self.latency_model.host_now()
+        while not self._host_ahead or self._host_ahead[-1].receive_ts_ns <= now:
+            event = next(self._host_events_src, None) if self._host_events_src is not None else None
+            if event is None:
+                break
+            self._host_ahead.append(event)
+        waiting = [e.receive_ts_ns for e in self._host_ahead if isinstance(e, MarketEvent) and e.venue == venue and e.receive_ts_ns <= now]
+        waiting += [j[3] for j in self.latency_model.host["jobs"] if j[0] > now and j[2] == f"book:{venue}"]          # order turns: a frame this replay has handled and the live loop would still have waiting
+        return {"lag_ns": max(0, now - min(waiting)) if waiting else 0, "queued_frames": len(waiting)}
+
     def _derivative(self, ticker: DerivativeTicker) -> None:
         """A recorded derivatives frame (mark, index, funding): the session keeps the venue's mark for the margin check (and settles funding when it is configured). Nothing else moves."""
+        if self.latency_model is not None and self.latency_model.host is not None:
+            self.latency_model.host_message("derivative", ticker.receive_ts_ns, f"derivative:{ticker.venue}")
         self.session.on_derivative(ticker)
         if ticker.mark_price is not None:
             self._exchange_mark_venues.add(ticker.venue)
@@ -2653,6 +2693,9 @@ def live_paper_setup(profile_name: str, overrides=None, case_label: str | None =
     if cfg.timing is not None and cfg.timing.processing_ms:              # owner 9 Dec (v1_20 sets it): a paper session runs on the wall clock, so its own processing time is real already;
         replay_only_settings.append("timing.processing_ms")              # the replay's constant would count it twice. Accepted, not applied, listed.
         cfg.timing = dataclasses.replace(cfg.timing, processing_ms={}, processing_source="")
+    if cfg.timing is not None and cfg.timing.host_queue:                 # 12 Dec C5: likewise: a paper session's host is real
+        replay_only_settings.append("timing.host_queue")
+        cfg.timing = dataclasses.replace(cfg.timing, host_queue={})
     for name in ("equity_curve", "equity_curve_exclude_unsafe"):         # P1-P5 (3 Dec): replay only in this build (the tick grid is wired below, 3 Dec)
         if getattr(cfg, name, False):
             raise ValueError(f"{name} is not wired for paper sessions in this build (replay only)")
@@ -2719,11 +2762,13 @@ def live_paper_setup(profile_name: str, overrides=None, case_label: str | None =
     guard = amend_guard_from_profile(profile)
     if guard is not None:
         session_kwargs["amend_guard"] = guard             # owner 16 Nov: read by TradingSession only when it sends real orders
-    from crypto_stat_arb.config import cancel_on_disconnect_from_profile, incident_capture_from_profile, persistent_http_from_profile
+    from crypto_stat_arb.config import cancel_on_disconnect_from_profile, incident_capture_from_profile, hedge_lag_cap_from_profile, order_gateway_from_profile, persistent_http_from_profile, private_first_from_profile
     return {"session_kwargs": session_kwargs, "queue_simulation": asdict(cfg.maker), "strategy_builder": build,
             "real_order_problems": check_real_order_profile(profile),           # (c): empty when the profile meets every real-order requirement (v1_10 and later); a real-order session refuses otherwise
             "incident_capture": incident_capture_from_profile(profile),      # W2b: None for every profile without the block (nothing is built)
             "cancel_on_disconnect": cancel_on_disconnect_from_profile(profile),  # 15 Oct item 1: None for every profile without oms.cancel_on_disconnect (OFF)
+            "order_gateway": order_gateway_from_profile(profile),             # 12 Dec C3: False for every profile without oms.order_gateway (OFF)
+            "private_first": private_first_from_profile(profile), "hedge_lag_cap": hedge_lag_cap_from_profile(profile),      # 12 Dec C4: False and None for every profile without the keys (OFF)
             "persistent_http": persistent_http_from_profile(profile),         # 15 Oct item 2: False for every profile without oms.persistent_http (OFF)
             "session_writer": paper_session_writer,                           # owner 21 Nov (item 6 b): the paper session writes guard B's common set through the shared writer
             # owner 21 Nov (single-candidate item 3): paper without sends may run any profile; its summary says which lifecycle, and only the CANDIDATE's paper output is candidate evidence.

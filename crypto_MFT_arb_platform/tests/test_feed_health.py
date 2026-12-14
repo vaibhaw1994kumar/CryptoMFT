@@ -458,6 +458,107 @@ class OwnerActions(SessionWiring):
                 feed_health_from_profile({"feed_health": {**good, "actions": bad}})
 
 
+class OwnLagPerVenue(unittest.TestCase):
+    """12 Dec, C2: the monitor keeps the own lag per venue, from that venue's book messages."""
+
+    def test_the_lag_of_one_venue_is_not_the_lag_of_the_other(self):
+        m = FeedHealthMonitor(policy(own_lag_ns=20 * MS))
+        m.observe("BINANCE", "SOL", "book", receive_ts_ns=0, now_ns=30 * MS, corrected_delay_ns=0)
+        m.observe("BYBIT", "SOL", "book", receive_ts_ns=30 * MS, now_ns=31 * MS, corrected_delay_ns=0)
+        self.assertEqual((m.own_lag_book_ns, m.own_lag_active), ({"BINANCE": 30 * MS, "BYBIT": MS}, False))       # the old flag is the last message's, whatever its venue
+        m.observe("BINANCE", "SOL", "trade", receive_ts_ns=31 * MS, now_ns=31 * MS, corrected_delay_ns=0, check_silence=False)
+        self.assertEqual(m.own_lag_book_ns["BINANCE"], 30 * MS)                       # a trade says nothing about the book
+
+
+@unittest.skipUnless(HAVE_SLICES, "March slices not available (the profile needs a data root)")
+class OwnLagOnTheHedgeVenue(SessionWiring):
+    """12 Dec, C2 (feed_health.actions.own_lag no_new_quotes_hedge_venue / withdraw_quotes, in no profile): the rule reads the HEDGE venue's lag."""
+
+    def run_with_lag(self, action, lag_ms, host_queue=True, stream=None, limit=20):
+        """Both books every 100 ms and one Bybit bid resting from the start; `lag_ms(venue, session seconds)` is the lag a live feed would report."""
+        import dataclasses
+        kinds = ("book", "trade", "derivative", "report", "timer")
+        zero = {"service_ms": dict.fromkeys(kinds, 0), "submit_ms": dict.fromkeys(("report", "book", "timer"), 0), "after_ms": dict.fromkeys(("report", "book", "timer"), 0),
+                "reply_ms": {v: dict.fromkeys(("SUBMIT", "REPLACE", "CANCEL", "QUERY"), 0) for v in ("bybit", "binance")}, "requests": "on_loop", "order": "arrival", "ties": "fill_first", "source": "ASSUMED: zero"}
+        profile = copy.deepcopy(load_profile("perp_perp_maker_taker_v1_11"))
+        profile["feed_health"]["actions"].update({**OFF, "own_lag": action})
+        profile["feed_health"]["own_lag_ms"] = limit
+        cfg = apply_profile(profile, dataset="mar2024", data_root=str(SLICES), pair="SOLUSDT", start_date="2024-03-11", end_date="2024-03-11", output_dir="/tmp/x_fh")
+        cfg.arb.max_position_base, cfg.arb.participation_max, cfg.arb.quote_withdraw = 1.0, 0.0, False
+        if host_queue:
+            cfg.timing = dataclasses.replace(cfg.timing, host_queue=zero)
+        rep = SessionReplay(cfg, profile, stream=stream or hedge_feed_stops(stop_t=99.0, end_t=5.0))
+        first = []
+
+        def lag(venue):
+            now = rep.session.last_event_ts_ns
+            first.append(now) if not first and now else None
+            got = lag_ms(venue, (now - first[0]) / S if first else 0.0)
+            return {"lag_ns": None if got is None else int(got * MS), "queued_frames": 0}
+        rep.session.feed_lag_provider = lag
+        rep.run()
+        return rep
+
+    behind = staticmethod(lambda venue, s: 25 if venue == "BINANCE" and 1.0 <= s < 2.0 else 0)
+
+    def quotes(self, rep):
+        return [c for p in rep.session.oms.plans.values() for c in p.children if c.post_only]
+
+    def test_the_quote_is_withdrawn_once_and_no_new_one_is_made_until_the_lag_is_gone(self):
+        rep = self.run_with_lag("withdraw_quotes", self.behind)
+        self.assertEqual([e["reason"] for e in self.withdrawn(rep)], ["feed_health:own_lag:BINANCE"])
+        c = rep.session.feed_health_counters
+        self.assertEqual((c["quotes_withdrawn_by_own_lag"], rep.session.quotes_withdrawn), (1, 1))
+        self.assertGreater(c["signals_blocked_by_own_lag"], 10)                      # one second of book events
+        self.assertEqual((len(self.quotes(rep)), len(self.resting(rep))), (2, 1))      # the second quote, after the lag
+
+    def test_no_new_quotes_hedge_venue_leaves_the_resting_quote(self):
+        rep = self.run_with_lag("no_new_quotes_hedge_venue", self.behind)
+        self.assertEqual((self.withdrawn(rep), len(self.quotes(rep)), len(self.resting(rep))), ([], 1, 1))
+        rep = self.run_with_lag("no_new_quotes_hedge_venue", lambda venue, s: 25 if venue == "BINANCE" else 0)
+        self.assertEqual(self.quotes(rep), [])
+
+    def test_the_maker_venues_lag_and_a_lag_at_the_limit_do_nothing(self):
+        for lag in (lambda venue, s: 25 if venue == "BYBIT" else 0, lambda venue, s: 20):
+            rep = self.run_with_lag("withdraw_quotes", lag)
+            self.assertEqual((self.withdrawn(rep), len(self.resting(rep)), rep.session.feed_health_counters.get("signals_blocked_by_own_lag", 0)), ([], 1, 0))
+
+    def test_without_a_live_reading_the_monitors_lag_of_the_venue_is_used(self):
+        rep = self.run_with_lag("withdraw_quotes", lambda venue, s: None)
+        self.assertEqual(self.withdrawn(rep), [])
+        rep.session.feed_health.own_lag_book_ns["BINANCE"] = 25 * MS
+        self.assertTrue(rep.session._feed_health_blocks(rep.last_ns))
+        rep.session._withdraw_for_own_lag(rep.last_ns)
+        self.assertEqual(len(self.withdrawn(rep)), 1)
+
+    def test_a_hedge_is_sent_while_the_venue_is_behind(self):
+        """A quote filled while the rule holds: the hedge goes out (nothing here may hold a hedge, an unwind or a cancel)."""
+        import test_session_replay as t
+        print_through = t.timed(2.5, "bybit", t.TRADE, {"exchange_ts": 2.5, "price": "100.24", "volume": "30", "side": "sell"})       # a sell print through the resting bid at 100.247
+        stream = sorted([*hedge_feed_stops(stop_t=99.0, end_t=5.0), print_through], key=lambda e: (e.exchange_ts, e.venue))
+        rep = self.run_with_lag("no_new_quotes_hedge_venue", lambda venue, s: 90 if venue == "BINANCE" and s > 0.5 else 0, stream=stream)
+        kids = [c for p in rep.session.oms.plans.values() for c in p.children if c.filled_quantity]
+        self.assertEqual([(c.venue, c.order_role) for c in kids], [("BYBIT", "PRIMARY"), ("BINANCE", "HEDGE")])
+        self.assertEqual(kids[0].filled_quantity, kids[1].filled_quantity)
+        self.assertEqual(len(self.quotes(rep)), 1)                                    # and no new quote after it
+
+    def test_a_quote_waiting_in_the_order_gateway_is_dropped_while_the_venue_is_behind(self):
+        from types import SimpleNamespace as N
+        rep = self.run_with_lag("no_new_quotes_hedge_venue", lambda venue, s: 0)
+        (quote,) = self.resting(rep)
+        request = N(order_id=quote.order_id, parent_order_id=next(p.parent_id for p in rep.session.oms.plans.values() if quote in p.children), venue=quote.venue, price=quote.limit_price)
+        self.assertIsNone(rep.session._quote_retest(request, rep.last_ns))
+        rep.session.feed_lag_provider = lambda venue: {"lag_ns": 25 * MS if venue == "BINANCE" else 0, "queued_frames": 1}
+        self.assertEqual(rep.session._quote_retest(request, rep.last_ns), "feed_health:own_lag:BINANCE")
+
+    def test_a_replay_without_the_host_queue_is_refused_and_no_profile_has_the_new_values(self):
+        with self.assertRaisesRegex(ValueError, "host_queue"):
+            self.run_with_lag("withdraw_quotes", self.behind, host_queue=False)
+        for path in sorted((Path(__file__).resolve().parents[1] / "profiles").glob("*.yaml")):
+            for value in ("no_new_quotes_hedge_venue", "own_lag: withdraw_quotes"):
+                self.assertNotIn(value, path.read_text(), path.name)
+
+
 class BookHealthSummary(unittest.TestCase):
     """BOOK SANITY item 4 (owner 3 Dec): the daily per-venue book-health page from the recorder's session manifests (cycle_report.book_health)."""
 

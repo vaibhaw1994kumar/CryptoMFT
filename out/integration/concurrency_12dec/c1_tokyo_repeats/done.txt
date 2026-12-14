@@ -1,0 +1,7 @@
+newconn 13 rc=0 18:02:13 load 1.03
+c4 13 rc=0 18:02:13 load 1.03
+c4 14 rc=0 18:02:14 load 1.03
+newconn 16 rc=0 18:04:56 load 1.35
+newconn 14 rc=0 18:04:56 load 1.35
+c4 16 rc=0 18:04:57 load 1.35
+QUEUE_DONE c4 newconn seeds 13 14 16 18:04

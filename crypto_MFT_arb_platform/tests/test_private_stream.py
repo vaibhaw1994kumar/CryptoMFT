@@ -562,3 +562,938 @@ class SorPart6AccountEvents(unittest.TestCase):
         self.assertTrue(on.blocks_new_risk("BYBIT") and on.blocks_new_risk("BINANCE"))
         on.clear_liquidation_alarm(4, "operator")
         self.assertFalse(on.blocks_new_risk("BYBIT"))
+
+
+# ---- 12 Dec C3 (concurrency order): oms.order_gateway --------------------------------------------------------------------------------------------------------------------------------------------
+class _Loop:
+    """The event loop's two posting calls, run by hand: what a worker posts waits here until the test lets the loop turn."""
+    def __init__(self):
+        self.ready = []
+
+    def call_soon(self, f, *a):
+        self.ready.append((f, a))
+
+    call_soon_threadsafe = call_soon
+
+    def turn(self):
+        while self.ready:
+            f, a = self.ready.pop(0)
+            f(*a)
+
+
+class _Lane:
+    """A lane's worker, run by hand: a request handed to it is OUT until the test answers it."""
+    def __init__(self):
+        self.out = []
+
+    def submit(self, f, *a):
+        self.out.append((f, a))
+
+    def shutdown(self, **kw):
+        self.out.clear()
+
+
+class GatewayBase(StreamBase):
+    """The OMS over the real testnet adapter (its transport is a script: nothing leaves the process) with the order gateway on. Every answer comes when the test says so."""
+    def start(self, *, store=None, query=None, gate=False):
+        from crypto_stat_arb.execution import DispatchPolicy, StrategyDirectedRouter
+        from crypto_stat_arb.ledger import Ledger
+        from crypto_stat_arb.oms import OMS
+        from crypto_stat_arb.testnet import TestnetVenueAdapter
+        from test_fill_triggered import books
+        from test_oms import instrument_master, risk
+        self.now, self.wire, self.answers = 10 * MS, [], {}
+        self.ledger, self.books = Ledger(), books()
+
+        def transport(payload):
+            what = self.answers.get((payload["action"], payload["order_id"])) or self.answers.get(payload["action"])
+            self.wire.append((payload["action"], payload["venue"], payload["order_id"]))
+            if isinstance(what, Exception):
+                raise what
+            if what is not None:
+                return [dict(x) for x in what]
+            if payload["action"] == "SUBMIT" and payload["time_in_force"] != "GTC":
+                return [{"event_type": "FILLED", "cumulative_filled_quantity": payload["quantity"], "last_fill_quantity": payload["quantity"], "average_price": "60000"}]
+            return [{"event_type": {"SUBMIT": "ACKNOWLEDGED", "CANCEL": "CANCELLED", "REPLACE": "REPLACED", "QUERY": "ACKNOWLEDGED"}[payload["action"]]}]
+
+        self.adapters = {v: TestnetVenueAdapter(v, transport, clock_ns=lambda: self.now) for v in ("BYBIT", "BINANCE")}
+        self.oms = OMS(instrument_master(), risk(), self.ledger, router=StrategyDirectedRouter(instrument_master(), adapters=self.adapters), dispatch_policy=DispatchPolicy.FILL_TRIGGERED,
+                       plan_store=store)
+        self.oms.restart_reconcile_gate = gate
+        self.loop = _Loop()
+        self.oms.router.start_gateway(self.loop, lambda: self.now, self._wake)
+        self.lanes = {}
+        for key, lane in self.oms.router.gateway["lanes"].items():
+            lane["pool"].shutdown()
+            self.lanes[key] = lane["pool"] = _Lane()
+        self.router = PrivateStreamRouter(self.oms, ("BYBIT", "BINANCE"))
+        return self
+
+    def _wake(self, now):
+        self.oms.gateway_answered(now)
+        self.oms.advance_time(now, self.books)
+
+    def quote(self, oid="op-1", maker="BYBIT"):
+        from dataclasses import replace
+        from test_oms import opportunity
+        plan = self.oms.execute(replace(opportunity(), opportunity_id=oid, observed_ts_ns=self.now), self.books, maker_venue=maker)
+        return plan, plan.children[0]
+
+    def out(self, venue, lane):
+        """What the lane has on the wire now: (action, order id) or None."""
+        busy = self.oms.router.gateway["lanes"][(venue, lane)]["busy"]
+        return None if busy is None else (busy["kind"], busy["order_id"] if busy["kind"] == "QUERY" else busy["request"].order_id)
+
+    def answer(self, venue, lane, ms=1):
+        self.now += ms * MS
+        f, a = self.lanes[(venue, lane)].out.pop(0)
+        f(*a)
+        self.loop.turn()
+
+    def fill(self, order, cum="0.01", status="Filled", ms=1):
+        self.now += ms * MS
+        n = self.router.deliver("BYBIT", bybit_order(order.order_id, status, cum, self.now // MS), self.now)
+        self.oms.advance_time(self.now, self.books)
+        return n
+
+    def hedges(self, plan):
+        return [o for o in plan.children if o.order_role == "HEDGE"]
+
+    def fills_of(self, order):
+        return [e for e in self.ledger.events if e["event_type"] == "FILL" and e.get("order_id") == order.order_id]
+
+    def sent(self, action, venue=None):
+        return [x for x in self.wire if x[0] == action and venue in (None, x[1])]
+
+    def resting(self, oid="op-1", maker="BYBIT"):
+        plan, order = self.quote(oid, maker)
+        self.answer(maker, "quote")
+        self.assertEqual(order.state, OrderState.ACKNOWLEDGED)
+        return plan, order
+
+
+class OrderGateway(GatewayBase):
+    def test_a_fill_while_a_quote_request_is_in_flight_on_the_hedges_own_venue_is_hedged_without_waiting(self):
+        self.start()
+        plan, maker = self.resting()
+        self.quote("op-2", maker="BINANCE")                                          # another quote's request is out on BINANCE, the hedge's venue
+        self.quote("op-3", maker="BYBIT")                                            # and one on BYBIT, where the fill happens
+        self.assertEqual((self.out("BINANCE", "quote")[0], self.out("BYBIT", "quote")[0]), ("SUBMIT", "SUBMIT"))
+        self.assertEqual(self.fill(maker), 1)
+        (hedge,) = self.hedges(plan)
+        self.assertEqual(self.out("BINANCE", "reserved"), ("SUBMIT", hedge.order_id))      # on the wire in the same turn, on its own connection; neither quote has been answered
+        self.assertEqual((self.out("BINANCE", "quote")[0], self.out("BYBIT", "quote")[0]), ("SUBMIT", "SUBMIT"))
+        self.answer("BINANCE", "reserved")
+        self.assertEqual((hedge.state, plan.state), (OrderState.FILLED, PlanState.CLOSED))
+
+    def test_a_fill_while_the_quotes_own_cancel_is_in_flight_is_hedged_at_once_and_the_late_cancel_reply_changes_nothing(self):
+        self.start()
+        plan, maker = self.resting()
+        self.assertTrue(self.oms.withdraw_quote(maker.order_id, self.now, "test"))
+        self.assertEqual(self.out("BYBIT", "reserved")[0], "CANCEL")
+        self.fill(maker)
+        (hedge,) = self.hedges(plan)
+        self.assertEqual(self.out("BINANCE", "reserved"), ("SUBMIT", hedge.order_id))
+        self.answer("BINANCE", "reserved")
+        self.answers["CANCEL"] = [{"event_type": "REJECTED", "reason": "order not exists or too late to cancel"}]
+        self.answer("BYBIT", "reserved")
+        self.assertEqual((maker.state, maker.filled_quantity, len(self.fills_of(maker)), len(self.hedges(plan))), (OrderState.FILLED, Decimal("0.01"), 1, 1))
+        self.assertEqual(plan.state, PlanState.CLOSED)
+
+    def test_a_fill_report_before_the_acknowledgement_is_booked_and_hedged_once(self):
+        self.start()
+        plan, maker = self.quote()
+        self.assertEqual(maker.state, OrderState.SENT)
+        self.fill(maker)                                                              # the stream speaks before the submit's own answer
+        (hedge,) = self.hedges(plan)
+        self.assertEqual(self.out("BINANCE", "reserved"), ("SUBMIT", hedge.order_id))
+        self.answers[("SUBMIT", maker.order_id)] = [{"event_type": "FILLED", "cumulative_filled_quantity": "0.01", "last_fill_quantity": "0.01", "average_price": "60060"}]
+        self.answer("BYBIT", "quote")                                                # the late answer tells the same fill again
+        self.answer("BINANCE", "reserved")
+        self.assertEqual((len(self.fills_of(maker)), len(self.hedges(plan)), len(self.fills_of(hedge)), plan.state), (1, 1, 1, PlanState.CLOSED))
+
+    def test_an_amend_reply_for_a_filled_order_the_fill_waits_for_the_amend_and_one_query_then_is_hedged_once(self):
+        """The known limit, stated: the venue keeps the root client id across an amend, so the stream's report of an amended order is not applied (rule of 23 Nov): the order is queried. The query
+        names the same order as the amend, so it goes out only when the amend has answered."""
+        self.start()
+        self.oms.amend_enabled = True
+        plan, maker = self.resting()
+        self.assertEqual(self.oms.request_amend(maker.order_id, Decimal("60070.0"), self.now), "REQUESTED")
+        self.assertEqual(self.out("BYBIT", "quote")[0], "REPLACE")
+        self.assertEqual(self.fill(maker), 0)
+        self.assertEqual((self.hedges(plan), self.out("BYBIT", "reserved")), ([], None))            # owed, not sent: one request per order id at a time
+        self.answers["REPLACE"] = [{"event_type": "REJECTED", "reason": "order not exists or too late to replace"}]
+        self.answers["QUERY"] = [{"event_type": "FILLED", "cumulative_filled_quantity": "0.01", "average_price": "60060"}]
+        self.answer("BYBIT", "quote")
+        self.assertEqual(self.out("BYBIT", "reserved"), ("QUERY", maker.order_id))
+        self.answer("BYBIT", "reserved")
+        (hedge,) = self.hedges(plan)
+        self.assertEqual(self.out("BINANCE", "reserved"), ("SUBMIT", hedge.order_id))
+        self.answer("BINANCE", "reserved")
+        self.assertEqual((len(self.fills_of(maker)), hedge.quantity, plan.state), (1, Decimal("0.01"), PlanState.CLOSED))
+
+    def test_a_fill_reported_just_before_the_amend_is_confirmed_is_asked_at_once_and_not_at_the_next_deadline(self):
+        """Found 13 Dec in the bursts (two hedges of 530 and 555 ms): the fill report came while the amend was out, the amend was then confirmed, and the replacement was only asked 500 ms later; the
+        question for the old order went out first and its answer was for a closed order."""
+        self.start()
+        self.oms.amend_enabled = True
+        plan, maker = self.resting()
+        self.assertEqual(self.oms.request_amend(maker.order_id, Decimal("60070.0"), self.now), "REQUESTED")
+        self.assertEqual(self.fill(maker), 0)
+        self.answers["QUERY"] = [{"event_type": "FILLED", "cumulative_filled_quantity": "0.01", "average_price": "60070"}]
+        self.answers["REPLACE"] = [{"event_type": "REPLACED"}, {"event_type": "ACKNOWLEDGED"}]      # as the Bybit transport answers a confirmed amend
+        self.answer("BYBIT", "quote")                                                # the amend is confirmed: the fill belongs to the replacement
+        new = next(o for o in plan.children if o.replaces_order_id == maker.order_id)
+        self.assertEqual(self.out("BYBIT", "reserved"), ("QUERY", new.order_id))     # in the same turn, and nothing is asked about the old order
+        self.answer("BYBIT", "reserved")
+        (hedge,) = self.hedges(plan)
+        self.assertEqual(self.out("BINANCE", "reserved"), ("SUBMIT", hedge.order_id))
+        self.answer("BINANCE", "reserved")
+        self.assertEqual((len(self.fills_of(new)), len(self.sent("QUERY")), hedge.quantity, plan.state), (1, 1, Decimal("0.01"), PlanState.CLOSED))
+
+    def test_a_fill_message_while_an_older_question_is_out_is_asked_again_and_not_settled_by_the_old_answer(self):
+        """Found 13 Dec in the Tokyo bursts (one hedge of 1.4 s): a question about the quote was out, the quote filled, the fill message was owed a question, and the older question's answer ("still
+        resting, nothing filled") settled it. A question that was asked before the message cannot answer it."""
+        self.start()
+        self.oms.amend_enabled = True
+        plan, maker = self.resting()
+        self.oms.request_amend(maker.order_id, Decimal("60070.0"), self.now)
+        self.answers["REPLACE"] = [{"event_type": "REPLACED"}, {"event_type": "ACKNOWLEDGED"}]
+        self.answer("BYBIT", "quote")
+        new = next(o for o in plan.children if o.replaces_order_id == maker.order_id)
+        self.oms.owe_venue_query(new, self.now)
+        self.oms.advance_time(self.now, self.books)
+        self.assertEqual(self.out("BYBIT", "reserved"), ("QUERY", new.order_id))
+        self.assertEqual(self.fill(maker), 0)                                         # the venue names the first order: not applied, asked
+        self.answers["QUERY"] = [{"event_type": "ACKNOWLEDGED"}]                      # this answer left the venue before the fill
+        self.answer("BYBIT", "reserved")
+        self.assertEqual(self.hedges(plan), [])
+        self.assertEqual(self.out("BYBIT", "reserved"), ("QUERY", new.order_id))      # asked again in the same turn
+        self.answers["QUERY"] = [{"event_type": "FILLED", "cumulative_filled_quantity": "0.01", "average_price": "60070"}]
+        self.answer("BYBIT", "reserved")
+        (hedge,) = self.hedges(plan)
+        self.assertEqual(self.out("BINANCE", "reserved"), ("SUBMIT", hedge.order_id))
+        self.answer("BINANCE", "reserved")
+        self.assertEqual((len(self.fills_of(new)), len(self.sent("QUERY")), plan.state), (1, 2, PlanState.CLOSED))
+
+    def test_a_message_that_comes_while_the_question_still_waits_to_be_sent_is_answered_by_it(self):
+        self.start()
+        _, other = self.resting()
+        plan, maker = self.resting("op-2")
+        self.oms.owe_venue_query(other, self.now)
+        self.oms.advance_time(self.now, self.books)
+        self.assertEqual(self.out("BYBIT", "reserved"), ("QUERY", other.order_id))
+        self.oms.owe_venue_query(maker, self.now)
+        self.oms.advance_time(self.now, self.books)                                   # queued behind the other question, not sent
+        self.oms.owe_venue_query(maker, self.now)
+        self.answer("BYBIT", "reserved")
+        self.assertEqual(self.out("BYBIT", "reserved"), ("QUERY", maker.order_id))
+        self.answer("BYBIT", "reserved")
+        self.oms.advance_time(self.now + MS, self.books)
+        self.assertEqual((len(self.sent("QUERY")), self.out("BYBIT", "reserved")), (2, None))      # one question per order
+
+    def test_the_kill_switch_with_requests_queued_drops_the_waiting_quote_and_still_sends_the_hedge(self):
+        self.start()
+        plan, maker = self.resting()
+        self.quote("op-2")
+        _, waiting = self.quote("op-3")                                              # behind op-2 on BYBIT's quote connection
+        self.assertEqual(waiting.state, OrderState.SENT)
+        self.fill(maker)
+        self.oms.risk.activate_kill_switch(now_ns=self.now, reason="test", source="TEST", ledger=self.ledger)
+        (hedge,) = self.hedges(plan)
+        self.answer("BYBIT", "quote")
+        self.assertEqual([x for x in self.wire if x[2] == waiting.order_id], [])       # never sent
+        self.assertEqual((waiting.state, self.oms.expired_at_release[-1]["reason"]), (OrderState.REJECTED, "kill_switch_active"))
+        self.answer("BINANCE", "reserved")
+        self.assertEqual(hedge.state, OrderState.FILLED)
+
+    def test_a_restart_with_requests_queued_and_in_flight_sends_nothing_again(self):
+        import tempfile
+        from pathlib import Path
+        from crypto_stat_arb.plan_store import ParentPlanStore
+        with tempfile.TemporaryDirectory() as d:
+            store = ParentPlanStore(Path(d) / "p.sqlite")
+            self.start(store=store)
+            p1, out = self.quote("op-1")
+            p2, queued = self.quote("op-2")
+            self.assertEqual((self.out("BYBIT", "quote"), len(self.lanes[("BYBIT", "quote")].out)), (("SUBMIT", out.order_id), 1))
+            self.assertEqual(self.oms.router.stop_gateway(), {"queued": 1, "in_flight": 1})     # the process ends here
+            store.close()
+            store = ParentPlanStore(Path(d) / "p.sqlite")
+            self.start(store=store, gate=True)
+            self.assertEqual(self.oms.recovered_plans, 2)                                        # both were journalled before they were queued
+            self.now += 60_000 * MS
+            self.oms.advance_time(self.now, self.books)
+            self.assertEqual((self.wire, [k for k, v in self.lanes.items() if any(b[1][1]["kind"] != "QUERY" for b in v.out)]), ([], []))     # no order is sent again
+            for p, o in ((p1, out), (p2, queued)):
+                mine = next(c for c in self.oms.plans[p.parent_id].children if c.order_id == o.order_id)
+                self.assertNotEqual(mine.state, OrderState.CREATED)                              # known as possibly sent: the restart asks the venue, it does not assume
+            self.quote("op-3")
+            self.assertIn("NEW_RISK_HELD_RESTART_RECONCILIATION", [e["event_type"] for e in self.ledger.events])
+            self.assertIsNone(self.out("BYBIT", "quote"))
+            store.close()
+
+    def test_a_timeout_leaves_the_order_unknown_asks_first_and_never_sends_twice(self):
+        self.start()
+        plan, maker = self.resting()
+        self.fill(maker)
+        (hedge,) = self.hedges(plan)
+        self.answers[("SUBMIT", hedge.order_id)] = TimeoutError("read timed out")
+        self.answers["QUERY"] = [{"event_type": "FILLED", "cumulative_filled_quantity": "0.01", "average_price": "60000"}]
+        self.answer("BINANCE", "reserved")
+        self.assertNotIn(hedge.state, (OrderState.FILLED, OrderState.REJECTED))
+        for _ in range(400):
+            self.now += 10 * MS
+            self.oms.advance_time(self.now, self.books)
+            if self.out("BINANCE", "reserved"):
+                break
+        self.assertEqual(self.out("BINANCE", "reserved"), ("QUERY", hedge.order_id))
+        self.answer("BINANCE", "reserved")
+        self.assertEqual((hedge.state, plan.state, len(self.sent("SUBMIT", "BINANCE")), len(self.hedges(plan))), (OrderState.FILLED, PlanState.CLOSED, 1, 1))
+
+    def test_the_same_request_asked_twice_while_it_waits_is_suppressed_and_marked_pending_before_it_can_leave(self):
+        self.start()
+        r = self.oms.router
+        seen = []
+        lane = self.lanes[("BYBIT", "quote")]
+        lane.submit = lambda f, *a: (seen.append(dict(r._pending_by_idempotency)), lane.out.append((f, a)))
+        self.quote("op-1")
+        (item,) = r.gateway["items"]
+        self.assertIn(item["request"].idempotency_key, seen[0])                       # the mark was there when the worker got the request
+        before = len(r.trace)
+        instr = self._instruction(item["request"])
+        result = r.route_controlled(instr, self.books)
+        self.assertEqual((len(r.gateway["items"]), result.callbacks), (1, ()))
+        self.assertEqual([t["record_type"] for t in r.trace[before:]], ["DUPLICATE_SUPPRESSED"])
+
+    def _instruction(self, req):
+        from crypto_stat_arb.execution import MakerTakerIntent, RoutingInstruction
+        return RoutingInstruction(parent_opportunity_id=req.parent_opportunity_id, parent_order_id=req.parent_order_id, order_id=req.order_id, strategy_id=req.strategy_id, instrument_id=req.instrument_id,
+                                  side=req.side, quantity=req.quantity, eligible_venues=(req.venue,), order_type=req.order_type, time_in_force=req.time_in_force, price=req.price, created_ts_ns=self.now,
+                                  maker_taker_intent=MakerTakerIntent.MAKER, idempotency_key=req.idempotency_key, route_priority=(req.venue,), post_only=True, reduce_only=False)
+
+    def test_one_order_id_never_has_two_requests_out_at_once(self):
+        self.start()
+        self.oms.amend_enabled = True
+        plan, maker = self.resting()
+        self.oms.request_amend(maker.order_id, Decimal("60070.0"), self.now)
+        self.oms.urgent_cancel(maker.order_id, self.now, "test")
+        self.oms.owe_venue_query(maker, self.now)
+        self.oms.advance_time(self.now, self.books)
+        for _ in range(8):
+            busy = [it for it in self.oms.router.gateway["items"] if it["sent_perf_ns"] is not None]
+            ids = [x for it in busy for x in it["keys"]]
+            self.assertEqual(len(ids), len(set(ids)))
+            key = next((k for k, v in self.lanes.items() if v.out), None)
+            if key is None:
+                break
+            self.answer(*key)
+
+    def test_only_the_newest_amend_is_sent_and_a_cancel_replaces_a_waiting_amend(self):
+        from dataclasses import replace
+        from crypto_stat_arb.execution import OrderAction
+        self.start()
+        r = self.oms.router
+        _, maker = self.resting()
+        self.quote("op-2")                                                           # holds the quote connection
+        base = self.oms.router.gateway["items"][0]["request"]
+        amend = lambda n: replace(base, request_id=f"a{n}", idempotency_key=f"a{n}", order_id=f"new{n}", action=OrderAction.REPLACE, target_order_id=maker.order_id, price=base.price + n)
+        for n in (1, 2):
+            r._gateway_enqueue("route", amend(n), None, (), False, self.now)
+        self.assertEqual([it["request"].order_id for it in r.gateway["items"] if it["kind"] == "REPLACE"], ["new2"])
+        r._gateway_enqueue("route", replace(base, request_id="c", idempotency_key="c", order_id="c1", action=OrderAction.CANCEL, target_order_id=maker.order_id), None, (), False, self.now)
+        self.assertEqual([it["kind"] for it in r.gateway["items"]], ["SUBMIT", "CANCEL"])
+        self.assertEqual((r.gateway["counters"]["amends_superseded"], self.out("BYBIT", "reserved")), (2, ("CANCEL", "c1")))
+
+    def test_a_quote_that_waited_is_tested_again_before_it_is_sent(self):
+        self.start()
+        self.quote("op-1")
+        _, waiting = self.quote("op-2")
+        asked = []
+        self.oms.quote_retest = lambda req, now: asked.append(req.order_id) or "quote_no_longer_valid:edge"
+        self.answer("BYBIT", "quote")
+        self.assertEqual((asked, waiting.state), ([waiting.order_id], OrderState.REJECTED))
+        self.assertEqual(len(self.sent("SUBMIT", "BYBIT")), 1)
+
+    def test_a_hedge_goes_first_on_the_reserved_connection_and_never_on_the_quote_connection(self):
+        self.start()
+        pa, a = self.resting("op-1")
+        pb, b = self.resting("op-2")
+        self.fill(a)
+        self.fill(b)                                                                 # the reserved connection is busy with the first hedge; the quote connection is free
+        ha, hb = self.hedges(pa)[0], self.hedges(pb)[0]
+        self.assertEqual((self.out("BINANCE", "reserved"), self.out("BINANCE", "quote")), (("SUBMIT", ha.order_id), None))
+        self.oms.router.gateway["items"].insert(1, {**self.oms.router.gateway["items"][0], "kind": "CANCEL", "keys": {"other"}, "sent_perf_ns": None})        # a cancel that has waited longer
+        self.answer("BINANCE", "reserved")
+        self.assertEqual(self.out("BINANCE", "reserved"), ("SUBMIT", hb.order_id))
+        self.oms.router.gateway["items"].pop(0)
+        self.answer("BINANCE", "reserved")
+        self.assertEqual((pa.state, pb.state, self.oms.router.gateway_idle()), (PlanState.CLOSED, PlanState.CLOSED, True))
+
+    def test_a_fill_seen_while_the_submit_is_still_out_asks_the_venue_nothing_until_it_answers(self):
+        self.start()
+        plan, maker = self.quote()
+        self.oms.owe_venue_query(maker, self.now)
+        for _ in range(50):
+            self.now += 100 * MS
+            self.oms.advance_time(self.now, self.books)
+        self.assertEqual((self.out("BYBIT", "reserved"), maker.state), (None, OrderState.SENT))
+
+    def test_an_amend_still_waiting_or_out_is_not_called_unknown_before_its_own_answer(self):
+        self.start()
+        self.oms.amend_enabled = True
+        _, maker = self.resting()
+        self.oms.request_amend(maker.order_id, Decimal("60070.0"), self.now)
+        for _ in range(50):
+            self.now += 100 * MS
+            self.oms.advance_time(self.now, self.books)
+        self.assertEqual([e for e in self.ledger.events if e["event_type"] == "AMEND_TIMEOUT"], [])
+        self.assertEqual(self.out("BYBIT", "quote")[0], "REPLACE")
+
+
+class OrderGatewayParts(unittest.TestCase):
+    def test_the_switch_is_off_in_every_profile_and_must_be_true_or_false(self):
+        from pathlib import Path
+        from crypto_stat_arb.config import order_gateway_from_profile
+        from new_backtest.profiles import load_profile
+        for p in sorted((Path(__file__).resolve().parents[1] / "profiles").glob("*.yaml")):
+            self.assertFalse(order_gateway_from_profile(load_profile(p.stem)), p.stem)
+        self.assertTrue(order_gateway_from_profile({"oms": {"order_gateway": True}}))
+        with self.assertRaises(ValueError):
+            order_gateway_from_profile({"oms": {"order_gateway": "yes"}})
+
+    def test_an_adapter_that_cannot_be_split_or_a_router_with_a_latency_model_is_refused(self):
+        from crypto_stat_arb.execution import StrategyDirectedRouter
+        from test_fill_triggered import Venue
+        from test_oms import instrument_master
+        r = StrategyDirectedRouter(instrument_master(), adapters={"BYBIT": Venue("BYBIT")})
+        with self.assertRaises(ValueError):
+            r.start_gateway(_Loop(), lambda: 0, lambda now: None)
+        r.latency_model = object()
+        with self.assertRaises(ValueError):
+            r.start_gateway(_Loop(), lambda: 0, lambda now: None)
+
+    def test_each_lane_keeps_its_own_connection_and_two_lanes_overlap_in_time(self):
+        """Real threads: two calls that each wait for the other finish only when both are out at once."""
+        import asyncio
+        import threading
+        from types import SimpleNamespace
+        from crypto_stat_arb.execution import StrategyDirectedRouter
+        from crypto_stat_arb.testnet import PersistentHttp
+        from test_oms import instrument_master
+        meet, names = threading.Barrier(2), []
+
+        def query(order_id):
+            names.append(threading.current_thread().name)
+            meet.wait(5)
+            return None
+        adapter = SimpleNamespace(prepare=None, call=None, finish=None, query_order=query)
+
+        async def run():
+            r = StrategyDirectedRouter(instrument_master(), adapters={"A": adapter, "B": adapter})
+            done = asyncio.Event()
+            r.start_gateway(asyncio.get_running_loop(), lambda: 1, lambda now: done.set() if len(r.gateway["answers"]) == 2 else None)
+            self.assertTrue(r.query_deferred("A", "x", 1) and r.query_deferred("B", "y", 1))
+            await asyncio.wait_for(done.wait(), 5)
+            self.assertFalse(r.query_deferred("A", "x", 1))                               # the answer is in: query_order hands it over
+            r.stop_gateway()
+        asyncio.run(run())
+        self.assertEqual(sorted(names), ["order-gateway-A-reserved_0", "order-gateway-B-reserved_0"])
+        http, keys = PersistentHttp(), []
+        http._locks = SimpleNamespace(setdefault=lambda key, v: keys.append(key) or v)
+        for name in ("MainThread", "other", "order-gateway-A-quote_0", "order-gateway-A-reserved_0"):
+            def one():
+                try:
+                    http("GET", "http://127.0.0.1:9/x", {}, None, 0.2)                     # nothing listens there
+                except OSError:
+                    pass
+            t = threading.Thread(target=one, name=name)
+            t.start()
+            t.join()
+        self.assertEqual([k[3] for k in keys], ["", "", "order-gateway-A-quote_0", "order-gateway-A-reserved_0"])
+
+    def test_what_one_call_keeps_is_per_thread(self):
+        import threading
+        from crypto_stat_arb.testnet import BybitV5LinearTestnetTransport
+        t = BybitV5LinearTestnetTransport.__new__(BybitV5LinearTestnetTransport)
+        t._fills, t._fill_since_ms = {"a": 1}, 5
+        seen = []
+        th = threading.Thread(target=lambda: seen.append((t._fills, t._fill_since_ms)))
+        th.start()
+        th.join()
+        self.assertEqual((seen, t._fills, t._fill_since_ms), ([(None, None)], {"a": 1}, 5))
+
+
+# ---- 13 Dec: oms.stream_amended_fills (a stream fill of an amended quote is hedged first and the exchange asked after) ----------------------------------------------------------------------------
+class _BybitVenue:
+    """One Bybit order book entry as the v5 REST and stream show it: ONE order per client id across every amend, its cumExecQty and avgPrice over all of its fills. The real transport talks to it."""
+    def __init__(self):
+        self.orders, self.calls, self.ms, self.before_amend, self.after_amend = {}, [], 10, None, None
+
+    def http(self, method, url, headers, data, timeout):
+        from urllib.parse import parse_qsl, urlparse
+        parsed = urlparse(url)
+        q = json.loads(data) if data else dict(parse_qsl(parsed.query))
+        path = parsed.path.rsplit("/", 1)[-1]
+        oid = q.get("orderLinkId")
+        self.calls.append((path, oid))
+        ok = lambda result: (200, json.dumps({"retCode": 0, "result": result}))
+        if path == "create":
+            self.orders[oid] = {"id": oid, "px": Decimal(str(q["price"])), "qty": Decimal(str(q["qty"])), "cum": Decimal("0"), "notional": Decimal("0"), "status": "New", "fee": Decimal("0")}
+            return ok({"orderId": "v-" + oid})
+        o = self.orders.get(oid)
+        if path in ("amend", "cancel"):
+            if path == "amend" and self.before_amend is not None:
+                hook, self.before_amend = self.before_amend, None
+                hook()
+            if o is None or o["status"] not in ("New", "PartiallyFilled"):
+                return 200, json.dumps({"retCode": 110001, "retMsg": "order not exists or too late", "result": {}})
+            if path == "cancel":
+                o["status"] = "Cancelled"
+            else:
+                o["px"], o["qty"] = Decimal(str(q["price"])), Decimal(str(q["qty"]))
+                if o["cum"] >= o["qty"]:
+                    o["status"] = "Filled"
+            return ok({"orderId": "v-" + oid})
+        if path in ("realtime", "history"):
+            rows = ok({"list": [self.row(o)] if o is not None else []})
+            if self.after_amend is not None and self.calls[-2][0] == "amend":
+                hook, self.after_amend = self.after_amend, None
+                hook()                                                     # the venue has read the order for this reply; what happens now is not in it
+            return rows
+        return ok({"list": [{"isMaker": True, "execFee": str(o["fee"]), "feeCurrency": "USDT", "execQty": str(o["cum"]), "execTime": "0"}] if o is not None and o["cum"] else []})
+
+    def row(self, o):
+        avg = o["notional"] / o["cum"] if o["cum"] else Decimal("0")
+        return {"category": "linear", "orderLinkId": o["id"], "orderId": "v-" + o["id"], "orderStatus": o["status"], "cumExecQty": format(o["cum"], "f"), "avgPrice": str(avg), "price": format(o["px"], "f"),
+                "qty": format(o["qty"], "f"), "timeInForce": "PostOnly", "rejectReason": "EC_NoError", "updatedTime": str(self.ms), "cumExecFee": str(o["fee"]), "feeCurrency": "USDT"}
+
+    def say(self, oid, **change):
+        """The stream's message about the order as it is now (with `change`, as the test wants it)."""
+        self.ms += 1
+        return {"topic": "order.linear", "creationTime": self.ms, "data": [{**self.row(self.orders[oid]), **change}]}
+
+    def fill(self, oid, qty):
+        o = self.orders[oid]
+        assert o["status"] in ("New", "PartiallyFilled"), o["status"]
+        take = min(Decimal(str(qty)), o["qty"] - o["cum"])
+        o["cum"] += take
+        o["notional"] += take * o["px"]
+        o["fee"] += take * o["px"] * Decimal("0.0001")
+        o["status"] = "Filled" if o["cum"] >= o["qty"] else "PartiallyFilled"
+        return self.say(oid)
+
+
+class AmendedBase(GatewayBase):
+    GATEWAY, SWITCH = True, frozenset({"BYBIT"})
+
+    def begin(self, *, store=None):
+        from crypto_stat_arb.testnet import BybitV5LinearTestnetTransport
+        self.start(store=store)
+        if not self.GATEWAY:
+            self.oms.router.stop_gateway()
+            self.oms.router.gateway = None
+        self.venue = _BybitVenue()
+        bybit = BybitV5LinearTestnetTransport(symbols={"BTC-USDT-SPOT": "BTCUSDT"}, http=self.venue.http, clock_ms=lambda: self.now // MS, sleep=lambda s: None)
+        self.bybit_transport = bybit
+        self.adapters["BYBIT"].transport = lambda payload: bybit(payload, memoryview(b"k:s"))
+        self.oms.amend_enabled, self.oms.stream_amended_fills = True, self.SWITCH
+        self.plan, self.maker = self.quote()
+        self.settle(tick=False)
+        self.assertEqual(self.maker.state, OrderState.ACKNOWLEDGED)
+        return self
+
+    def settle(self, n=12, tick=True):
+        """Every request out is answered and every question owed is asked, until nothing moves."""
+        for _ in range(n):
+            if self.GATEWAY:
+                for key in self.lanes:
+                    if self.lanes[key].out:
+                        self.answer(*key)
+            if tick:
+                self.now += MS
+                self.oms.advance_time(self.now, self.books)
+
+    def amend(self, price, *, order=None, settle=True):
+        got = self.oms.request_amend((order or self.head()).order_id, Decimal(price), self.now)
+        self.assertEqual(got, "REQUESTED")
+        if settle:
+            self.settle()
+        return self.plan.children[-1]
+
+    def head(self):
+        return next(o for o in self.plan.children if o.order_id == self.oms._hedge_specs[self.plan.parent_id]["maker_order_id"])
+
+    def deliver(self, msg):
+        self.now += MS
+        return self.router.deliver("BYBIT", msg, self.now)
+
+    def stream_fill(self, qty):
+        return self.deliver(self.venue.fill(self.maker.order_id, qty))
+
+    def quotes(self):
+        return [o for o in self.plan.children if o.order_role == "PRIMARY"]
+
+    def booked(self):
+        return sum((o.filled_quantity for o in self.quotes()), Decimal("0"))
+
+    def asked_to_hedge(self):
+        """What hedges were SENT for (answered or not)."""
+        return sum((o.quantity for o in self.hedges(self.plan) if o.state not in (OrderState.REJECTED, OrderState.CREATED)), Decimal("0"))
+
+    def position(self, venue):
+        return self.ledger.positions.get((venue, self.maker.instrument_id), Decimal("0"))
+
+    def questions(self):
+        return sum(1 for path, _ in self.venue.calls if path in ("realtime", "history"))
+
+    def check_books(self, filled, notional=None):
+        """Booked once, hedged once, the money right."""
+        filled = Decimal(str(filled))
+        self.assertEqual((self.booked(), self.asked_to_hedge(), self.position("BYBIT"), self.position("BINANCE")), (filled, filled, -filled, filled))
+        ours = sum((o.filled_quantity * o.average_price for o in self.quotes()), Decimal("0"))
+        self.assertAlmostEqual(ours, self.venue.orders[self.maker.order_id]["notional"] if notional is None else notional, places=9)
+        self.assertAlmostEqual(sum((Decimal(str(e["notional_delta"])) if "notional_delta" in e else Decimal(str(e["fill_quantity"])) * Decimal(str(e["fill_price"]))
+                                    for o in self.quotes() for e in self.fills_of(o)), Decimal("0")), ours, places=9)
+
+
+class AmendedFillHedgedFirst(AmendedBase):
+    """oms.stream_amended_fills on, gateway on; the class below runs every one of these with the gateway off."""
+
+    def test_the_fill_of_an_amended_quote_is_hedged_with_no_question_before_it_and_one_after(self):
+        self.begin()
+        head = self.amend("60070.0")
+        asked = self.questions()
+        self.assertEqual(self.stream_fill("0.01"), 1)
+        self.assertEqual((self.questions(), self.asked_to_hedge(), head.filled_quantity, head.average_price), (asked, Decimal("0.01"), Decimal("0.01"), Decimal("60070")))
+        self.settle()
+        self.assertGreater(self.questions(), asked)
+        self.assertEqual((self.oms.realism_counters["amended_fill_confirmed"], self.oms._fill_checks), (1, {}))
+        self.check_books("0.01")
+        self.assertEqual((self.plan.state, self.router.counters["amended_fills_hedged_first"]), (PlanState.CLOSED, 1))
+
+    def test_a_part_fill_of_an_amended_quote_is_also_asked_about_right_after_the_hedge(self):
+        self.begin()
+        self.amend("60070.0")
+        self.settle()
+        asked = self.questions()
+        self.assertEqual(self.stream_fill("0.004"), 1)
+        self.assertEqual((self.asked_to_hedge(), self.questions(), self.router.counters["query_owed_amended_fill_booked"]), (Decimal("0.004"), asked, 1))
+        self.settle(3)                                                           # 3 ms: long before any report deadline would ask by itself
+        self.assertGreater(self.questions(), asked)
+        self.check_books("0.004")
+
+    def test_off_the_venue_is_asked_first_as_before(self):
+        self.SWITCH = frozenset()
+        self.begin()
+        self.amend("60070.0")
+        self.assertEqual((self.stream_fill("0.01"), self.asked_to_hedge(), self.router.counters["query_owed_amend_lineage"]), (0, Decimal("0"), 1))
+        self.settle()
+        self.check_books("0.01")
+
+    def test_part_fill_amend_part_fill_each_hedged_once_at_its_own_price(self):
+        self.begin()
+        self.assertEqual(self.stream_fill("0.004"), 1)                          # not amended yet: the plain path
+        self.settle()
+        head = self.amend("60070.0")
+        self.assertEqual(self.stream_fill("0.003"), 1)
+        self.assertEqual((self.asked_to_hedge(), self.maker.filled_quantity, head.filled_quantity), (Decimal("0.007"), Decimal("0.004"), Decimal("0.003")))
+        self.assertAlmostEqual(head.average_price, Decimal("60070"), places=9)
+        self.assertEqual(head.fee_source == "VENUE_REPORTED", False)              # the message's fee covers the old order's fill too
+        self.settle()                                                            # the answer, whose average spans both prices, changes neither the quantity nor the price
+        self.assertAlmostEqual(head.average_price, Decimal("60070"), places=9)
+        self.stream_fill("0.003")
+        self.settle()
+        self.check_books("0.01")
+        self.assertEqual(len(self.hedges(self.plan)), 3)
+
+    def test_a_chain_of_amends(self):
+        self.begin()
+        for i, price in enumerate(("60070.0", "60080.0", "60090.0")):
+            self.amend(price)
+        self.stream_fill("0.005")
+        self.settle()
+        self.stream_fill("0.005")
+        self.settle()
+        self.check_books("0.01")
+        self.assertEqual([str(o.filled_quantity) for o in self.quotes()], ["0", "0", "0", "0.010"])
+
+    def test_stream_then_rest_then_the_stream_again_and_rest_then_stream(self):
+        self.begin()
+        self.amend("60070.0")
+        msg = self.venue.fill(self.maker.order_id, "0.004")
+        self.deliver(msg)
+        self.settle()
+        self.assertEqual(self.deliver(msg), 0)                                    # the same message again: nothing new
+        self.settle()
+        late = self.venue.fill(self.maker.order_id, "0.002")
+        self.oms.owe_venue_query(self.head(), self.now)                           # the venue's answer first
+        self.settle()
+        self.assertEqual(self.booked(), Decimal("0.006"))
+        self.assertEqual(self.deliver(late), 0)
+        self.settle()
+        self.check_books("0.006")
+
+    def test_a_refused_amend_lets_the_fill_report_go_first_and_asks_soon_when_there_is_none(self):
+        """13 Dec: the quote fills just before its amend arrives, the venue refuses the amend, and its fill report waits behind that answer."""
+        for switch, report, asked_at_once in ((frozenset({"BYBIT"}), True, False), (frozenset({"BYBIT"}), False, False), (frozenset(), True, True)):
+            with self.subTest(switch=sorted(switch), report=report):
+                self.SWITCH = switch
+                self.begin()
+                msgs = []
+                self.venue.before_amend = lambda: msgs.append(self.venue.fill(self.maker.order_id, "0.01"))
+                before = self.questions()
+                self.amend("60070.0", settle=False)
+                if self.GATEWAY:
+                    self.answer("BYBIT", "quote")
+                self.oms.advance_time(self.now + MS, self.books)                     # the rest of the same step
+                self.assertEqual(self.oms._lineage_filled(self.plan, self.maker) == Decimal("0.01") or any(lane.out for key, lane in self.lanes.items() if key[0] == "BYBIT"), asked_at_once)
+                if switch and report:
+                    self.assertEqual((self.deliver(*msgs), self.asked_to_hedge(), self.questions()), (1, Decimal("0.01"), before))
+                self.settle(60)                                                      # the report was lost: asked 50 ms after the step, booked and hedged by the answer
+                self.check_books("0.01")
+
+    def test_a_message_that_shows_what_is_booked_already_asks_nothing(self):
+        for switch, want in ((frozenset({"BYBIT"}), 0), (frozenset(), 1)):
+            with self.subTest(switch=sorted(switch)):
+                self.SWITCH = switch
+                self.begin()
+                self.amend("60070.0")
+                before = self.router.counters.get("query_owed_amend_lineage", 0)
+                self.assertEqual((self.deliver(self.venue.say(self.maker.order_id)), self.router.counters.get("query_owed_amend_lineage", 0) - before), (0, want))
+        self.SWITCH = frozenset({"BYBIT"})
+        self.begin()
+        self.amend("60070.0")
+        self.assertEqual((self.deliver(self.venue.say(self.maker.order_id, orderStatus="Cancelled")), self.router.counters["query_owed_amend_lineage"]), (0, 1))      # the same size but an end nobody asked for: asked
+        self.begin()
+        self.amend("60070.0")
+        self.venue.fill(self.maker.order_id, "0.004")
+        self.assertEqual(self.deliver(self.venue.say(self.maker.order_id, orderStatus="New")), 0)       # more than is booked under a status that says nothing of a fill: asked
+        self.assertEqual(self.router.counters.get("query_owed_amend_lineage", 0), 1)
+        self.settle()
+        self.check_books("0.004")
+
+    def test_an_older_lower_cumulative_arriving_late_changes_nothing(self):
+        self.begin()
+        self.amend("60070.0")
+        first = self.venue.fill(self.maker.order_id, "0.003")
+        second = self.venue.fill(self.maker.order_id, "0.004")
+        self.assertEqual((self.deliver(second), self.deliver(first)), (1, 0))
+        self.settle()
+        self.check_books("0.007")
+
+    def test_a_part_fill_just_before_the_amend_takes_effect_is_not_lost(self):
+        """13 Dec: with the switch off this fill is never booked and never hedged: the query answers net of what the order had filled at the amend, and the old order is closed."""
+        for switch, want in ((frozenset({"BYBIT"}), Decimal("0.004")), (frozenset(), Decimal("0"))):
+            self.SWITCH = switch
+            self.begin()
+            msgs = []
+            self.venue.before_amend = lambda: msgs.append(self.venue.fill(self.maker.order_id, "0.004"))
+            self.amend("60070.0")
+            self.deliver(*msgs)
+            self.settle()
+            self.assertEqual((self.booked(), self.asked_to_hedge()), (want, want))
+        self.SWITCH = frozenset({"BYBIT"})
+
+    def test_what_is_not_certain_is_asked_first(self):
+        cases = {"below what is booked": dict(cumExecQty="0.001", orderStatus="PartiallyFilled"), "above the quote's size": dict(cumExecQty="0.011", orderStatus="PartiallyFilled"),
+                 "an unknown status": dict(cumExecQty="0.005", orderStatus="Triggered"), "no price": dict(cumExecQty="0.005", orderStatus="PartiallyFilled", avgPrice=""),
+                 "a price the quote never had": dict(cumExecQty="0.005", orderStatus="PartiallyFilled", avgPrice="60000"), "cancelled with a new fill": dict(cumExecQty="0.005", orderStatus="Cancelled"),
+                 "Filled below the quote's size": dict(cumExecQty="0.005", orderStatus="Filled")}
+        for name, change in cases.items():
+            with self.subTest(name):
+                self.begin()
+                self.stream_fill("0.002")
+                self.settle()
+                self.amend("60070.0")
+                before = self.router.counters.get("query_owed_amend_lineage", 0)
+                self.assertEqual(self.deliver(self.venue.say(self.maker.order_id, **change)), 0)
+                self.assertEqual((self.booked(), self.asked_to_hedge(), self.router.counters["query_owed_amend_lineage"]), (Decimal("0.002"), Decimal("0.002"), before + 1))
+
+    def test_a_quantity_amend_pending_and_an_owed_amend_query_are_asked_first(self):
+        self.begin()
+        self.amend("60070.0")
+        head = self.head()
+        self.assertTrue(self.oms.amended_fill_known(self.plan, head))
+        self.oms._amend_query_owed[head.order_id] = [self.now + 10**12, self.plan.parent_id, head.order_id, "test"]
+        self.assertFalse(self.oms.amended_fill_known(self.plan, head))
+        self.oms._amend_query_owed.clear()
+        new = self.amend("60080.0")
+        new.state, self.oms._replacement_target[new.order_id] = OrderState.SENT, Decimal("0.008")
+        self.assertFalse(self.oms.amended_fill_known(self.plan, head))
+        new.state = OrderState.ACKNOWLEDGED
+        self.assertTrue(self.oms.amended_fill_known(self.plan, head))
+
+    def test_an_amend_that_ended_the_order_after_a_part_fill_books_the_fill_once(self):
+        self.begin()
+        self.stream_fill("0.002")
+        self.settle()
+        self.amend("60070.0")
+        self.stream_fill("0.003")
+        self.settle()
+
+        def end():
+            self.venue.orders[self.maker.order_id].update(status="Cancelled")
+        answer = self.venue.http
+
+        def http(method, url, *a):                                               # the venue takes the amend and then ends the order (a post-only price that would have crossed)
+            got = answer(method, url, *a)
+            if url.endswith("/order/amend"):
+                end()
+            return got
+        self.bybit_transport.http = http
+        self.amend("60080.0")
+        self.settle()
+        self.check_books("0.005")
+
+    def test_an_owed_question_about_the_replaced_order_books_nothing_twice(self):
+        """The old order's own id answers with the venue's whole cumulative (the amend-timeout path asks it whatever its state is by then)."""
+        self.begin()
+        self.stream_fill("0.002")
+        self.settle()
+        head = self.amend("60070.0")
+        self.stream_fill("0.003")
+        self.settle()
+        self.oms._owe_amend_query(self.plan, self.maker, head, self.now, "test")
+        self.settle()
+        self.assertEqual(self.oms._amend_query_owed, {})
+        self.check_books("0.005")
+
+    def test_a_restart_with_an_amended_quote_partly_filled(self):
+        import tempfile
+        from crypto_stat_arb.plan_store import ParentPlanStore
+        with tempfile.TemporaryDirectory() as tmp:
+            store = ParentPlanStore(Path(tmp) / "plans.sqlite")
+            self.begin(store=store)
+            self.stream_fill("0.002")
+            self.settle()
+            self.amend("60070.0")
+            self.stream_fill("0.003")
+            self.settle()
+            venue, now, old, pid = self.venue, self.now, self.maker.order_id, self.plan.parent_id
+            if self.GATEWAY:
+                self.oms.router.stop_gateway()
+            store.close()                                                        # the process ends here
+            store = ParentPlanStore(Path(tmp) / "plans.sqlite")
+            self.start(store=store)
+            self.oms.stream_amended_fills, self.now = self.SWITCH, now
+            if not self.GATEWAY:
+                self.oms.router.stop_gateway()
+                self.oms.router.gateway = None
+            self.plan = self.oms.plans[pid]
+            self.maker = next(o for o in self.plan.children if o.order_id == old)
+            self.assertEqual((self.booked(), self.asked_to_hedge()), (Decimal("0.005"), Decimal("0.005")))
+            self.now += MS
+            self.oms.advance_time(self.now, self.books)                           # the books are back
+            self.assertEqual(self.router.deliver("BYBIT", venue.fill(old, "0.002"), self.now), 1)
+            self.assertEqual((self.booked(), self.asked_to_hedge()), (Decimal("0.007"), Decimal("0.007")))
+            store.close()
+
+    def test_a_venue_that_does_not_confirm_a_hedged_fill_raises_an_alarm(self):
+        for answer in ("less", "nothing"):
+            with self.subTest(answer):
+                self.begin()
+                self.amend("60070.0")
+                msg = self.venue.fill(self.maker.order_id, "0.01")
+                if answer == "less":
+                    self.venue.orders[self.maker.order_id].update(cum=Decimal("0.004"), notional=Decimal("0.004") * 60070)
+                else:
+                    self.adapters["BYBIT"].transport = lambda payload: []
+                self.deliver(msg)
+                for _ in range(8):
+                    self.now += 600 * MS
+                    self.settle(2)
+                rows = [e for e in self.ledger.events if e["event_type"] == "AMENDED_FILL_NOT_CONFIRMED"]
+                self.assertEqual((len(rows), rows[0]["alarm"], self.booked(), self.asked_to_hedge(), self.oms._fill_checks), (1, True, Decimal("0.01"), Decimal("0.01"), {}))
+
+    def test_random_fills_amends_and_late_repeated_messages_are_booked_and_hedged_once(self):
+        import random
+        for seed in range(60):
+            with self.subTest(seed=seed):
+                rng = random.Random(seed)
+                self.begin()
+                root, waiting = self.maker.order_id, []
+                fill = lambda: waiting.append(self.venue.fill(root, rng.choice(("0.001", "0.002", "0.003")))) if self.venue.orders[root]["status"] in ("New", "PartiallyFilled") else None
+                for step in range(14):
+                    what = rng.random()
+                    if what < 0.4:
+                        fill()
+                    elif what < 0.65 and self.plan.state != PlanState.CLOSED and self.head().state in (OrderState.ACKNOWLEDGED, OrderState.PARTIAL) and self.maker.filled_quantity == sum(
+                            (o.filled_quantity for o in self.quotes()), Decimal("0")):      # (a second amend after the replacement filled shrinks the venue's order today: reported, not part of this)
+                        if rng.random() < 0.5:
+                            self.venue.before_amend = fill
+                        if rng.random() < 0.5:
+                            self.venue.after_amend = fill
+                        if len(self.quotes()) == 1:
+                            self.amend(f"{60060 + 10 * len(self.quotes())}.0", settle=False)
+                    if waiting and rng.random() < 0.6:
+                        msg = waiting.pop(rng.randrange(len(waiting)))
+                        self.deliver(msg)
+                        if rng.random() < 0.3:
+                            waiting.append(msg)
+                    if rng.random() < 0.6:
+                        self.settle(rng.randrange(1, 3))
+                    filled = self.venue.orders[root]["cum"]
+                    self.assertLessEqual(self.booked(), filled)
+                    self.assertLessEqual(self.asked_to_hedge(), self.booked())
+                self.settle()
+                while waiting:
+                    self.deliver(waiting.pop())
+                self.settle(20)
+                self.check_books(self.venue.orders[root]["cum"])
+                self.assertEqual(self.oms.realism_counters.get("amended_fill_not_confirmed", 0), 0)
+
+
+class AmendedFillHedgedFirstNoGateway(AmendedFillHedgedFirst):
+    GATEWAY = False
+
+
+class AmendedFillWhileTheAmendIsOut(AmendedBase):
+    """Only possible with the gateway on: without it the loop is inside the request."""
+
+    def test_the_fill_goes_to_the_old_order_and_the_amends_reply_counts_it_once(self):
+        for size, when in (("0.004", "before"), ("0.004", "after"), ("0.01", "before"), ("0.01", "after")):       # the venue fills before it takes the amend, or after it answered the amend's read
+            with self.subTest(size=size, when=when):
+                self.begin()
+                msgs = []
+                setattr(self.venue, f"{when}_amend", lambda: msgs.append(self.venue.fill(self.maker.order_id, size)))
+                new = self.amend("60070.0", settle=False)
+                f, a = self.lanes[("BYBIT", "quote")].out.pop(0)
+                f(*a)                                                            # the request is done at the venue; its reply has not reached the loop
+                self.assertEqual((self.deliver(*msgs), self.asked_to_hedge(), self.maker.filled_quantity, new.filled_quantity), (1, Decimal(size), Decimal(size), Decimal("0")))
+                self.loop.turn()
+                self.settle(20)
+                self.check_books(size)
+
+    def test_the_same_with_the_reply_first(self):
+        for size, when in (("0.004", "before"), ("0.004", "after"), ("0.01", "after")):
+            with self.subTest(size=size, when=when):
+                self.begin()
+                msgs = []
+                setattr(self.venue, f"{when}_amend", lambda: msgs.append(self.venue.fill(self.maker.order_id, size)))
+                self.amend("60070.0", settle=False)
+                self.answer("BYBIT", "quote")
+                self.deliver(*msgs)
+                self.assertEqual(self.asked_to_hedge(), Decimal(size))
+                self.settle(20)
+                self.check_books(size)
+
+
+class AmendedFillSwitch(unittest.TestCase):
+    def test_off_in_every_profile_bybit_only_and_known_to_the_schema(self):
+        import yaml
+        from crypto_stat_arb.config import stream_amended_fills_from_profile
+        from crypto_stat_arb.config_schema import SCHEMA
+        from crypto_stat_arb.execution import OrderTimeoutPolicy
+        from new_backtest.profiles import SWITCHES
+        for path in (Path(__file__).resolve().parents[1] / "profiles").glob("*.yaml"):
+            self.assertEqual(stream_amended_fills_from_profile(yaml.safe_load(path.read_text())), [], path.name)
+        self.assertEqual(stream_amended_fills_from_profile({"oms": {"stream_amended_fills": ["BYBIT"]}}), ["BYBIT"])
+        self.assertEqual(OrderTimeoutPolicy().stream_amended_fills, ())
+        for bad in (("BINANCE",), ("BYBIT", "OKX"), ["BYBIT"]):
+            with self.assertRaises(ValueError):
+                OrderTimeoutPolicy(stream_amended_fills=bad)
+        with self.assertRaises(ValueError):
+            stream_amended_fills_from_profile({"oms": {"stream_amended_fills": "BYBIT"}})
+        self.assertIn("stream_amended_fills", SCHEMA["oms"]["timeouts"])
+        self.assertTrue(any(s.key == "oms.stream_amended_fills" for s in SWITCHES))

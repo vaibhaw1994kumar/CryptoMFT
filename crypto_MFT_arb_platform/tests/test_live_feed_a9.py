@@ -159,12 +159,12 @@ class TimedBybitSocket:
 class ArrivalStamp(unittest.IsolatedAsyncioTestCase):
     """A processor that falls behind must show it: with arrival stamping the book ages, and the backlog beyond the age limit resynchronises the connection; without it the same run looks perfectly healthy."""
 
-    async def run_service(self, arrival_stamp: bool, per_frame_cost_s: float, health_block: bool = False, keep: dict | None = None, close_worker: bool = False):
+    async def run_service(self, arrival_stamp: bool, per_frame_cost_s: float, health_block: bool = False, keep: dict | None = None, close_worker: bool = False, buffer_frames: int | None = None):
         ages = []
         with tempfile.TemporaryDirectory() as d:
             service = LiveOrderBookService(ROOT / "config" / "research.json", Path(d), "a9", LiveFeedSettings(venues=("BYBIT",), durable=False, reconnect_min_seconds=0.01, reconnect_max_seconds=0.02,
                                                                                                            arrival_stamp=arrival_stamp, trade_streams_enabled=False, udp_enabled=False, feed_health_block=health_block,
-                                                                                                           recorder_close_worker=close_worker))
+                                                                                                           recorder_close_worker=close_worker, arrival_buffer_frames=buffer_frames))
             sockets = []
 
             def connector(venue, url):
@@ -306,11 +306,11 @@ class RecorderWriteTimerAndTradeArrival(unittest.IsolatedAsyncioTestCase):
     """Owner 22 Nov (A1 follow-up): the recorder's write time is measured for every canonical book event and trade (measurement only), and trade frames can be stamped at arrival (trade_arrival_stamp,
     OBSERVE-ONLY, off by default): the stamps are recorded beside the trade, while the trade's receive_ts_ns (what decisions and replays read) stays the processing stamp."""
 
-    async def run_service(self, trade_arrival: bool, trade_cost_s: float = 0.0):
+    async def run_service(self, trade_arrival: bool, trade_cost_s: float = 0.0, buffer_frames: int | None = None):
         with tempfile.TemporaryDirectory() as d:
             service = LiveOrderBookService(ROOT / "config" / "research.json", Path(d), "a1f", LiveFeedSettings(
                 venues=("BYBIT",), durable=False, reconnect_min_seconds=0.01, reconnect_max_seconds=0.02, arrival_stamp=True, trade_streams_enabled=True, udp_enabled=False,
-                trade_arrival_stamp=trade_arrival))
+                trade_arrival_stamp=trade_arrival, arrival_buffer_frames=buffer_frames))
             service.websocket_connector = lambda venue, url: TimedBybitBookAndTradeSocket(1500, 1000.0, 400, 400.0)
             if trade_cost_s:
                 real = service._process_trade_frame
@@ -710,3 +710,204 @@ class RecorderLagHoldInTheSession(unittest.TestCase):
         self.assertEqual(r["positions"], {"BYBIT:SOL-USDT-PERP": "1.0", "BINANCE:SOL-USDT-PERP": "-1.0"})
         self.assertEqual(len(rep.session.oms.plans), 1)                                # no second quote while held
         self.assertGreater(rep.session.signals_blocked_by_recorder_lag, 0)
+
+
+class ConcurrencyC4Feed(unittest.IsolatedAsyncioTestCase):
+    """12 Dec C4 (concurrency order): session.private_first and the feed half of oms.hedge_lag_cap, on the real live service. Both OFF by default."""
+
+    def service(self, d):
+        s = LiveOrderBookService(ROOT / "config" / "research.json", Path(d), "c4", LiveFeedSettings(venues=("BYBIT",), durable=False, arrival_stamp=True, trade_streams_enabled=False, udp_enabled=False))
+        self.assertFalse(s.private_first)
+        s._begin_connection("BYBIT")
+        self.seen = []
+        s.event_listener = lambda event, book, state, accepted: self.seen.append((event.sequence, book.sequence, s.deferred_canonical_row))
+        return s
+
+    @staticmethod
+    def frame(u, px="100.0", qty="1", kind="delta"):
+        return json.dumps({"topic": "orderbook.50.BTCUSDT", "type": kind, "ts": 1000 + u, "data": {"s": "BTCUSDT", "u": u, "seq": u, "b": [[px, qty]], "a": [["101.0", "1"]] if kind == "snapshot" else []}})
+
+    def put(self, s, us, gap=False):
+        from crypto_stat_arb.live_feed import _ArrivalBox
+        box = s._arrival.setdefault("BYBIT", _ArrivalBox())
+        s.arrival_stats.setdefault("BYBIT", {"frames": 0, "max_backlog_frames": 0, "max_arrival_to_processing_ns": 0, "backlog_resyncs": 0, "backlog_frames_discarded": 0})
+        for u in us:
+            box.queue.append((self.frame(u, px=f"{100 + u / 100:.2f}"), time.time_ns(), time.monotonic_ns()))
+        return box
+
+    async def test_queued_frames_are_applied_to_the_book_at_once_and_their_decision_steps_run_later_in_order(self):
+        with tempfile.TemporaryDirectory() as d:
+            s = self.service(d)
+            s._process_websocket_frame("BYBIT", "wss://x", self.frame(1, kind="snapshot"), channel="orderbook.50.BTCUSDT", arrival=(time.time_ns(), time.monotonic_ns()))
+            self.assertEqual(self.seen, [(1, 1, None)])
+            box = self.put(s, range(2, 7))
+            got = s.apply_queued_book_frames("BYBIT", 1_000_000_000)
+            self.assertEqual((got["applied"], got["lag_ns"], len(box.queue), str(s.books["BYBIT"].best_bid)), (5, 0, 0, "100.06"))
+            self.assertEqual(len(self.seen), 1)                                                  # no decision step inside the hedge
+            await asyncio.sleep(0)
+            self.assertEqual(self.seen[1:], [(u, 6, u) for u in range(2, 7)])                     # owed steps, in order, on the newest book, each with its own recorder row
+            self.assertIsNone(s.deferred_canonical_row)
+            self.assertTrue(s.stage_counts()["consistent"])
+            # a later frame never overtakes an owed step
+            self.put(s, [7])
+            s.apply_queued_book_frames("BYBIT", 1_000_000_000)
+            s._process_websocket_frame("BYBIT", "wss://x", self.frame(8), channel="orderbook.50.BTCUSDT", arrival=(time.time_ns(), time.monotonic_ns()))
+            self.assertEqual([x[0] for x in self.seen[-2:]], [7, 8])
+            s.recorder.close({})
+
+    async def test_the_budget_bounds_it_and_the_lag_left_is_reported(self):
+        with tempfile.TemporaryDirectory() as d:
+            s = self.service(d)
+            s._process_websocket_frame("BYBIT", "wss://x", self.frame(1, kind="snapshot"), channel="orderbook.50.BTCUSDT", arrival=(time.time_ns(), time.monotonic_ns()))
+            box = self.put(s, range(2, 5))
+            real = s._apply_and_record
+            s._apply_and_record = lambda *a: (time.sleep(0.01), real(*a))[1]
+            got = s.apply_queued_book_frames("BYBIT", 5_000_000)
+            self.assertEqual((got["applied"], len(box.queue)), (1, 2))                           # the frame under way is finished, no other is started
+            self.assertGreater(got["lag_ns"], 5_000_000)
+            self.assertEqual(s.apply_queued_book_frames("BYBIT", 0)["applied"], 0)
+            self.assertEqual(s.apply_queued_book_frames("BINANCE", 5_000_000)["applied"], 0)      # no connection: nothing to apply
+            s.recorder.close({})
+
+    async def test_a_frame_in_hand_is_never_passed_and_a_gap_ends_it_with_a_resync(self):
+        with tempfile.TemporaryDirectory() as d:
+            s = self.service(d)
+            arrival = lambda: (time.time_ns(), time.monotonic_ns())
+            s._process_websocket_frame("BYBIT", "wss://x", self.frame(1, kind="snapshot"), channel="orderbook.50.BTCUSDT", arrival=arrival())
+            box = self.put(s, [3])
+            inside = []
+            s.pre_event_listener = lambda event: inside.append(s.apply_queued_book_frames("BYBIT", 1_000_000_000)["applied"])      # a timer's hedge, before frame 2 is applied
+            s._process_websocket_frame("BYBIT", "wss://x", self.frame(2), channel="orderbook.50.BTCUSDT", arrival=arrival())
+            self.assertEqual((inside, s.books["BYBIT"].state.value, len(box.queue)), ([0], "VALID", 1))
+            s.pre_event_listener = None
+            box.queue.clear()
+            self.put(s, [3, 9, 10])                                                             # 4 to 8 are missing
+            got = s.apply_queued_book_frames("BYBIT", 1_000_000_000)
+            # 13 Dec: the refresh stops before the frame that would break the book: the hedge goes out on the newest good book, and the frame meets its fate on the normal path
+            self.assertEqual((got["applied"], len(box.queue), s.books["BYBIT"].state.value, s.books["BYBIT"].sequence, s.books["BYBIT"].stats.gaps, box.error), (1, 2, "VALID", 3, 0, None))
+            self.assertGreater(got["lag_ns"], 0)                                                # what is left is told to the cap
+            await asyncio.sleep(0)
+            s._process_websocket_frame("BYBIT", "wss://x", box.queue.popleft()[0], channel="orderbook.50.BTCUSDT", arrival=arrival())
+            self.assertEqual((s.books["BYBIT"].state.value, s.books["BYBIT"].stats.gaps), ("GAP_DETECTED", 1))
+            s.recorder.close({})
+
+    async def test_the_refresh_stops_before_a_frame_that_crosses_the_book_or_cannot_be_read(self):
+        with tempfile.TemporaryDirectory() as d:
+            for k, bad in enumerate((self.frame(3, px="102.0"), self.frame(3).replace('"1"', '"x"'), "not json")):
+                s = self.service(str(Path(d) / str(k)))
+                s._process_websocket_frame("BYBIT", "wss://x", self.frame(1, kind="snapshot"), channel="orderbook.50.BTCUSDT", arrival=(time.time_ns(), time.monotonic_ns()))
+                box = self.put(s, [2])
+                box.queue.append((bad, time.time_ns(), time.monotonic_ns()))
+                got = s.apply_queued_book_frames("BYBIT", 1_000_000_000)
+                self.assertEqual((got["applied"], len(box.queue), s.books["BYBIT"].state.value, s.books["BYBIT"].sequence), (1, 1, "VALID", 2), bad)
+            s.recorder.close({})
+
+    async def test_a_hedge_while_the_next_frame_waits_its_turn_never_puts_a_later_frame_first(self):
+        """Found 13 Dec in the Tokyo bursts (two sequence gaps, one hedge 1.2 s late, one never sent): the feed had taken a frame off the queue and waited for the private messages' turn; the fill that came
+        in that turn refreshed the book from the queue, and the frame behind it went first."""
+        for private_first in (True, False):
+            for more in ((2, 3), (2,)):                                                          # a frame behind the one taken up, and none (the hedge takes the only one: the feed waits for the next)
+                with self.subTest(private_first=private_first, frames=more), tempfile.TemporaryDirectory() as d:
+                    s = self.service(d)
+                    s.private_first = private_first
+                    s._process_websocket_frame("BYBIT", "wss://x", self.frame(1, kind="snapshot"), channel="orderbook.50.BTCUSDT", arrival=(time.time_ns(), time.monotonic_ns()))
+                    box = self.put(s, more)
+                    box.task = asyncio.current_task()                                            # the reader is played by this test
+                    applied = []
+
+                    async def feed():
+                        while s.books["BYBIT"].sequence < 4:
+                            frame, arrival = await s._next_book_frame("BYBIT", None)
+                            s._process_websocket_frame("BYBIT", "wss://x", frame, channel="orderbook.50.BTCUSDT", arrival=arrival)
+
+                    async def fill():
+                        applied.append(s.apply_queued_book_frames("BYBIT", 1_000_000_000)["applied"])
+                        await asyncio.sleep(0.005)                                               # the feed finds its queue empty after the turn, and waits
+                        self.put(s, range(max(more) + 1, 5))
+                        box.event.set()
+                    await asyncio.wait_for(asyncio.gather(feed(), fill()), 5)
+                    self.assertEqual((s.books["BYBIT"].state.value, s.books["BYBIT"].sequence, [x[0] for x in self.seen]), ("VALID", 4, [1, 2, 3, 4]))
+                    self.assertEqual((applied, s.arrival_stats["BYBIT"]["frames"]), ([len(more)], 3))
+                    s.recorder.close({})
+
+    async def test_private_first_a_private_message_in_the_socket_is_applied_before_the_next_market_frame(self):
+        import socket
+
+        async def run(on):
+            with tempfile.TemporaryDirectory() as d:
+                s = self.service(d)
+                s.private_first = on
+                a, b = socket.socketpair()
+                a.setblocking(False)
+                reader, _writer = await asyncio.open_connection(sock=a)
+                order = []
+
+                async def private():
+                    await reader.readline()
+                    order.append("private")
+
+                async def market(name):
+                    for i in range(12):
+                        if on:
+                            await s._private_turn()
+                        else:
+                            await asyncio.sleep(0)                      # today: one turn per frame
+                        order.append(f"{name}{i}")
+                        if name == "x" and i == 4:
+                            b.send(b"fill\n")
+                await asyncio.gather(private(), *(market(n) for n in "xyzuvw"))
+                _writer.close()
+                b.close()
+                s.recorder.close({})
+                return order.index("private") - order.index("x4")
+        self.assertEqual(await run(True), 1)
+        self.assertGreater(await run(False), 1)
+
+    # The arrival buffer limit (additions, 2). Here at the end: placed earlier, they made a garbage collection land more often on the 5 ms RecorderCloseWorker times.
+    async def test_the_buffer_limit_reloads_the_book_before_the_age_rule_and_the_book_is_rebuilt_in_order(self):
+        """Owner 12 Dec (concurrency additions, 2): at the limit the queue is discarded as a whole, counted, the book marked stale and the connection resynchronised; no frame is taken out of the middle."""
+        keep = {}
+        on = await ArrivalStamp.run_service(self, True, 0.003, buffer_frames=100, keep=keep)          # 1,000 frames a second in, about 330 out: 100 waiting after about 0.15 s, long before the 1 s age limit
+        self.assertGreaterEqual(on["arrival"]["limit_resyncs"], 2, on)
+        self.assertEqual(on["arrival"]["backlog_resyncs"], on["arrival"]["limit_resyncs"], on)         # never the age rule here
+        n = on["arrival"]["limit_resyncs"]
+        self.assertTrue(99 * n <= on["arrival"]["backlog_frames_discarded"] <= 100 * n, on)           # 100 held: the one whose turn it is may still be applied
+        self.assertLessEqual(on["arrival"]["max_backlog_frames"], 100, on)
+        self.assertGreater(on["connections"], 2, on)
+        self.assertGreaterEqual(on["stale"], on["arrival"]["limit_resyncs"], on)
+        seen = [json.loads(r["original_frame"] if "original_frame" in r else r["frame_data"])["data"]["u"] for r in keep["wire"] if '"orderbook' in json.dumps(r)]
+        self.assertTrue(seen and all(b == a + 1 or b == 1 for a, b in zip(seen, seen[1:])), seen[:50])             # each update follows the one before it, or a fresh snapshot starts again
+        self.assertEqual(sum(u == 1 for u in seen), on["connections"])
+
+    async def test_a_limit_that_is_not_reached_changes_nothing(self):
+        on = await ArrivalStamp.run_service(self, True, 0.0, buffer_frames=500)
+        self.assertEqual((on["arrival"]["backlog_resyncs"], on["connections"]), (0, 1), on)
+        self.assertNotIn("limit_resyncs", on["arrival"])
+
+    async def test_a_full_trade_queue_waits_in_the_connection_and_loses_no_trade(self):
+        """Owner 12 Dec (concurrency additions, 2): a lost trade must never be silent. At the limit the reader stops taking: every trade is processed, once and in order, and the pauses are counted."""
+        r = await RecorderWriteTimerAndTradeArrival.run_service(self, True, 0.004, buffer_frames=8)
+        ids = [int(t["trade_id"][1:]) for t in r["trades"]]
+        self.assertGreater(len(ids), 100)
+        self.assertEqual(ids, list(range(len(ids))))
+        self.assertGreater(r["trade_arrival"]["limit_pauses"], 1)
+        self.assertGreater(r["trade_arrival"]["limit_paused_ns"], 0)
+        self.assertLessEqual(r["trade_arrival"]["max_backlog_frames"], 8)
+
+    def test_the_buffer_limit_key_is_checked_and_absent_from_every_profile(self):
+        from crypto_stat_arb.config import session_limits_from_profile
+        from new_backtest.profiles import SWITCHES, load_profile
+        base = load_profile("perp_perp_maker_taker_v1_20")["oms"]["session_limits"]
+        read = lambda **kw: session_limits_from_profile({"oms": {"session_limits": {**base, **kw}}}, 1.0)
+        self.assertEqual(read(arrival_buffer_frames=2000)["arrival_buffer_frames"], 2000)
+        self.assertNotIn("arrival_buffer_frames", read())
+        for bad in (0, -1, 2.5, True, "2000"):
+            with self.assertRaises(ValueError, msg=bad):
+                read(arrival_buffer_frames=bad)
+        with self.assertRaisesRegex(ValueError, "no arrival queue"):
+            read(arrival_buffer_frames=2000, feed_arrival_stamp=False)
+        with self.assertRaises(ValueError):
+            LiveFeedSettings(arrival_buffer_frames=0).validate()
+        self.assertIn("arrival_buffer_frames", next(s.note for s in SWITCHES if s.key == "oms.session_limits"))
+        for f in sorted((ROOT / "profiles").glob("*.yaml")):
+            self.assertNotIn("arrival_buffer_frames", f.read_text(), f.name)

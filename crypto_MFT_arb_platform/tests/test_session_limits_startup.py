@@ -256,6 +256,8 @@ class StartUp(unittest.TestCase):
         paper = self.make({"feed_arrival_stamp": True}, None)
         self.assertTrue(paper.service.settings.arrival_stamp)
         self.assertFalse(self.make({}, None).service.settings.arrival_stamp)
+        self.assertIsNone(paper.service.settings.arrival_buffer_frames)
+        self.assertEqual(self.make({"feed_arrival_stamp": True, "arrival_buffer_frames": 2000}, None).service.settings.arrival_buffer_frames, 2000)       # owner 12 Dec
 
     def test_a_purely_simulated_session_with_no_account_starts_as_before_and_does_not_run_the_checks(self):
         import tempfile
