@@ -59,7 +59,7 @@ class ShimInputsFromTheCore(unittest.TestCase):
             child("BINANCE", Side.SELL, "0.4", "0", OrderState.SENT, False),                  # a hedge in flight
             child("BINANCE", Side.SELL, "1.0", "1.0", OrderState.FILLED, False),              # done: not pending
             child("BYBIT", Side.BUY, "1.0", "0", OrderState.CANCELLED, True)])}               # gone
-        pending, makers = shim(oms=SimpleNamespace(plans=plans)).pending_and_live_makers()
+        pending, makers = shim(oms=SimpleNamespace(plans=plans, live_plans=plans.values)).pending_and_live_makers()
         self.assertEqual((pending.buys, pending.sells, makers), ({"bybit": 0.6}, {"binance": 0.4}, 1))
 
     def test_a_float_book_carries_the_core_books_own_receive_time_so_staleness_is_visible(self):

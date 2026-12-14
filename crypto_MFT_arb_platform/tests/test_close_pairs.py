@@ -132,7 +132,7 @@ class Shim(unittest.TestCase):
             return ChildOrder(order_id=oid, parent_id="p", opportunity_id="o", venue="BYBIT", instrument_id="SOL", side=Side.SELL, quantity=Decimal("1.0"), limit_price=Decimal("100"), state=OrderState.ACKNOWLEDGED,
                               post_only=True, reduce_only=reduce_only, filled_quantity=Decimal("0.25"))
         plan = SimpleNamespace(children=[child("close", True), child("open", False)])
-        shim.oms = SimpleNamespace(plans={"p": plan})
+        shim.oms = SimpleNamespace(plans={"p": plan}, live_plans=lambda: [plan])
         shim._feed_name = {"BYBIT": "bybit"}
         pending, makers = shim.pending_and_live_makers()
         self.assertEqual(pending.closing, {"bybit": 0.75})

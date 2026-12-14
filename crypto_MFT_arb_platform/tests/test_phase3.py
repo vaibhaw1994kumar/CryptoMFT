@@ -2003,7 +2003,7 @@ class Phase2Step7HiddenVenues(unittest.TestCase):
             child = ChildOrder(order_id=oid, parent_id=oid, opportunity_id=f"o_{oid}", venue="BYBIT", instrument_id="SOL-USDT-PERP", side=Side.BUY, quantity=Decimal("1"), limit_price=Decimal("100.2"),
                                state=OrderState.ACKNOWLEDGED, filled_quantity=Decimal("0"), post_only=True)
             plans[oid] = SimpleNamespace(parent_id=oid, children=[child], opportunity=SimpleNamespace(opportunity_id=f"o_{oid}", buy_venue="BYBIT", sell_venue=hedge))
-        shim = ArbSessionStrategy(strategy("touch"), ledger=None, oms=SimpleNamespace(plans=plans), states={}, instruments=None, instrument_id="X",
+        shim = ArbSessionStrategy(strategy("touch"), ledger=None, oms=SimpleNamespace(plans=plans, live_plans=plans.values), states={}, instruments=None, instrument_id="X",
                                   venue_names={"bybit": "BYBIT", "binance": "BINANCE", "okx": "OKX"}, view_books=lambda: {})
         if hidden is not None:
             shim.hidden_venues = lambda: tuple(hidden)
@@ -3101,7 +3101,7 @@ class SorPart7Fix(unittest.TestCase):
         chain = lambda q, t: SimpleNamespace(state="OPEN", exposure_closed_ts=None, exposure_qty=q, hedged_qty=1.0, unwound_qty=0.0, opened_ts=t)
         fake = SimpleNamespace(residual_risk_snapshot=lambda: {"total_residual_base": "9"}, _CHAIN_OPEN={"OPEN"}, risk=SimpleNamespace(kill_switch=False),
                                unwind_exhausted_alarms=set(), lot_residual_alarm=None, hedge_chains={"p1": {"c": chain(3.0, 1.0)}, "p9": {"c": chain(50.0, 0.5)}},
-                               plans={"p1": SimpleNamespace(parent_id="p1", residual_since_ts_ns=None, state=PlanState.HEDGE_UNWIND)})
+                               live_plans=lambda: [SimpleNamespace(parent_id="p1", residual_since_ts_ns=None, state=PlanState.HEDGE_UNWIND)], _live_chain_plans=lambda: ["p1", "p9"])
         whole, mine = OMS.alert_context(fake, 3_500_000_000), OMS.alert_context(fake, 3_500_000_000, plan_ids={"p1"})
         self.assertEqual((whole["pending_hedge_qty"], whole["oldest_exposure_age_s"]), ("51.0", 3.0))      # every plan, as before
         self.assertEqual((mine["pending_hedge_qty"], mine["oldest_exposure_age_s"]), ("2.0", 2.5))         # only the parent's plan
@@ -3289,7 +3289,7 @@ class SorPart7Fix(unittest.TestCase):
                                books={("BYBIT", "SOL-USDT-PERP"): book("199.9", "200.0"), ("BINANCE", "SOL-USDT-PERP"): book("199.95", "200.05")},
                                _dispatch=dispatch or (lambda strat, opp, now, wall, primary_ioc_cap=None: sent.append((opp, primary_ioc_cap)) or SimpleNamespace(state=SimpleNamespace(value="WORKING"), terminal_outcome="", transitions=[])),
                                _sor_parent_cfg=parent_cfg or {}, _sor_room_out=False, _dispatch_stop="",
-                               wall_ns=lambda: 0, ledger=SimpleNamespace(record=lambda name, ts, **kw: recs.append((name, kw))), oms=SimpleNamespace(eligibility_policy=None, hidden_venues=None, plans=plans or {}, realism_counters=counters if counters is not None else {}))
+                               wall_ns=lambda: 0, ledger=SimpleNamespace(record=lambda name, ts, **kw: recs.append((name, kw))), oms=SimpleNamespace(eligibility_policy=None, hidden_venues=None, plans=plans or {}, live_plans=(plans or {}).values, realism_counters=counters if counters is not None else {}))
         TradingSession._sor_slice(fake, p, 700_000_000_000)                               # 700 s: 150 due, 0 filled: more than one slice behind
         return (sent, recs, fake, p) if keep else (sent, recs)
 
@@ -3890,7 +3890,7 @@ class SorPart7Fix(unittest.TestCase):
         strat = strategy("touch", quote_withdraw=True)
         strat.quote_validity = lambda *a, **k: (False, -1.0, "edge_below_threshold")
         strat.requote_target = lambda *a, **k: (100.0, "ok")
-        shim = ArbSessionStrategy(strat, ledger=None, oms=SimpleNamespace(plans=plans, parent_of_plan={"par": "sig0-P1"}, parent_child_lifetime_ns=lifetime_ns), states={}, instruments=None,
+        shim = ArbSessionStrategy(strat, ledger=None, oms=SimpleNamespace(plans=plans, live_plans=plans.values, parent_of_plan={"par": "sig0-P1"}, parent_child_lifetime_ns=lifetime_ns), states={}, instruments=None,
                                   instrument_id="X", venue_names={"bybit": "BYBIT", "binance": "BINANCE"}, view_books=lambda: {})
         book = SimpleNamespace(best_bid=100.0, best_ask=100.1)
         shim._floats = lambda books, now: {"bybit": book, "binance": book}

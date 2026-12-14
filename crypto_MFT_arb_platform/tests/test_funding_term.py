@@ -177,7 +177,7 @@ class FundingWindow(unittest.TestCase):
         strat = stream(strategy("touch", funding_window_s=30.0))
         child = ChildOrder(order_id="q1", parent_id="p", opportunity_id="o", venue="BYBIT", instrument_id="SOL-USDT-PERP", side=Side.BUY, quantity=Decimal("1"), limit_price=Decimal("100.2"),
                            state=OrderState.ACKNOWLEDGED, filled_quantity=Decimal("0"), post_only=True)
-        shim = ArbSessionStrategy(strat, ledger=None, oms=SimpleNamespace(plans={"p": SimpleNamespace(children=[child])}), states={}, instruments=None, instrument_id="X", venue_names={"bybit": "BYBIT", "binance": "BINANCE"})
+        shim = ArbSessionStrategy(strat, ledger=None, oms=SimpleNamespace(live_plans=lambda: [SimpleNamespace(children=[child])]), states={}, instruments=None, instrument_id="X", venue_names={"bybit": "BYBIT", "binance": "BINANCE"})
         self.assertEqual(shim.quotes_to_withdraw({}, int((FUND_T - 31.0) * 1e9)), [])            # before the window: nothing
         out = shim.quotes_to_withdraw({}, int((FUND_T - 30.0) * 1e9))
         self.assertEqual([(q["order_id"], q["reason"]) for q in out], [("q1", "funding_window")])
@@ -205,7 +205,7 @@ class CloseWithdrawExemption(unittest.TestCase):
                                state=OrderState.ACKNOWLEDGED, filled_quantity=Decimal("0"), post_only=True)
             plans[oid] = SimpleNamespace(children=[child], opportunity=SimpleNamespace(opportunity_id=f"o_{oid}"))
             signals[f"o_{oid}"] = SimpleNamespace(close_trigger=trigger)
-        shim = ArbSessionStrategy(strat, ledger=None, oms=SimpleNamespace(plans=plans), states={}, instruments=None, instrument_id="X", venue_names={"bybit": "BYBIT", "binance": "BINANCE"},
+        shim = ArbSessionStrategy(strat, ledger=None, oms=SimpleNamespace(plans=plans, live_plans=plans.values), states={}, instruments=None, instrument_id="X", venue_names={"bybit": "BYBIT", "binance": "BINANCE"},
                                   view_books=lambda: {})
         shim.signals.update(signals)
         return strat, shim
