@@ -1617,23 +1617,24 @@ class PerPairCloseReservation(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, f"oms.{key}"):
                 config_from_raw(raw)
 
-    def test_fill_one_save_is_off_in_every_profile_and_read_from_the_profile(self):
-        """16 Dec (owner: "Yes, saves first"), oms.fill_one_save."""
+    def test_fill_one_save_and_unsent_orders_final_are_off_in_every_profile_and_read_from_the_profile(self):
+        """16 Dec (owner: "Yes, saves first", "Yes, build it next"), oms.fill_one_save and oms.unsent_orders_final."""
         from crypto_stat_arb.config import config_from_raw, raw_config_from_profile
         from crypto_stat_arb.config_schema import unknown_keys
         from crypto_stat_arb.execution import ResidualPolicy
         from new_backtest.profiles import load_profile
         kw = dict(pair="SOLUSDT", venues=("bybit", "binance"), ticks={"bybit": 0.01, "binance": 0.01}, quantity_steps={"bybit": 0.1, "binance": 0.01}, size_base=1.0, seed=7)
-        self.assertIs(ResidualPolicy(max_residual_base=Decimal("1"), max_residual_age_ns=1).fill_one_save, False)
-        for f in sorted((Path(__file__).resolve().parents[1] / "profiles").glob("*.yaml")):
-            self.assertNotIn("fill_one_save", f.read_text(), f.name)
-        prof = load_profile("perp_perp_maker_taker_v1_20")
-        raw, _ = raw_config_from_profile(prof, **kw)
-        self.assertNotIn("fill_one_save", raw["oms"]["residual"])
-        self.assertIs(config_from_raw(raw)[0].residual_policy.fill_one_save, False)
-        raw, _ = raw_config_from_profile(dict(prof, oms={**prof["oms"], "fill_one_save": True}), **kw)
-        self.assertEqual([k for k in unknown_keys(raw) if "fill_one_save" in k], [])
-        self.assertIs(config_from_raw(raw)[0].residual_policy.fill_one_save, True)
+        for key in ("fill_one_save", "unsent_orders_final"):
+            self.assertIs(getattr(ResidualPolicy(max_residual_base=Decimal("1"), max_residual_age_ns=1), key), False)
+            for f in sorted((Path(__file__).resolve().parents[1] / "profiles").glob("*.yaml")):
+                self.assertNotIn(key, f.read_text(), f.name)
+            prof = load_profile("perp_perp_maker_taker_v1_20")
+            raw, _ = raw_config_from_profile(prof, **kw)
+            self.assertNotIn(key, raw["oms"]["residual"])
+            self.assertIs(getattr(config_from_raw(raw)[0].residual_policy, key), False)
+            raw, _ = raw_config_from_profile(dict(prof, oms={**prof["oms"], key: True}), **kw)
+            self.assertEqual([k for k in unknown_keys(raw) if key in k], [])
+            self.assertIs(getattr(config_from_raw(raw)[0].residual_policy, key), True)
 
 
 class HedgeDustCarry(Scenario):

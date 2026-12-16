@@ -1953,3 +1953,262 @@ class ParentResumeAfterRestartTests(unittest.TestCase):
         for f in sorted((root / "profiles").glob("*.yaml")):
             doc = yaml.safe_load(f.read_text()) or {}
             self.assertNotIn("resume_after_restart", dict((doc.get("sor") or {}) if isinstance(doc, dict) else {}), f.name)
+
+
+class RefusedOpeningQuote16Dec(unittest.TestCase):
+    """16 Dec (owner: "Yes, build it next"), oms.unsent_orders_final (OFF): an arbitrage plan refused before anything was sent left its maker order CREATED, the strategy counted it as its one live opening quote,
+    and the session never quoted again. On, the order ends REJECTED ("not sent: ..."). Every way a plan can be refused before the send is here (the callers of _close_without_exposure)."""
+
+    def build(self, on, *, path=None, one_save=False, bybit=("ack",) * 9, **oms_kw):
+        from crypto_stat_arb.execution import ResidualPolicy
+        inst = _ft_instruments()
+        self.bybit, self.binance = ScriptedVenue("BYBIT", list(bybit), price="60060"), ScriptedVenue("BINANCE", ["fill"] * 9, price="60000")
+        store = None if path is None else ParentPlanStore(path)
+        if store is not None:
+            self.addCleanup(store.close)
+        self.oms = OMS(inst, risk(), Ledger(), plan_store=store, router=StrategyDirectedRouter(inst, adapters={"BYBIT": self.bybit, "BINANCE": self.binance}),
+                       dispatch_policy=DispatchPolicy.FILL_TRIGGERED, hedge_policy=HedgePolicy(retry_limit=1),
+                       residual_policy=ResidualPolicy(max_residual_base=Decimal("0.002"), max_residual_age_ns=5 * 10**9, unsent_orders_final=on, fill_one_save=one_save, lot_residual_alarm_blocks=True,
+                                                      hold_new_risk_on_breach=True), **oms_kw)
+        return self.oms
+
+    def live(self):
+        """What the strategy sees: (open size pending per venue, resting closing size, number of live opening quotes)."""
+        from types import SimpleNamespace
+        from crypto_stat_arb.strategies.arb_strategy import ArbSessionStrategy
+        shim = ArbSessionStrategy.__new__(ArbSessionStrategy)
+        shim.oms, shim._feed_name = self.oms, {"BYBIT": "bybit", "BINANCE": "binance"}
+        shim.strategy = SimpleNamespace(config=SimpleNamespace(close_reservation=False))
+        pending, makers = shim.pending_and_live_makers()
+        return dict(pending.sells), dict(pending.closing), makers
+
+    def quote(self, oid, **kw):
+        return self.oms.execute(_ft_opportunity(oid), _ft_books(), maker_venue="BYBIT", **kw)
+
+    def refuse_next(self, why="max legging exposure exceeded"):
+        real = self.oms.risk.reserve
+
+        def reserve(*a, **k):
+            self.oms.risk.reserve = real
+            raise ValueError(why)
+        self.oms.risk.reserve = reserve
+
+    # every way in -----------------------------------------------------------------------------------------------------------------------------------------------------------------------
+    def ways(self):
+        from types import SimpleNamespace
+        from crypto_stat_arb.hedge_lifecycle import HedgeState
+        from crypto_stat_arb.risk import PreTradeDecision
+        oms = lambda: self.oms
+
+        def observer(**kw):
+            base = dict(pairing=lambda: None, admit=lambda *a: None, plan_opened=lambda *a: None, plan_closed=lambda *a: None)
+            real, oms().observer = oms().observer, SimpleNamespace(**{**base, **kw})
+            return lambda: setattr(oms(), "observer", real)
+
+        def put(name, value, clear):
+            setattr(oms(), name, value)
+            return lambda: setattr(oms(), name, clear)
+
+        def unknown():
+            oms().hedge_chains["other"] = {"c": SimpleNamespace(chain_id="c", state=HedgeState.UNKNOWN)}
+            oms()._live_chain_plans = lambda: ["other"]                                   # its plan is not built here, and the running totals look for it
+            return lambda: (oms().__dict__.pop("_live_chain_plans"), oms().hedge_chains.pop("other"))
+
+        def restart():
+            oms().hold_new_risk_until_restart_reconciled()
+            return lambda: setattr(oms(), "restart_reconcile_gate", False)
+
+        def once():
+            self.refuse_next()
+            return lambda: None
+
+        def ineligible():
+            policy = SimpleNamespace(evaluate=lambda *a, **k: SimpleNamespace(reasons=("book_stale",), fingerprint=""))
+            return put("eligibility_policy", policy, None)
+
+        def pretrade():
+            real = oms().risk.validate_pretrade
+            refused = SimpleNamespace(decision=PreTradeDecision.REJECTED, to_dict=dict, validation_id="v", failures=(SimpleNamespace(code="LIVE_DATA_AGE"),))
+            oms().risk.validate_pretrade = lambda **k: refused
+            return lambda: setattr(oms().risk, "validate_pretrade", real)
+        return {"restart_reconciliation_pending": restart, "residual_breach_hold": lambda: put("_residual_breach_since", {"x": 1}, {}), "hedge_unknown_block": unknown,
+                "unwind_exhausted_alarm": lambda: put("unwind_exhausted_alarms", {"x": {}}, {}), "lot_residual_alarm": lambda: put("lot_residual_alarm", {"lot": "0", "venue": "BYBIT", "ts_ns": 1}, None),
+                "book_stale": ineligible, "LIVE_DATA_AGE": pretrade, "layer says no": lambda: observer(admit=lambda *a: "layer says no"), "max legging exposure exceeded": once,
+                "layer says no, late": lambda: observer(plan_opened=lambda *a: "layer says no, late")}
+
+    def test_every_refusal_before_the_send_stopped_the_quoting_and_with_the_switch_none_does(self):
+        from crypto_stat_arb.models import OrderState
+        for on in (False, True):
+            self.build(on)
+            for why in self.ways():
+                with self.subTest(on=on, why=why):
+                    self.build(on)
+                    undo = self.ways()[why]()
+                    plan = self.quote("opp-1")
+                    undo()
+                    (maker,) = plan.children
+                    self.assertEqual((plan.state, plan.terminal_outcome, self.bybit.submits), (PlanState.CLOSED, "REJECTED", []))
+                    self.assertTrue(any(why in str(x["reason"]) for x in plan.transitions), plan.transitions)
+                    rows = [e for e in self.oms.ledger.events if e["event_type"] == "ORDER_NOT_SENT_REJECTED"]
+                    if not on:
+                        self.assertEqual((maker.state, maker.reject_reason, rows, maker.never_sent), (OrderState.CREATED, None, [], False))
+                        self.assertEqual(self.live(), ({"bybit": 0.01}, {}, 1))                          # a quote that does not exist, for the rest of the session
+                        continue
+                    self.assertEqual((maker.state, maker.never_sent, [r["order_id"] for r in rows]), (OrderState.REJECTED, True, [maker.order_id]))
+                    self.assertTrue(maker.reject_reason.startswith("not sent: ") and why in maker.reject_reason, maker.reject_reason)
+                    self.assertEqual(self.live(), ({}, {}, 0))
+                    self.quote("opp-2")
+                    self.assertEqual((len(self.bybit.submits), self.live()), (1, ({"bybit": 0.01}, {}, 1)))      # the next one goes out, and it counts
+
+    def test_the_callers_are_the_ones_tested_here(self):
+        """A new way to refuse a plan before the send must be added above."""
+        source = (Path(__file__).resolve().parents[1] / "src" / "crypto_stat_arb" / "oms.py").read_text()
+        self.assertEqual(source.count("return self._close_without_exposure("), len(self.ways()) + 1)           # + 1: a closing quote with nothing to close (below)
+
+    def test_several_refusals_in_a_row(self):
+        self.build(True)
+        for i in range(5):
+            self.refuse_next()
+            self.quote(f"opp-{i}")
+            self.assertEqual(self.live(), ({}, {}, 0))
+        self.quote("opp-9")
+        self.assertEqual((len(self.bybit.submits), self.live()[2]), (1, 1))
+
+    def test_a_closing_quote_refused(self):
+        """Order by order as before: it never counted as an opening quote. What changes with the switch: its size no longer stays taken off what may be closed (with arb.close_reservation, as in v1_20, the strategy
+        does not read that number)."""
+        for on in (False, True):
+            with self.subTest(on=on):
+                self.build(on)
+                self.refuse_next()
+                plan = self.quote("close-1", close_pair=True)
+                self.assertEqual((plan.state, self.bybit.submits), (PlanState.CLOSED, []))
+                self.assertEqual(self.live(), ({}, {} if on else {"bybit": 0.01}, 0))
+                self.quote("opp-2")
+                self.assertEqual((len(self.bybit.submits), self.live()[2]), (1, 1))
+                self.build(on)
+                self.oms.close_reservation = True
+                plan = self.quote("close-2", close_pair=True)                             # no pair to close
+                self.assertEqual((plan.state, self.bybit.submits, self.live()[2]), (PlanState.CLOSED, [], 0))
+
+    def test_an_order_that_was_sent_is_never_touched(self):
+        from crypto_stat_arb.models import OrderState
+
+        class Lost(ScriptedVenue):
+            def handle(self, req, book):
+                self.submits.append(req)
+                raise ConnectionError("no answer")
+        for name, script in (("acknowledged", ["ack"]), ("no answer", None), ("refused by the venue", [("reject", "post only would take")])):
+            with self.subTest(name):
+                self.build(True, bybit=script or ("ack",))
+                if script is None:
+                    self.bybit = self.oms.router.adapters["BYBIT"] = Lost("BYBIT", [])
+                if script is None:
+                    with self.assertRaises(ConnectionError):
+                        self.quote("opp-1")
+                    plan = next(iter(self.oms.plans.values()))
+                else:
+                    plan = self.quote("opp-1")
+                (maker,) = [o for o in plan.children if o.order_role == "PRIMARY"]
+                before = (maker.state, maker.reject_reason)
+                self.assertEqual(len(self.bybit.submits), 1)
+                self.assertEqual(maker.state == OrderState.CREATED, script is None)      # after a lost answer the order still reads CREATED though it may be at the venue: only the plan (DISPATCHED) tells
+                self.oms._end_unsent(plan, 99, "not sent: test")                          # asked for by name, it still refuses
+                self.assertEqual((maker.state, maker.reject_reason, maker.never_sent), (*before, False))
+                self.assertEqual([e for e in self.oms.ledger.events if e["event_type"] == "ORDER_NOT_SENT_REJECTED"], [])
+                self.assertEqual(self.live()[2], 0 if name == "refused by the venue" else 1)               # a real quote, or one that may be real, still takes the one place
+                maker.state = OrderState.CREATED                                          # even in that state: the plan was dispatched
+                maker.state_updates.clear()
+                self.oms._end_unsent(plan, 99, "not sent: test")
+                self.assertEqual(maker.state, OrderState.CREATED)
+
+    def test_after_a_restart_a_closed_plan_that_may_have_sent_is_never_touched(self):
+        """The order of a lost answer stays CREATED. Its plan says so by DISPATCHED, or by HEDGE_UNWIND (a flatten plan never has DISPATCHED); a plan with no history says nothing."""
+        from crypto_stat_arb.models import OrderState
+        S = PlanState
+        for history, touched in (((S.RISK_RESERVED, S.REJECTED, S.RECONCILED, S.CLOSED), True), ((S.REJECTED, S.RECONCILED, S.CLOSED), True),
+                                 ((S.RISK_RESERVED, S.DISPATCHED, S.REJECTED, S.RECONCILED, S.CLOSED), False), ((S.HEDGE_UNWIND, S.RECONCILED, S.CLOSED), False),
+                                 ((S.HEDGE_UNWIND, S.REJECTED, S.RECONCILED, S.CLOSED), False), ((S.RECONCILED, S.CLOSED), False), ((), False)):
+            with self.subTest([s.value for s in history]), tempfile.TemporaryDirectory() as d:
+                path = Path(d) / "oms.sqlite"
+                self.build(False, path=path)
+                self.refuse_next()
+                plan = self.quote("opp-1")
+                plan.transitions = [{"ts_ns": 1, "state": s.value, "reason": "why"} for s in history]
+                self.oms._persist(plan, 9, "PLAN_CLOSED")
+                self.oms.plan_store.close()
+                self.build(True, path=path)
+                (maker,) = next(iter(self.oms.plans.values())).children
+                self.assertEqual((maker.state, maker.never_sent), (OrderState.REJECTED if touched else OrderState.CREATED, touched))
+
+    def test_after_a_restart_also_from_a_journal_the_old_code_wrote(self):
+        from crypto_stat_arb.models import OrderState
+        for wrote_on in (False, True):
+            for one_save in (False, True):
+                for on in (False, True):
+                    with self.subTest(wrote_on=wrote_on, one_save=one_save, on=on), tempfile.TemporaryDirectory() as d:
+                        path = Path(d) / "oms.sqlite"
+                        self.build(wrote_on, path=path, one_save=one_save)
+                        self.refuse_next()
+                        refused = self.quote("opp-1").children[0].order_id
+                        sent = self.quote("opp-2").children[0].order_id
+                        self.oms.plan_store.close()
+                        self.build(on, path=path, one_save=one_save)
+                        orders = {o.order_id: o for p in self.oms.plans.values() for o in p.children}
+                        final = wrote_on or on
+                        self.assertEqual((orders[refused].state, orders[refused].never_sent), (OrderState.REJECTED if final else OrderState.CREATED, final))
+                        self.assertEqual(orders[sent].state, OrderState.ACKNOWLEDGED)             # the real quote is as it was, and takes the one place
+                        self.assertEqual(self.live()[2], 1 if final else 2)
+                        mine = [e for e in self.oms.ledger.events if e.get("order_id") == refused and e["event_type"] != "ORDER_NOT_SENT_REJECTED"]
+                        self.assertEqual(mine, [])                                                # the rebuilt books do not say it was sent
+                        if final:
+                            self.assertEqual(orders[refused].reject_reason, "not sent: max legging exposure exceeded")
+
+    def test_a_stop_at_every_save_of_a_refusal_never_leaves_a_quote_that_does_not_exist(self):
+        import sqlite3
+        from crypto_stat_arb.plan_store import VenueAccountSnapshot
+        with tempfile.TemporaryDirectory() as d:
+            path, copies = Path(d) / "oms.sqlite", []
+            self.build(True, path=path)
+            write = self.oms.plan_store._write
+
+            def writing(rows):
+                write(rows)
+                copies.append((rows[-1][2], Path(d) / f"stop{len(copies)}.sqlite"))
+                with sqlite3.connect(path) as source, sqlite3.connect(copies[-1][1]) as to:
+                    source.backup(to)
+            self.oms.plan_store._write = writing
+            self.refuse_next()
+            self.quote("opp-1")
+            self.assertGreater(len(copies), 4)
+            for kind, copy in copies:
+                with self.subTest(kind):
+                    self.build(True, path=copy)
+                    was_open = self.oms.recovered_plans
+                    plan = next(iter(self.oms.plans.values()))
+                    if was_open:                                                          # the stop came before the plan was closed: the reconciliation decides, as today
+                        continue
+                    self.assertEqual((self.live()[2], plan.children[0].never_sent), (0, True))
+            self.assertEqual(copies[-1][0], "PLAN_CLOSED")
+
+    def test_the_reports_take_it_neither_for_a_sent_order_nor_for_a_venues_refusal(self):
+        """The monitoring report is CRITICAL at the first refusal by a venue (max_order_rejects 0): our own refusal must not raise that alarm, a real one still must."""
+        from types import SimpleNamespace
+        from crypto_stat_arb.ems.layer import IntentObserver
+        from crypto_stat_arb.tca import BasicTCA
+        self.build(True, bybit=("ack", ("reject", "post only would take")))
+        self.refuse_next()
+        refused, sent = self.quote("opp-1"), self.quote("opp-2")
+        self.assertEqual(IntentObserver.orders_without_intent(SimpleNamespace(), [refused, sent]), [sent.children[0].order_id])      # no layer here: the sent one has no intent; the refused one is not listed
+
+        event = MarketEvent.from_dict({"event_type": "BOOK_SNAPSHOT", "venue": "BYBIT", "instrument_id": INSTR_FT, "exchange_ts_ns": 1, "receive_ts_ns": 1, "sequence": 1,
+                                       "bids": [["60060.00", "5"]], "asks": [["60060.10", "5"]]})
+
+        def seen():
+            snapshot = PipelineMonitor.strategy_execution_snapshot(self.oms, account_state={}, margin_status={}, kill_switch_status={})
+            tca = BasicTCA.build(oms=self.oms, events=(event,), correlation_id="c", source_path="p", source_sha256="s")
+            return snapshot["orders"]["rejects"], tca["summary"]["rejects"]
+        self.assertEqual(refused.children[0].state, OrderState.REJECTED)
+        self.assertEqual(seen(), (0, 0))
+        self.assertEqual(self.quote("opp-3").children[0].state, OrderState.REJECTED)      # this one the venue refused
+        self.assertEqual(seen(), (1, 1))
