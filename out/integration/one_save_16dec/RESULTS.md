@@ -71,7 +71,7 @@ The tests were tried against broken code: without the write before the send, 40 
 
 Six runs of 23 minutes, one after the other, on two processors, with the order journal on the real disk. Recorded market data of 3 December, stand-in venues on the same host, injected maker fills, v1_20 with the test's own lowered limits. Code: core `0aac132`, so without the later refused-quote fix. All times are from the maker fill report arriving to the hedge request leaving, queued hedges included. One run per cell, two for the gateway setup. EXPLORATORY.
 
-**Today's setup** = v1_20's way of sending. **Gateway setup** = order gateway, Bybit's stream for amended quotes, hedge first, `oms.pair_positions` and `oms.running_totals`. All of these are off in v1_20.
+**Today's setup** = v1_20's way of sending. **Gateway setup** = the order gateway (`oms.order_gateway`), hedge first and ask the venue after (`oms.stream_amended_fills` for Bybit), `oms.pair_positions` and `oms.running_totals`. All of these are off in v1_20.
 
 ### Verdict by the owner's rule: NOT MET in every setup
 
@@ -104,7 +104,7 @@ Limit: mean delay cost of at most 0.20 bps (20% of the 1.0 bps edge) in both col
 - **The saving is 9 to 10 ms per hedge**, as estimated on 14 December (9.2 ms). On the fills that both runs of a pair have, the typical fill-to-hedge time falls by 8.7, 8.6 and 10.8 ms.
 - "Our own path" holds the hedges whose fill came in a report (about 8 in 10), not those found by asking the venue.
 - Queued hedges gain more than that, because each hedge in front of them is faster too.
-- **In today's setup the path still grows during the run:** from 8 ms in the first fifth to 19 ms in the last with one save, and from 18 to 28 ms without. In the gateway setup it stays flat. Adding up all positions again at every fill causes it, and the two running sums remove it.
+- **In today's setup the path still grows during the run:** from 8 ms in the first fifth to 19 ms in the last with one save, and from 18 to 28 ms without. In the gateway setup it stays flat. These runs do not separate the cause, because the two setups differ in more than one switch. The 14 December runs do: the growth goes away when the two running sums are switched on (`../c5_14dec/HEDGE_PATH_14DEC.md`).
 
 ### Are all hedges and checks the same?
 
@@ -125,7 +125,7 @@ The slowest 5% of the hedges, mean time in ms:
 | Today's, on | 21 | 338 | 1 (0%) | 300 (89%) | 6 (2%) | 31 (9%) |
 
 - 27 of the slowest 30 in the gateway setup with one save come soon after another fill: fills in a bunch, not a slow single hedge.
-- With one save, 14% to 16% of the hedges take more than 50 ms, and they carry 35% to 39% of the cost.
+- With one save in the gateway setup, 14% to 16% of the hedges take more than 50 ms, and they carry 35% to 39% of the cost. In today's setup with one save it is 38% of the hedges and 63% of the cost.
 - **What a queued hedge waits for**, with one save: the previous hedge's answer being worked through 45% to 47%, that hedge being at the venue 29% to 32%, its answer waiting for our loop 23%.
 
 ### What would be enough (the gateway setup with one save, estimate only)
@@ -147,7 +147,7 @@ These are upper bounds: nothing else is assumed to change. **No single step is e
 - Each run has 13 or 14 full clean-ups (known since `../c5_14dec/D0_TO_D6_RESULTS.md`, D0d). Nothing else runs meanwhile. They grow from 65 ms to 0.9 to 1.0 s in 23 minutes, the same off and on.
 - **New here: the pause can cost more than its own length.** After a long one the hedge venue's order book counts as stale and is loaded again, and the hedge is held until the book is back. The two longest hedges of all runs, 2,340 and 2,117 ms, are this. Both happened in runs with one save on, one in each; in the four other runs no hedge was held for this. I read it as chance and not as an effect of the switch, for three reasons: the clean-ups are as many and as long without it; the runs without it also had fills inside long clean-ups (three in one of 842 ms, one in one of 1,020 ms), hedged after 346 to 1,040 ms; and the recorded reason for the hold is the stale order book, which the switch has no part in. Two cases are too few to prove it by counting.
 - The share of the cost is small: hedges inside a clean-up or the 3 seconds after it carry at most 5%.
-- Part of the growth comes from the test, which keeps all its own records in memory. How long the pauses get in a real session of many hours was not measured.
+- ASSUMED, not measured: part of the growth comes from the test, which keeps all its own records in memory. How long the pauses get in a real session of many hours was not measured.
 
 ### The price's own move, for context only
 
