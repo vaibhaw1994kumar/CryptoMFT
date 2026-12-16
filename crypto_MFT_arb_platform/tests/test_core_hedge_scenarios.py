@@ -1617,6 +1617,24 @@ class PerPairCloseReservation(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, f"oms.{key}"):
                 config_from_raw(raw)
 
+    def test_fill_one_save_is_off_in_every_profile_and_read_from_the_profile(self):
+        """16 Dec (owner: "Yes, saves first"), oms.fill_one_save."""
+        from crypto_stat_arb.config import config_from_raw, raw_config_from_profile
+        from crypto_stat_arb.config_schema import unknown_keys
+        from crypto_stat_arb.execution import ResidualPolicy
+        from new_backtest.profiles import load_profile
+        kw = dict(pair="SOLUSDT", venues=("bybit", "binance"), ticks={"bybit": 0.01, "binance": 0.01}, quantity_steps={"bybit": 0.1, "binance": 0.01}, size_base=1.0, seed=7)
+        self.assertIs(ResidualPolicy(max_residual_base=Decimal("1"), max_residual_age_ns=1).fill_one_save, False)
+        for f in sorted((Path(__file__).resolve().parents[1] / "profiles").glob("*.yaml")):
+            self.assertNotIn("fill_one_save", f.read_text(), f.name)
+        prof = load_profile("perp_perp_maker_taker_v1_20")
+        raw, _ = raw_config_from_profile(prof, **kw)
+        self.assertNotIn("fill_one_save", raw["oms"]["residual"])
+        self.assertIs(config_from_raw(raw)[0].residual_policy.fill_one_save, False)
+        raw, _ = raw_config_from_profile(dict(prof, oms={**prof["oms"], "fill_one_save": True}), **kw)
+        self.assertEqual([k for k in unknown_keys(raw) if "fill_one_save" in k], [])
+        self.assertIs(config_from_raw(raw)[0].residual_policy.fill_one_save, True)
+
 
 class HedgeDustCarry(Scenario):
     """Owner 16 Nov (hedge dust carry; HedgePolicy dust_carry next_hedge). Maker BUY on BYBIT at 100, hedge SELL on BINANCE at 99.0 (lot 0.001, minimum notional 5: the smallest hedge is 0.051). A hedge chunk below the

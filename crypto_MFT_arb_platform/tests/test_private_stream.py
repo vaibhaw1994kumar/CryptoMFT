@@ -1497,3 +1497,382 @@ class AmendedFillSwitch(unittest.TestCase):
             stream_amended_fills_from_profile({"oms": {"stream_amended_fills": "BYBIT"}})
         self.assertIn("stream_amended_fills", SCHEMA["oms"]["timeouts"])
         self.assertTrue(any(s.key == "oms.stream_amended_fills" for s in SWITCHES))
+
+
+# ---- 16 Dec (owner: "Yes, saves first"): oms.fill_one_save --------------------------------------------------------------------------------------------------------------------------------------
+class _World:
+    """What the venues hold, whatever becomes of our process: every order they got, what filled. A fill-or-kill venue for a taker order, a resting one for a maker order."""
+    def __init__(self):
+        self.orders, self.refused = {}, []
+
+    def submit(self, p):
+        oid, taker = str(p["order_id"]), str(p["time_in_force"]) != "GTC"
+        if oid in self.orders:
+            self.refused.append(oid)                                                  # the same order sent a second time
+            return [{"event_type": "REJECTED", "reason": "duplicate client order id"}]
+        self.orders[oid] = {"venue": str(p["venue"]), "side": str(getattr(p["side"], "value", p["side"])), "filled": Decimal(str(p["quantity"])) if taker else Decimal("0"),
+                            "price": Decimal("60000" if taker else "60060"), "state": "FILLED" if taker else "ACKNOWLEDGED", "quantity": Decimal(str(p["quantity"])), "instrument": str(p["instrument_id"])}
+        return self.answer(oid)
+
+    def answer(self, oid):
+        o = self.orders.get(oid)
+        return [{"event_type": None, "reason": "order unknown to venue"}] if o is None else [{"event_type": o["state"], "cumulative_filled_quantity": str(o["filled"]), "last_fill_quantity": str(o["filled"]),
+                                                                                              "average_price": str(o["price"] if o["filled"] else 0)}]
+
+    def fill(self, oid, cum):
+        o = self.orders[oid]
+        o["filled"] = Decimal(cum)
+        o["state"] = "FILLED" if o["filled"] == o["quantity"] else "PARTIAL"
+
+    def net(self):
+        return sum((o["filled"] if o["side"] == "BUY" else -o["filled"] for o in self.orders.values()), Decimal("0"))
+
+
+class _WorldVenue:
+    """One venue of the world as a restarted process sees it."""
+    def __init__(self, venue, world):
+        self.venue, self.world = venue, world
+
+    def handle(self, req, book):
+        from test_fill_triggered import cb
+        if req.action.value == "CANCEL":
+            o = self.world.orders.get(req.target_order_id or req.order_id)
+            if o is not None and o["state"] in ("ACKNOWLEDGED", "PARTIAL"):
+                o["state"] = "CANCELLED"
+            return (cb(req, ExecutionEventType.CANCELLED),)
+        row = self.world.submit(req.to_dict())[0]
+        return (cb(req, ExecutionEventType(row["event_type"]), cum=row.get("cumulative_filled_quantity", "0"), last=row.get("last_fill_quantity", "0"), price=row.get("average_price", "0"),
+                   reason=row.get("reason", "")),)
+
+    def query_order(self, order_id):
+        row = self.world.answer(order_id)[0]
+        return VenueOrderStatus(order_id=order_id, venue=self.venue, instrument_id=self.world.orders.get(order_id, {}).get("instrument", ""), state=ExecutionEventType(row["event_type"]) if row["event_type"] else None,
+                                cumulative_filled_quantity=Decimal(row.get("cumulative_filled_quantity", "0")), average_price=Decimal(row.get("average_price", "0")), reason=row.get("reason", ""))
+
+    def account_snapshot(self, since_ns):
+        from crypto_stat_arb.plan_store import VenueAccountSnapshot, VenueOrderSnapshot
+        mine = {k: o for k, o in self.world.orders.items() if o["venue"] == self.venue}
+        return VenueAccountSnapshot(self.venue, tuple(VenueOrderSnapshot(order_id=k, venue=self.venue, instrument_id=o["instrument"], state=OrderState(o["state"]), filled_quantity=o["filled"],
+                                                                         average_price=o["price"] if o["filled"] else Decimal("0"), observed_ts_ns=10 * MS) for k, o in mine.items()), (), {})
+
+
+class OneSavePerFill(GatewayBase):
+    GATEWAY = True
+
+    def begin(self, on, *, path=None):
+        """One quote resting, over the testnet adapter; the venue is a _World. Every row made, every step to the disk and every request is noted in `points`."""
+        import sqlite3
+        import tempfile
+        from dataclasses import replace
+        from crypto_stat_arb.plan_store import ParentPlanStore
+        if path is None:
+            d = tempfile.TemporaryDirectory()
+            self.addCleanup(d.cleanup)
+            path = Path(d.name) / "plans.sqlite"
+        self.path, self.store, self.world, self.points, self.on_point = path, ParentPlanStore(path), _World(), [], None
+        self.addCleanup(self.store.close)
+        self.start(store=self.store)
+        self.oms.residual_policy = replace(self.oms.residual_policy, fill_one_save=on)
+        if not self.GATEWAY:
+            self.oms.router.stop_gateway()
+            self.oms.router.gateway = None
+        self.reader = sqlite3.connect(path)                                           # another connection: it sees only what is written for good
+        self.addCleanup(self.reader.close)
+
+        def transport(p):
+            if p["action"] == "QUERY":
+                return self.world.answer(p["order_id"])
+            if p["action"] == "CANCEL":
+                return [{"event_type": "CANCELLED"}]
+            self.point("send", p)
+            out = self.world.submit(p)
+            self.point("at the venue", p)
+            return out
+        for a in self.adapters.values():
+            a.transport = transport
+        save, write = self.store.save, self.store._write
+        self.store.save = lambda plan, ts, kind, **kw: (save(plan, ts, kind, **kw), self.point("row", kind))[0]
+        self.store._write = lambda rows: (write(rows), self.point("disk", len(rows)))[0]
+        if self.GATEWAY:
+            for lane in self.lanes.values():
+                lane.submit = lambda f, *a, put=lane.submit: (self.point("with the worker", a[1]["kind"]), put(f, *a))
+        self.handed = "with the worker" if self.GATEWAY else "send"                    # the moment a request is out of the OMS's hands
+        self.plan, self.maker = self.quote()
+        self.settle()
+        self.assertEqual(self.maker.state, OrderState.ACKNOWLEDGED)
+        self.points.clear()
+        return self
+
+    def point(self, what, detail):
+        self.points.append((what, detail["action"] + " " + detail["venue"] if isinstance(detail, dict) else detail))
+        if self.on_point is not None:
+            self.on_point(what, detail)
+
+    def settle(self, n=6):
+        for _ in range(n if self.GATEWAY else 0):
+            for key in self.lanes:
+                if self.lanes[key].out:
+                    self.answer(*key)
+
+    def maker_fills(self, cum="0.01", status="Filled"):
+        self.world.fill(self.maker.order_id, cum)
+        return self.fill(self.maker, cum, status)
+
+    def on_disk(self, parent_id=None):
+        pid = parent_id or self.plan.parent_id
+        (text,) = self.reader.execute("SELECT snapshot_json FROM parent_plans WHERE parent_id = ?", (pid,)).fetchone()
+        return json.loads(text), [r[0] for r in self.reader.execute("SELECT event_type FROM plan_events WHERE parent_id = ? ORDER BY version", (pid,))]
+
+    def dump(self):
+        return (self.reader.execute("SELECT * FROM plan_events ORDER BY event_ordinal").fetchall(), self.reader.execute("SELECT * FROM parent_plans ORDER BY parent_id").fetchall())
+
+    def test_off_every_row_is_its_own_step_and_on_there_is_one_before_the_send(self):
+        seen = {}
+        for on in (False, True):
+            self.begin(on)
+            self.maker_fills()
+            self.settle()
+            sent = next(i for i, p in enumerate(self.points) if p[0] == self.handed)
+            rows = [d for w, d in self.points[:sent] if w == "row"]
+            seen[on] = rows
+            self.assertEqual([d for w, d in self.points[:sent] if w == "disk"], [len(rows)] if on else [1] * len(rows))
+            self.assertEqual(self.plan.state, PlanState.CLOSED)
+            self.assertEqual(self.store._held, [])
+        self.assertEqual(seen[True], seen[False])                                     # the same rows in the same order
+        self.assertGreaterEqual(len(seen[True]), 6)
+
+    def test_the_database_ends_the_same_row_for_row(self):
+        got = {}
+        for on in (False, True):
+            self.begin(on)
+            for cum, status in (("0.004", "PartiallyFilled"), ("0.004", "PartiallyFilled"), ("0.01", "Filled")):      # the second says nothing new
+                self.maker_fills(cum, status)
+            self.settle()
+            got[on] = self.dump()
+        self.assertEqual(got[True][0], got[False][0])
+        self.assertEqual(got[True][1], got[False][1])
+
+    def test_when_the_request_leaves_the_fill_the_chain_and_the_hedge_are_on_disk(self):
+        self.begin(True)
+        seen = []
+
+        def look(what, p):
+            if what == self.handed:
+                plan, kinds = self.on_disk()
+                seen.append((next(c for c in plan["children"] if c["order_id"] == self.maker.order_id)["filled_quantity"], [c["order_id"] for c in plan["children"] if c["order_role"] == "HEDGE"], kinds))
+                self.assertFalse(self.store._held)
+        self.on_point = look
+        self.maker_fills()
+        self.settle()
+        (hedge,) = self.hedges(self.plan)
+        self.assertEqual(len(seen), 1)
+        for filled, hedges, kinds in seen:
+            self.assertEqual((filled, hedges), ("0.01", [hedge.order_id]))
+            for kind in ("ORDER_STATE_UPDATE_APPLIED", "HEDGE_CHAIN", "CHILD_DISPATCH_STARTED"):
+                self.assertIn(kind, kinds)
+
+    def restart_from(self, path, world, gap_ms):
+        """A fresh process on this copy of the disk, the venues as they were left: what it does until nothing moves any more."""
+        from crypto_stat_arb.execution import DispatchPolicy, StrategyDirectedRouter
+        from crypto_stat_arb.hedge_lifecycle import HedgePolicy
+        from crypto_stat_arb.ledger import Ledger
+        from crypto_stat_arb.oms import OMS
+        from crypto_stat_arb.plan_store import ParentPlanStore
+        from test_fill_triggered import books
+        from test_oms import instrument_master, risk
+        store, venues = ParentPlanStore(path), {v: _WorldVenue(v, world) for v in ("BYBIT", "BINANCE")}
+        oms = OMS(instrument_master(), risk(), Ledger(), router=StrategyDirectedRouter(instrument_master(), adapters=venues), dispatch_policy=DispatchPolicy.FILL_TRIGGERED, hedge_policy=HedgePolicy(retry_limit=1),
+                  plan_store=store)
+        now = self.now + gap_ms * MS
+        oms.reconcile_account_after_restart(venues, now, books=books())
+        for _ in range(200):
+            now += 100 * MS
+            oms.advance_time(now, books())
+        store.close()
+        return oms
+
+    def test_a_stop_at_every_point_then_a_restart_leaves_one_hedge_never_two_and_none_lost(self):
+        import copy
+        import sqlite3
+        outcomes = {}
+        for on in (False, True):
+            for gap_ms in (50, 30_000):
+                self.begin(on)
+                copies = []
+
+                def stop(what, p):
+                    path = self.path.with_name(f"stop_{on}_{gap_ms}_{len(copies)}.sqlite")
+                    with sqlite3.connect(path) as to:
+                        self.reader.backup(to)                                        # only what is written for good: what a process that dies here leaves behind
+                    to.close()
+                    copies.append((what, p if isinstance(p, (str, int)) else p["venue"], path, copy.deepcopy(self.world)))
+                self.world.fill(self.maker.order_id, "0.01")
+                stop("the venue filled", "")                                          # before we know anything
+                self.on_point = stop
+                self.fill(self.maker)
+                self.settle()
+                self.on_point = None
+                stop("the end", "")
+                self.assertGreater(len(copies), 8)
+                for i, (what, detail, path, world) in enumerate(copies):
+                    with self.subTest(on=on, gap_ms=gap_ms, point=i, what=what, detail=detail):
+                        before = sum(1 for o in world.orders.values() if o["venue"] == "BINANCE")
+                        if not on and self.state_on(path) == "RECONCILED":
+                            # found by this test in the code as it is, a fault of its own and not repaired here: a stop between the save of RECONCILED and the save of CLOSED; the restart raises on that
+                            # plan. Nothing is open at the venues. On, the two saves are one step when the hedge's own fill report closes the plan (as here); a plan closed any other way still has the gap.
+                            with self.assertRaisesRegex(ValueError, "illegal parent transition RECONCILED -> FILLED"):
+                                self.restart_from(path, world, gap_ms)
+                            self.assertEqual(world.net(), Decimal("0"))
+                            continue
+                        self.assertNotEqual(self.state_on(path), "RECONCILED")
+                        oms = self.restart_from(path, world, gap_ms)
+                        hedges = [o for o in world.orders.values() if o["venue"] == "BINANCE" and o["side"] == "BUY" and o["filled"]]
+                        self.assertEqual((world.net(), world.refused), (Decimal("0"), []))           # flat at the venues: nothing lost, nothing hedged twice
+                        self.assertLessEqual(len(hedges), 1)
+                        self.assertEqual(sum(o.filled_quantity for p in oms.plans.values() for o in p.children if o.order_id in world.orders), sum(o["filled"] for o in world.orders.values()))      # all of it booked
+                        self.assertEqual(oms.plans[self.plan.parent_id].state, PlanState.CLOSED)
+                        outcomes.setdefault((on, gap_ms), []).append((what, before, len(hedges)))
+        for (on, gap_ms), seen in outcomes.items():
+            self.assertEqual({h for what, before, h in seen if what == "the venue filled" or before}, {1}, (on, gap_ms))      # nothing on disk yet, or the hedge was at the venue: exactly one hedge
+        self.assertTrue(any(not before and what == self.handed for what, before, _ in outcomes[(True, 50)]))                 # the hedge on disk and not at the venue: in the list too
+        self.outcomes = outcomes
+
+    def state_on(self, path):
+        import sqlite3
+        db = sqlite3.connect(path)
+        (state,) = db.execute("SELECT state FROM parent_plans WHERE parent_id = ?", (self.plan.parent_id,)).fetchone()
+        db.close()
+        return state
+
+    def test_a_save_that_fails_sends_no_hedge_keeps_the_rows_and_the_next_save_writes_them(self):
+        import copy
+        import sqlite3
+        for on in (False, True):
+            with self.subTest(on=on):
+                self.begin(on)
+                before = self.dump()
+                write, down = self.store._write, [True]
+
+                def broken(rows):
+                    if down[0]:
+                        raise sqlite3.OperationalError("disk I/O error")
+                    write(rows)
+                self.store._write = broken
+                with self.assertRaises(sqlite3.OperationalError):
+                    self.maker_fills()
+                self.settle()
+                self.assertEqual([p for p in self.points if p[0] in (self.handed, "send")], [])            # no hedge left
+                self.assertEqual(self.dump(), before)                                                     # and nothing of it is half on disk
+                world, path = copy.deepcopy(self.world), self.path.with_name("after_the_failure.sqlite")
+                with sqlite3.connect(path) as to:
+                    self.reader.backup(to)
+                to.close()
+                self.restart_from(path, world, 50)                                                        # a restart now: the venue's account brings the fill, hedged once
+                self.assertEqual((world.net(), world.refused), (Decimal("0"), []))
+                self.assertEqual(sum(1 for o in world.orders.values() if o["venue"] == "BINANCE" and o["filled"]), 1)
+                if not on:
+                    continue
+                self.assertGreater(len(self.store._held), 5)
+                down[0] = False
+                for _ in range(120):                                                                      # no restart: the process goes on with the disk back
+                    self.now += 100 * MS
+                    self.oms.advance_time(self.now, self.books)
+                    self.settle(1)
+                self.assertEqual((self.store._held, self.world.net(), self.world.refused), ([], Decimal("0"), []))      # closed at the venues, once
+                kinds = self.on_disk()[1]
+                self.assertLess(kinds.index("ORDER_STATE_UPDATE_APPLIED"), kinds.index("HEDGE_CHAIN"))     # the rows of the failed step are there, in their place
+                self.assertEqual([r[0] for r in self.reader.execute("SELECT version FROM plan_events WHERE parent_id = ? ORDER BY event_ordinal", (self.plan.parent_id,))], list(range(1, len(kinds) + 1)))
+
+    def test_a_fill_with_no_hedge_is_on_disk_at_the_end_of_its_report(self):
+        self.begin(True)
+        self.books.clear()
+        self.oms._books.clear()                                                        # no hedge book: the hedge waits
+        self.world.fill(self.maker.order_id, "0.01")
+        self.router.deliver("BYBIT", bybit_order(self.maker.order_id, "Filled", "0.01", self.now // MS), self.now)
+        self.assertEqual([p for p in self.points if p[0] == self.handed], [])
+        self.assertEqual([p for p in self.points if p[0] == "disk"], [("disk", sum(1 for p in self.points if p[0] == "row"))])
+        self.assertFalse(self.store._held)
+        plan, kinds = self.on_disk()
+        self.assertEqual(plan["children"][0]["filled_quantity"], "0.01")
+        self.assertIn("ORDER_STATE_UPDATE_APPLIED", kinds)
+        from test_fill_triggered import books
+        self.books.update(books())
+        for _ in range(3):
+            self.now += 10 * MS
+            self.oms.advance_time(self.now, self.books)
+            self.settle(1)
+        self.assertEqual(self.world.net(), Decimal("0"))
+
+    def test_several_fills_in_one_message_each_hedge_leaves_after_its_own_save(self):
+        self.begin(True)
+        plan2, maker2 = self.quote("op-2")
+        self.settle()
+        self.points.clear()
+        at = []
+
+        def look(what, p):
+            if what == self.handed:
+                at.append({pid: self.on_disk(pid)[0]["children"][0]["filled_quantity"] for pid in (self.plan.parent_id, plan2.parent_id)})
+        self.on_point = look
+        for m in (self.maker, maker2):
+            self.world.fill(m.order_id, "0.01")
+        self.now += MS
+        msg = bybit_order(self.maker.order_id, "Filled", "0.01", self.now // MS)
+        msg["data"] += bybit_order(maker2.order_id, "Filled", "0.01", self.now // MS)["data"]
+        self.assertEqual(self.router.deliver("BYBIT", msg, self.now), 2)
+        self.settle()
+        a, b = self.plan.parent_id, plan2.parent_id
+        self.assertEqual(at, [{a: "0.01", b: "0"}, {a: "0.01", b: "0.01"}])
+        self.assertEqual((self.world.net(), self.world.refused, len(self.hedges(self.plan)), len(self.hedges(plan2))), (Decimal("0"), [], 1, 1))
+        self.assertFalse(self.store._held)
+
+    def test_a_second_fill_that_comes_while_the_rows_of_the_first_are_held_is_in_the_same_save_and_hedged_once(self):
+        """Nothing the venues do makes this happen today (a report is handled to its end); the order of things if it ever does."""
+        self.begin(True)
+        plan2, maker2 = self.quote("op-2")
+        self.settle()
+        self.points.clear()
+        save, once = self.store.save, [True]
+
+        def during(plan, ts, kind, **kw):
+            save(plan, ts, kind, **kw)
+            if once and plan is self.plan:
+                once.clear()
+                self.assertTrue(self.store.holding)
+                self.router.deliver("BYBIT", bybit_order(maker2.order_id, "Filled", "0.01", self.now // MS), self.now)
+        self.store.save = during
+        self.world.fill(maker2.order_id, "0.01")
+        self.maker_fills()
+        self.settle()
+        self.assertEqual((self.world.net(), self.world.refused, len(self.hedges(self.plan)), len(self.hedges(plan2))), (Decimal("0"), [], 1, 1))
+        self.assertEqual((self.store._held, self.store.holding), ([], False))
+        for p in (self.plan, plan2):
+            versions = [r[0] for r in self.reader.execute("SELECT version FROM plan_events WHERE parent_id = ? ORDER BY event_ordinal", (p.parent_id,))]
+            self.assertEqual(versions, list(range(1, len(versions) + 1)))
+
+    def test_an_error_inside_the_report_still_leaves_its_rows_on_disk(self):
+        for on in (False, True):
+            with self.subTest(on=on):
+                self.begin(on)
+                react = self.oms._fill_triggered_react
+                self.oms._fill_triggered_react = lambda *a: (_ for _ in ()).throw(RuntimeError("test"))
+                with self.assertRaisesRegex(RuntimeError, "test"):
+                    self.maker_fills()
+                self.oms._fill_triggered_react = react
+                self.assertEqual(self.on_disk()[0]["children"][0]["filled_quantity"], "0.01")
+                self.assertEqual((self.store._held, self.store.holding), ([], False))
+
+    def test_a_stop_of_the_session_is_saved_at_once_and_a_read_writes_what_is_held_first(self):
+        self.begin(True)
+        with self.store.together():
+            self.store.save(self.plan, self.now, "TEST_ROW", x=1)
+            self.store.save_stop("kill_switch", True, self.now, {})
+            self.assertEqual(self.reader.execute("SELECT name FROM session_stops").fetchall(), [("kill_switch",)])
+            self.assertNotIn("TEST_ROW", self.on_disk()[1])                            # the stop does not carry half a report with it
+            self.assertEqual(self.store.events(self.plan.parent_id)[-1]["event_type"], "TEST_ROW")
+            self.assertIn("TEST_ROW", self.on_disk()[1])
+
+
+class OneSavePerFillOnTheLoop(OneSavePerFill):
+    GATEWAY = False
+

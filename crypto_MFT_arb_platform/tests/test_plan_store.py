@@ -412,3 +412,93 @@ class P10SessionStops(unittest.TestCase):
             stops = s.load_stops()
             self.assertEqual((stops["kill_switch"]["active"], stops["kill_switch"]["payload"]["reason"], stops["breaker"]["active"], stops["breaker"]["ts_ns"]), (True, "r", False, 7))
             s.close()
+
+
+class RowsTogether16Dec(unittest.TestCase):
+    """16 Dec (owner: "Yes, saves first"), oms.fill_one_save: rows held back and written in one step."""
+
+    def setUp(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.folder = Path(d.name)
+        from dataclasses import replace
+        oms = OMS(instrument_master(), risk(), Ledger())
+        self.plans = [oms.execute(replace(opportunity(), opportunity_id=f"op-{i}"), books()) for i in range(2)]
+
+    def open(self, name):
+        s = ParentPlanStore(self.folder / name)
+        self.addCleanup(s.close)
+        return s
+
+    def written(self, store):
+        import sqlite3
+        db = sqlite3.connect(store.path)
+        out = (db.execute("SELECT * FROM plan_events ORDER BY event_ordinal").fetchall(), db.execute("SELECT * FROM parent_plans ORDER BY parent_id").fetchall())
+        db.close()
+        return out
+
+    def rows(self, store):
+        a, b = self.plans
+        return [store.save(a, 10, "ONE", x=Decimal("1.5")), store.save(b, 11, "TWO"), store.save(a, 12, "THREE", y=[1, 2]), store.save(a, 13, "FOUR")]
+
+    def test_the_same_rows_versions_and_plans_as_one_at_a_time(self):
+        alone, held = self.open("alone.sqlite"), self.open("held.sqlite")
+        self.assertEqual(self.rows(alone), [1, 1, 2, 3])
+        with held.together():
+            self.assertEqual(self.rows(held), [0, 0, 0, 0])
+            self.assertEqual(self.written(held), ([], []))
+        self.assertEqual(self.written(held), self.written(alone))
+        self.assertEqual([r[2] for r in self.written(held)[0]], [1, 1, 2, 3])
+        self.assertEqual((alone.save(self.plans[0], 14, "FIVE"), held.save(self.plans[0], 14, "FIVE")), (4, 4))
+        self.assertEqual(self.written(held), self.written(alone))
+
+    def test_a_flush_inside_the_block_and_a_block_inside_a_block(self):
+        s = self.open("p.sqlite")
+        with s.together():
+            s.save(self.plans[0], 10, "ONE")
+            with s.together():
+                s.save(self.plans[0], 11, "TWO")
+            self.assertEqual((s.holding, self.written(s)[0]), (True, []))                  # only the outermost block writes
+            s.flush()
+            self.assertEqual(len(self.written(s)[0]), 2)
+            s.save(self.plans[0], 12, "THREE")
+            self.assertEqual(len(self.written(s)[0]), 2)
+        self.assertEqual([r[3] for r in self.written(s)[0]], ["ONE", "TWO", "THREE"])
+        self.assertFalse(s.holding)
+
+    def test_what_a_row_says_is_fixed_when_it_is_made(self):
+        s = self.open("p.sqlite")
+        live = {"n": 1}
+        with s.together():
+            s.save(self.plans[0], 10, "ONE", live=live)
+            live["n"] = 2
+        self.assertEqual(s.events(self.plans[0].parent_id)[0]["payload"]["live"], {"n": 1})
+
+    def test_a_step_that_fails_half_way_changes_nothing_and_the_rows_go_before_the_next_one(self):
+        import sqlite3
+        s = self.open("p.sqlite")
+        s.save(self.plans[0], 9, "ZERO")
+        before = self.written(s)
+        s.connection.execute("CREATE TEMP TRIGGER stop_it BEFORE INSERT ON plan_events WHEN NEW.event_type = 'THREE' BEGIN SELECT RAISE(ABORT, 'the disk said no'); END")
+        with self.assertRaisesRegex(sqlite3.Error, "the disk said no"):
+            with s.together():
+                self.rows(s)
+        self.assertEqual((self.written(s), len(s._held), s.holding), (before, 4, False))
+        with self.assertRaisesRegex(sqlite3.Error, "the disk said no"):
+            s.save(self.plans[1], 14, "FIVE")                                               # still broken: it says so again, nothing is lost
+        s.connection.execute("DROP TRIGGER stop_it")
+        s.save(self.plans[1], 15, "SIX")
+        self.assertEqual([(r[2], r[3]) for r in self.written(s)[0]], [(1, "ZERO"), (2, "ONE"), (1, "TWO"), (3, "THREE"), (4, "FOUR"), (2, "FIVE"), (3, "SIX")])
+        self.assertEqual(s._held, [])
+
+    def test_another_error_inside_the_block_still_writes_and_a_close_writes(self):
+        s = self.open("p.sqlite")
+        with self.assertRaisesRegex(RuntimeError, "mine"):
+            with s.together():
+                s.save(self.plans[0], 10, "ONE")
+                raise RuntimeError("mine")
+        self.assertEqual(len(self.written(s)[0]), 1)
+        with s.together():
+            s.save(self.plans[0], 11, "TWO")
+            s.close()
+        self.assertEqual([r[3] for r in self.written(s)[0]], ["ONE", "TWO"])
