@@ -372,3 +372,24 @@ closes, so balances are briefly double-counted between fill and close
   - `session_impact.json` has a `tiers` section: Tier 1 average bps and total USDT, the half-spread, and Tier 2's persistent and temporary parts, each separate;
   - when Level 3 is on, the run result and `session_pair_economics.json` carry `impact_level3`, the Level-3 state. No with-versus-without P&L difference is claimed from one run: that needs a paired run.
 - **Known limit, accepted as flagged (owner 2 Dec):** the depletion is subtracted once, for the shift's whole life. After a withheld take is released, the response is under-charged (the optimistic direction). It is not fixed.
+
+## Hedge time limit (owner, 16 Dec 2026)
+
+Owner: "set the hedge limit to 20 ms typical, 50 ms at 95%".
+
+| | Limit |
+|---|---|
+| Median | 20 ms |
+| 95% level | 50 ms |
+
+- **What is timed:** from the maker fill report arriving at our host to the hedge request leaving it, over ALL hedges, those that queued behind another request included. In `scripts/stress_feed.py` this is `fill_arrival_to_hedge_submit_ms`, group `all`. The trip to the exchange is not in it.
+- **Where:** the production host (Tokyo), with the process files on the real disk. `/tmp` is memory there, so set `TMPDIR` to a disk folder; a run with files in memory does not count.
+- **Both must hold.** There is no limit for the 99% level or the largest; report them.
+- **It is a standard for measurements, not a rule in the trading code.** No hedge is delayed, refused or cancelled because of it, and no profile carries it.
+
+Against the 14 Dec disk runs (one run each, 23 minutes, injected fills; `out/integration/c5_14dec/HEDGE_PATH_14DEC.md`):
+
+| Setup | Hedges | Median | 95% level | Result |
+|---|---|---|---|---|
+| v1_20's way of sending (all speed switches off) | 389 | 42.1 ms | 347.6 ms | NOT MET |
+| Gateway, hedge first, `pair_positions` and `running_totals` | 579 | 19.9 ms | 216.9 ms | NOT MET: the median is just inside, the 95% level is not |
