@@ -1617,19 +1617,23 @@ class PerPairCloseReservation(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, f"oms.{key}"):
                 config_from_raw(raw)
 
-    def test_fill_one_save_and_unsent_orders_final_are_off_in_every_profile_and_read_from_the_profile(self):
-        """16 Dec (owner: "Yes, saves first", "Yes, build it next"), oms.fill_one_save and oms.unsent_orders_final."""
+    def test_fill_one_save_is_off_in_every_profile_and_unsent_orders_final_on_in_v1_20_only(self):
+        """16 Dec (owner: "Yes, saves first", "Yes, build it next"), oms.fill_one_save and oms.unsent_orders_final; the second on in v1_20 ("Yes, turn it on")."""
         from crypto_stat_arb.config import config_from_raw, raw_config_from_profile
         from crypto_stat_arb.config_schema import unknown_keys
         from crypto_stat_arb.execution import ResidualPolicy
         from new_backtest.profiles import load_profile
         kw = dict(pair="SOLUSDT", venues=("bybit", "binance"), ticks={"bybit": 0.01, "binance": 0.01}, quantity_steps={"bybit": 0.1, "binance": 0.01}, size_base=1.0, seed=7)
-        for key in ("fill_one_save", "unsent_orders_final"):
+        for key, on in (("fill_one_save", False), ("unsent_orders_final", True)):
             self.assertIs(getattr(ResidualPolicy(max_residual_base=Decimal("1"), max_residual_age_ns=1), key), False)
             for f in sorted((Path(__file__).resolve().parents[1] / "profiles").glob("*.yaml")):
-                self.assertNotIn(key, f.read_text(), f.name)
+                if not (on and f.stem == "perp_perp_maker_taker_v1_20"):
+                    self.assertNotIn(key, f.read_text(), f.name)
             prof = load_profile("perp_perp_maker_taker_v1_20")
             raw, _ = raw_config_from_profile(prof, **kw)
+            self.assertEqual(raw["oms"]["residual"].get(key, False), on)
+            self.assertIs(getattr(config_from_raw(raw)[0].residual_policy, key), on)
+            raw, _ = raw_config_from_profile(load_profile("perp_perp_maker_taker_v1_21"), **kw)
             self.assertNotIn(key, raw["oms"]["residual"])
             self.assertIs(getattr(config_from_raw(raw)[0].residual_policy, key), False)
             raw, _ = raw_config_from_profile(dict(prof, oms={**prof["oms"], key: True}), **kw)
