@@ -460,7 +460,7 @@ class Ledger:
         """Rebuild accounting from durable nonterminal parent snapshots after restart."""
         for plan in sorted(plans.values(), key=lambda item: item.parent_id):
             for order in plan.children:
-                if order.state.value == "CREATED" and order.filled_quantity == 0:
+                if (order.state.value == "CREATED" and order.filled_quantity == 0) or order.never_sent:
                     continue
                 self.record_order_action(
                     action="SUBMIT", status="RECONSTRUCTED", ts_ns=ts_ns,

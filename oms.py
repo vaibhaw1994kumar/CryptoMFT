@@ -16,6 +16,7 @@ from .fees import Liquidity
 from .instruments import InstrumentMaster
 from .ledger import Ledger, _checked_total
 from .models import (
+    NOT_SENT,
     ChildOrder,
     Opportunity,
     OrderState,
@@ -185,6 +186,7 @@ ALLOWED_PLAN_TRANSITIONS = {
     PlanState.RECONCILED: {PlanState.CLOSED},
     PlanState.CLOSED: set(),
 }
+_BEFORE_DISPATCH = frozenset(s.value for s in (PlanState.CREATED, PlanState.RISK_RESERVED, PlanState.REJECTED, PlanState.RECONCILED, PlanState.CLOSED))     # all a plan refused before dispatch passes through
 
 
 class DeterministicMatcher:
@@ -605,6 +607,11 @@ class OMS:
                 for plan in self.plans.values()
             ) + 1
             self._last_execution_ts_ns = recovery_ts_ns
+            if self.residual_policy.unsent_orders_final:              # 16 Dec (OFF): closed plans written before the switch was on; an open plan is left to the reconciliation
+                for plan in self.plans.values():
+                    refused = next((str(t["reason"]) for t in plan.transitions if t["state"] == PlanState.REJECTED.value), None)
+                    if plan.state == PlanState.CLOSED and refused is not None and plan.parent_id not in self._quote_plans:
+                        self._end_unsent(plan, recovery_ts_ns, NOT_SENT + refused)
             self.ledger.rebuild_from_plans(self.plans, recovery_ts_ns)
             for plan in self.plans.values():
                 for order in plan.children:
@@ -798,16 +805,25 @@ class OMS:
     ) -> ParentPlan:
         if plan.parent_id in self._quote_plans:
             # 2i item 4 (owner 17 Nov; MM C2): a quote or exit refused before anything was sent ends with its child REJECTED, not CREATED: a CREATED child counts as live, and an exit's UNWIND child
-            # locked base for the rest of the session (from 04:35 UTC every ask of the MM day was refused). Quote-book plans only: an arb plan's children are unchanged (v1_9 identity).
-            for order in plan.children:
-                if order.state == OrderState.CREATED:
-                    order.state = OrderState.REJECTED
-                    self._pair_touch(plan.parent_id)
-                    order.reject_reason = reason
-                    self.ledger.record("ORDER_NOT_SENT_REJECTED", ts_ns, parent_id=plan.parent_id, order_id=order.order_id, venue=order.venue, order_role=order.order_role, reason=reason)
+            # locked base for the rest of the session (from 04:35 UTC every ask of the MM day was refused). An arb plan's children: only with oms.unsent_orders_final (v1_9 identity).
+            self._end_unsent(plan, ts_ns, reason)
+        elif self.residual_policy.unsent_orders_final:                # 16 Dec (OFF): a refused opening quote counted as the one live quote and the session never quoted again
+            self._end_unsent(plan, ts_ns, NOT_SENT + reason)
         self._transition(plan, outcome, ts_ns, reason)
         plan.terminal_outcome = outcome.value
         return self._release_and_close(plan, ts_ns)
+
+    def _end_unsent(self, plan: ParentPlan, ts_ns: int, reason: str) -> None:
+        """REJECTED for the orders of a plan that was refused before dispatch: its whole history must say so. An order that left CREATED or has any report, or a plan that was ever in another state (DISPATCHED,
+        or HEDGE_UNWIND, where a flatten plan starts), may have been sent: not touched."""
+        if any(row["state"] not in _BEFORE_DISPATCH for row in plan.transitions):
+            return
+        for order in plan.children:
+            if order.state == OrderState.CREATED and not order.state_updates and not order.filled_quantity:
+                order.state = OrderState.REJECTED
+                self._pair_touch(plan.parent_id)
+                order.reject_reason = reason
+                self.ledger.record("ORDER_NOT_SENT_REJECTED", ts_ns, parent_id=plan.parent_id, order_id=order.order_id, venue=order.venue, order_role=order.order_role, reason=reason)
 
     def cancel_quotes_for_shutdown(self, reason: str, now_ns: int) -> int:
         """Owner 23 Nov (fix b): a live session that stops cancels every resting POST-ONLY quote (opening and closing), through the same cancel sweep as the kill switch; hedges and unwinds in flight

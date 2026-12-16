@@ -93,7 +93,7 @@ class BasicTCA:
                 key = (order.venue, order.instrument_id, order_type)
                 stats = groups[key]
                 stats["orders"] += 1
-                stats["rejects"] += int(order.state.value == "REJECTED")
+                stats["rejects"] += int(order.state.value == "REJECTED" and not order.never_sent)
                 stats["cancels"] += int(order.state.value == "CANCELLED")
                 stats["partials"] += int(order.state.value == "PARTIAL")
                 stats["timeouts"] += int(order.state.value == "TIMED_OUT")

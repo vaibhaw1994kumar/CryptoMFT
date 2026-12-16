@@ -1540,7 +1540,7 @@ class IntentObserver:
 
     def orders_without_intent(self, plans) -> list[str]:
         """E0 step (e): orders that were sent (state beyond CREATED) without an intent id. Must be empty."""
-        return [o.order_id for plan in plans for o in plan.children if not o.intent_id and o.state.value != "CREATED"]
+        return [o.order_id for plan in plans for o in plan.children if not o.intent_id and o.state.value != "CREATED" and not getattr(o, "never_sent", False)]
 
     def report(self, plans=None) -> dict:
         if plans is not None:

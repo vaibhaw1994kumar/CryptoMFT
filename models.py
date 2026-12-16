@@ -272,6 +272,9 @@ class Opportunity:
     eligibility_fingerprint: str = ""
 
 
+NOT_SENT = "not sent: "                # 16 Dec (oms.unsent_orders_final): how the refusal reason of an order starts that was ended before it was ever sent
+
+
 @dataclass(slots=True)
 class ChildOrder:
     order_id: str
@@ -304,6 +307,11 @@ class ChildOrder:
     intent_id: str = ""          # E0 step (e): the execution-layer intent this order belongs to, set before the order is first sent ("" = no layer, or never sent); not persisted by the plan store yet
     replaces_order_id: str = ""  # owner 12 Nov (amend): set on the replacement order of an amend: the order it replaces (lineage); "" on every order that is not one
     amend_to_price: Decimal | None = None      # owner 12 Nov (amend): set on the OLD order while an amend of it is pending: the price asked for (not yet effective)
+
+    @property
+    def never_sent(self) -> bool:
+        """Ended by us before it was handed to any venue (oms.unsent_orders_final): its REJECTED is our own refusal, not a venue's."""
+        return self.state == OrderState.REJECTED and not self.state_updates and (self.reject_reason or "").startswith(NOT_SENT)
 
 
 @dataclass(slots=True)

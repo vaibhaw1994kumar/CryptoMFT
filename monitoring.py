@@ -333,7 +333,7 @@ class PipelineMonitor:
                 "total": len(children),
                 "states": dict(sorted(state_counts.items())),
                 "fills": state_counts.get("FILLED", 0),
-                "rejects": state_counts.get("REJECTED", 0),
+                "rejects": state_counts.get("REJECTED", 0) - sum(order.never_sent for order in children),      # a venue's refusals; never_sent = our own, before the send (oms.unsent_orders_final)
                 "cancels": state_counts.get("CANCELLED", 0),
             },
             "residual": residual,

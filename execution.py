@@ -109,6 +109,9 @@ class ResidualPolicy:
     # 16 Dec (owner: "Yes, saves first"; hedge path proposal 1): a report with a fill and everything it leads to write their rows of the plan store in one step to the disk before an order leaves, and the rest in
     # one at the end of the report, instead of one step per row. The same rows in the same order. A save that fails stops the order, as today. False (default) = one step per row.
     fill_one_save: bool = False
+    # 16 Dec (owner: "Yes, build it next"; one refused opening quote stopped a session): an arbitrage plan refused before anything was sent ends with its orders REJECTED ("not sent: ..."), also when such a closed
+    # plan is loaded from the journal after a restart. False (default) = they stay CREATED, and the strategy counts them as live quotes for the rest of the session.
+    unsent_orders_final: bool = False
     # Build instructions of 7 Dec, Step 1e (the 7 Dec code-gap review: the hedge clock started at local receipt): a hedge chain's deadline clock and the plan's residual clock start at the
     # venue's execution time of the maker fill when the order update carries one earlier than its receipt, else at local receipt; HEDGE_CHAIN_OPENED says which. False (default) = local receipt.
     clock_from_venue_time: bool = False
