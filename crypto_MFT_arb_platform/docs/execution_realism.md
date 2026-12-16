@@ -373,23 +373,40 @@ closes, so balances are briefly double-counted between fill and close
   - when Level 3 is on, the run result and `session_pair_economics.json` carry `impact_level3`, the Level-3 state. No with-versus-without P&L difference is claimed from one run: that needs a paired run.
 - **Known limit, accepted as flagged (owner 2 Dec):** the depletion is subtracted once, for the shift's whole life. After a withheld take is released, the response is under-charged (the optimistic direction). It is not fixed.
 
-## Hedge time limit (owner, 16 Dec 2026)
+## Hedge speed: judged by cost (owner, 16 Dec 2026)
 
-Owner: "set the hedge limit to 20 ms typical, 50 ms at 95%".
+Owner: "yes, judge by cost, keep 20/50 ms as health check". This replaces the fixed limit of the same day ("set the hedge limit to 20 ms typical, 50 ms at 95%") as the pass rule: a fixed number of milliseconds costs little in a quiet market and much in a fast one.
 
-| | Limit |
-|---|---|
-| Median | 20 ms |
-| 95% level | 50 ms |
+**It is a standard for tests, not a rule in the trading code.** After a fill the hedge always goes out, however late. No hedge is delayed, refused or cancelled because of anything here, and no profile carries it.
 
-- **What is timed:** from the maker fill report arriving at our host to the hedge request leaving it, over ALL hedges, those that queued behind another request included. In `scripts/stress_feed.py` this is `fill_arrival_to_hedge_submit_ms`, group `all`. The trip to the exchange is not in it.
+### Pass rule: what the delay costs
+
+**The mean delay cost of all hedges is at most 20% of the expected net edge.** 20% is the owner's starting point and may be changed.
+
+- **Delay:** from the maker fill report arriving at our host to the hedge request leaving it, hedges that queued behind another request included (`fill_arrival_to_hedge_submit_ms`, group `all`, in `scripts/stress_feed.py`). The trip to the exchange is not in it.
+- **Delay cost of one hedge:** how far the hedge venue's price on the hedge side moved against us over that delay, in bps. A move in our favour counts as negative. Fees, the walk through the book and the trip to the exchange are separate costs and are not in it.
+- **Expected net edge:** the one the trades were planned with. A speed test with a made-up edge uses the candidate profile's smallest accepted edge instead (`arb.min_net_edge_bps`, 1.0 bps in v1_20), so its limit is 0.20 bps.
+- **Until the cost is measured hedge by hedge,** it is estimated: each hedge's delay is read on the table below, straight lines between the points. Both columns are reported, and both must be inside the limit. The estimate does not know that slow hedges tend to come in fast markets, so it is more likely too low than too high.
 - **Where:** the production host (Tokyo), with the process files on the real disk. `/tmp` is memory there, so set `TMPDIR` to a disk folder; a run with files in memory does not count.
-- **Both must hold.** There is no limit for the 99% level or the largest; report them.
-- **It is a standard for measurements, not a rule in the trading code.** No hedge is delayed, refused or cancelled because of it, and no profile carries it.
 
-Against the 14 Dec disk runs (one run each, 23 minutes, injected fills; `out/integration/c5_14dec/HEDGE_PATH_14DEC.md`):
+Mean move of the Binance price against the hedge after a Bybit trade, in bps:
 
-| Setup | Hedges | Median | 95% level | Result |
-|---|---|---|---|---|
-| v1_20's way of sending (all speed switches off) | 389 | 42.1 ms | 347.6 ms | NOT MET |
-| Gateway, hedge first, `pair_positions` and `running_totals` | 579 | 19.9 ms | 216.9 ms | NOT MET: the median is just inside, the 95% level is not |
+| Delay, ms | 5 | 10 | 20 | 42 | 84 | 200 | 350 | 500 | 1000 and more |
+|---|---|---|---|---|---|---|---|---|---|
+| After any Bybit trade (216,592) | 0.061 | 0.109 | 0.177 | 0.286 | 0.405 | 0.620 | 0.742 | 0.796 | 0.843 |
+| After 50 SOL or more (44,787) | 0.108 | 0.194 | 0.312 | 0.487 | 0.664 | 0.951 | 1.097 | 1.158 | 1.230 |
+
+EXPLORATORY: 12.3 hours of one day (3 Dec 2026), public trades and not our own fills, last traded price on the hedge side by exchange time, counted from 10 ms after the Bybit trade. Other days will give other figures.
+
+### Health check: 20 ms typical, 50 ms at the 95% level
+
+Same delay, same host, all hedges. It shows at once when a change makes us slower. It is reported as inside or outside and does not decide pass or fail.
+
+### The 14 Dec disk runs
+
+One run each, 23 minutes, injected fills (`out/integration/c5_14dec/HEDGE_PATH_14DEC.md`). Cost estimated from the table, against the limit of 0.20 bps:
+
+| Setup | Hedges | Mean cost, any trade | Mean cost, 50 SOL or more | Pass rule | Median / 95% level | Health check |
+|---|---|---|---|---|---|---|
+| v1_20's way of sending (all speed switches off) | 389 | 0.35 bps | 0.57 bps | NOT MET | 42.1 / 347.6 ms | outside |
+| Gateway, hedge first, `pair_positions` and `running_totals` | 579 | 0.25 bps | 0.41 bps | NOT MET | 19.9 / 216.9 ms | median inside, 95% level outside |
