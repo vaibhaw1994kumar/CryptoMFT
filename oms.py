@@ -704,6 +704,11 @@ class OMS:
         if self.plan_store is not None:
             self.plan_store.save(plan, ts_ns, event_type, **payload)
 
+    def _save_held(self) -> None:
+        """16 Dec (oms.fill_one_save): the rows held back so far go to the disk before a request is handed to the router. Nothing is held with the switch off. A failed save raises: nothing is sent."""
+        if self.plan_store is not None:
+            self.plan_store.flush()
+
     def _record_order_action(
         self,
         plan: ParentPlan,
@@ -882,6 +887,7 @@ class OMS:
                         time_in_force=TimeInForce.GTC,
                         created_ts_ns=now_ns,
                     )
+                    self._save_held()
                     try:
                         callbacks = self.router.route(request)
                     except Exception as exc:
@@ -944,6 +950,7 @@ class OMS:
         """Common EMS entry point used unchanged by backtest and paper adapters."""
         if self.order_owner_guard is not None:
             self.order_owner_guard()
+        self._save_held()
         return self.router.route(request, book)
 
     def route_strategy_order(
@@ -953,6 +960,7 @@ class OMS:
     ) -> RoutingResult:
         if self.order_owner_guard is not None:
             self.order_owner_guard()
+        self._save_held()
         return self.router.route_controlled(instruction, books)
 
     def write_execution_trace(self, path: Path) -> dict[str, object]:
@@ -2512,6 +2520,7 @@ class OMS:
         """Release due EMS work, converge delivered reports, close completed parents."""
         if self.order_owner_guard is not None:
             self.order_owner_guard()
+        self._save_held()
         released = self.router.process_throttled(now_ns)
         touched: set[str] = set()
         for routing in released:
@@ -3299,6 +3308,9 @@ class OMS:
 
     def ingest_order_update(self, update: CanonicalOrderUpdate) -> ParentPlan:
         """Apply adapter, private-stream, REST, or timer state through one reducer."""
+        if self.residual_policy.fill_one_save and self.plan_store is not None and not self.plan_store.holding and update.cumulative_filled_quantity > 0:
+            with self.plan_store.together():                          # 16 Dec (OFF): a report with a fill, its hedge included; _save_held writes what is held before anything is sent
+                return self.ingest_order_update(update)
         try:
             plan = self.plans[update.parent_order_id]
         except KeyError as exc:
@@ -4603,6 +4615,7 @@ class OMS:
             purpose=purpose,
             risk_class=risk_class,
         )
+        self._save_held()                                             # outside the try: a save that fails is not a send that may have happened
         try:
             routing = self.route_strategy_order(instruction, books)
         except Exception as exc:

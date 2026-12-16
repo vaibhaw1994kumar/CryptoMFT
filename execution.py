@@ -106,6 +106,9 @@ class ResidualPolicy:
     # 14 Dec (owner's D0: a session must not get slower with its age): the ledger's account sums and event counts, the risk check's exposure sums and the list of unfinished plans. recompute (default) = read every
     # event and every plan of the session at every use (today); incremental = keep them and add only what is new; check = both, and a difference stops the run (tests and replays).
     running_totals: str = "recompute"
+    # 16 Dec (owner: "Yes, saves first"; hedge path proposal 1): a report with a fill and everything it leads to write their rows of the plan store in one step to the disk before an order leaves, and the rest in
+    # one at the end of the report, instead of one step per row. The same rows in the same order. A save that fails stops the order, as today. False (default) = one step per row.
+    fill_one_save: bool = False
     # Build instructions of 7 Dec, Step 1e (the 7 Dec code-gap review: the hedge clock started at local receipt): a hedge chain's deadline clock and the plan's residual clock start at the
     # venue's execution time of the maker fill when the order update carries one earlier than its receipt, else at local receipt; HEDGE_CHAIN_OPENED says which. False (default) = local receipt.
     clock_from_venue_time: bool = False

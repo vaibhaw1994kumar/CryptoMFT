@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from decimal import Decimal
 import json
@@ -176,6 +178,37 @@ class ParentPlanStore:
             );
         """)
         self.connection.commit()
+        self._held: list[tuple[ParentPlan, int, str, str]] = []      # 16 Dec (oms.fill_one_save): rows made and not yet written; empty with the switch off
+        self._holding = 0
+        self._flush_failed = False
+
+    @contextmanager
+    def together(self) -> Iterator[None]:
+        """16 Dec (oms.fill_one_save): hold back the rows saved inside this block; `flush` writes them in one step, and the outermost block flushes at its end, after an error too (today those rows are on disk
+        by then). When the error is the flush itself, the rows stay held: the next save or flush writes them first, and `flush` comes before every send, so no order leaves ahead of them."""
+        self._holding += 1
+        try:
+            yield
+        except BaseException:
+            self._holding -= 1
+            if not self._holding and not self._flush_failed:
+                self.flush()
+            raise
+        self._holding -= 1
+        if not self._holding:
+            self.flush()
+
+    @property
+    def holding(self) -> bool:
+        return self._holding > 0
+
+    def flush(self) -> None:
+        """Write every held row in one database step (nothing held: nothing done). A failed step changes nothing in the database and keeps the rows."""
+        if not self._held:
+            return
+        self._flush_failed = True
+        self._write(self._held)
+        self._held, self._flush_failed = [], False
 
     def save(
         self,
@@ -184,17 +217,39 @@ class ParentPlanStore:
         event_type: str,
         **payload: Any,
     ) -> int:
-        snapshot = _plan_json(plan)
+        """One event of a plan and the plan's text. Returns the plan's version, or 0 for a row that is held back (its version is given when it is written)."""
         payload_json = json.dumps(
             payload, default=json_default, sort_keys=True, separators=(",", ":")
-        )
+        )                                                             # fixed here, also for a held row: the payload can carry live objects
+        row = (plan, ts_ns, event_type, payload_json)
+        if self._holding or self._held:
+            self._held.append(row)
+            if not self._holding:
+                self.flush()                                          # rows a failed flush left behind go first
+            return 0
+        return self._write([row])
+
+    def _write(self, rows: list[tuple[ParentPlan, int, str, str]]) -> int:
+        """The rows, in order, and each plan's text once, in one database step."""
+        last = {plan.parent_id: (plan, ts_ns) for plan, ts_ns, _, _ in rows}
+        snapshots = {parent_id: _plan_json(plan) for parent_id, (plan, _) in last.items()}
+        version = 0
         with self.connection:
-            current = self.connection.execute(
-                "SELECT version FROM parent_plans WHERE parent_id = ?",
-                (plan.parent_id,),
-            ).fetchone()
-            version = (int(current[0]) if current else 0) + 1
-            self.connection.execute("""
+            versions = {}
+            for parent_id in last:
+                current = self.connection.execute(
+                    "SELECT version FROM parent_plans WHERE parent_id = ?",
+                    (parent_id,),
+                ).fetchone()
+                versions[parent_id] = int(current[0]) if current else 0
+            for plan, ts_ns, event_type, payload_json in rows:
+                version = versions[plan.parent_id] = versions[plan.parent_id] + 1
+                self.connection.execute("""
+                    INSERT INTO plan_events(
+                        parent_id, version, event_type, ts_ns, payload_json
+                    ) VALUES (?, ?, ?, ?, ?)
+                """, (plan.parent_id, version, event_type, ts_ns, payload_json))
+            self.connection.executemany("""
                 INSERT INTO parent_plans(
                     parent_id, opportunity_id, state, version, updated_ts_ns,
                     snapshot_json
@@ -204,22 +259,18 @@ class ParentPlanStore:
                     version=excluded.version,
                     updated_ts_ns=excluded.updated_ts_ns,
                     snapshot_json=excluded.snapshot_json
-            """, (
-                plan.parent_id,
+            """, [(
+                parent_id,
                 plan.opportunity.opportunity_id,
                 plan.state.value,
-                version,
+                versions[parent_id],
                 ts_ns,
-                snapshot,
-            ))
-            self.connection.execute("""
-                INSERT INTO plan_events(
-                    parent_id, version, event_type, ts_ns, payload_json
-                ) VALUES (?, ?, ?, ?, ?)
-            """, (plan.parent_id, version, event_type, ts_ns, payload_json))
+                snapshots[parent_id],
+            ) for parent_id, (plan, ts_ns) in last.items()])
         return version
 
     def get(self, parent_id: str) -> ParentPlan | None:
+        self.flush()
         row = self.connection.execute(
             "SELECT snapshot_json FROM parent_plans WHERE parent_id = ?",
             (parent_id,),
@@ -227,6 +278,7 @@ class ParentPlanStore:
         return _restore_plan(row[0]) if row else None
 
     def load_nonterminal(self) -> dict[str, ParentPlan]:
+        self.flush()
         placeholders = ",".join("?" for _ in TERMINAL_PLAN_STATES)
         rows = self.connection.execute(f"""
             SELECT parent_id, snapshot_json
@@ -238,6 +290,7 @@ class ParentPlanStore:
 
     def load_all(self) -> dict[str, ParentPlan]:
         """Load the latest durable snapshot for complete account reconstruction."""
+        self.flush()
         rows = self.connection.execute("""
             SELECT parent_id, snapshot_json
             FROM parent_plans
@@ -246,6 +299,7 @@ class ParentPlanStore:
         return {parent_id: _restore_plan(snapshot) for parent_id, snapshot in rows}
 
     def events(self, parent_id: str) -> list[dict[str, Any]]:
+        self.flush()
         rows = self.connection.execute("""
             SELECT version, event_type, ts_ns, payload_json
             FROM plan_events WHERE parent_id = ? ORDER BY version
@@ -272,6 +326,7 @@ class ParentPlanStore:
         return {name: {"active": bool(active), "ts_ns": int(ts), "payload": json.loads(payload)} for name, active, ts, payload in rows}
 
     def stats_snapshot(self) -> dict[str, int | str]:
+        self.flush()
         total = self.connection.execute(
             "SELECT COUNT(*) FROM parent_plans"
         ).fetchone()[0]
@@ -290,4 +345,7 @@ class ParentPlanStore:
         }
 
     def close(self) -> None:
-        self.connection.close()
+        try:
+            self.flush()
+        finally:
+            self.connection.close()
