@@ -410,3 +410,14 @@ One run each, 23 minutes, injected fills (`out/integration/c5_14dec/HEDGE_PATH_1
 |---|---|---|---|---|---|---|
 | v1_20's way of sending (all speed switches off) | 389 | 0.35 bps | 0.57 bps | NOT MET | 42.1 / 347.6 ms | outside |
 | Gateway, hedge first, `pair_positions` and `running_totals` | 579 | 0.25 bps | 0.41 bps | NOT MET | 19.9 / 216.9 ms | median inside, 95% level outside |
+
+### The 16 Dec disk runs: one journal save before the hedge leaves
+
+`oms.fill_one_save` off against on, six runs (`out/integration/one_save_16dec/RESULTS.md`). The switch is off in every profile.
+
+| Setup | One save | Mean cost, any trade | Mean cost, 50 SOL or more | Pass rule | Median / 95% level | Health check |
+|---|---|---|---|---|---|---|
+| v1_20's way of sending | off | 0.34 bps | 0.56 bps | NOT MET | 43.4 / 291.0 ms | outside |
+| v1_20's way of sending | on | 0.30 bps | 0.48 bps | NOT MET | 31.0 / 240.6 ms | outside |
+| Gateway, hedge first and both running sums, two runs | off | 0.25 bps | 0.42 bps | NOT MET | 20.0 / 239.4 and 21.0 / 197.8 ms | median inside and outside, 95% level outside |
+| Gateway, hedge first and both running sums, two runs | on | 0.18 bps | 0.31 bps | NOT MET | 11.5 / 125.6 and 12.1 / 112.0 ms | median inside, 95% level outside |
