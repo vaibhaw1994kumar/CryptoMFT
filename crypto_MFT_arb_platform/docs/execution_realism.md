@@ -413,7 +413,7 @@ One run each, 23 minutes, injected fills (`out/integration/c5_14dec/HEDGE_PATH_1
 
 ### The 16 Dec disk runs: one journal save before the hedge leaves
 
-`oms.fill_one_save` off against on, six runs (`out/integration/one_save_16dec/RESULTS.md`). The switch is off in every profile.
+`oms.fill_one_save` off against on, six runs (`out/integration/one_save_16dec/RESULTS.md`). On in v1_20 since 17 Dec (owner: "Turn it on"), off in every other profile.
 
 | Setup | One save | Mean cost, any trade | Mean cost, 50 SOL or more | Pass rule | Median / 95% level | Health check |
 |---|---|---|---|---|---|---|

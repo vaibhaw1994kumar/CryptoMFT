@@ -1,6 +1,8 @@
 # One journal save before the hedge leaves (16 December 2026)
 
-Order: the owner, 16 December: "Yes, saves first". Proposal 1 of `../c5_14dec/HEDGE_PATH_14DEC.md` only. OFF in every profile.
+Order: the owner, 16 December: "Yes, saves first". Proposal 1 of `../c5_14dec/HEDGE_PATH_14DEC.md` only. Built OFF in every profile.
+
+**Since 17 December it is ON in v1_20**, the owner's exception to the pin: "Turn it on". See "Turned on in v1_20" below. It stays off in every other profile.
 
 ## Reuse note (written before the code)
 
@@ -27,7 +29,7 @@ Additions to the note while building: `ParentPlanStore.holding` (is anything bei
 
 ## What the switch does
 
-`oms.fill_one_save`, default false, set in no profile.
+`oms.fill_one_save`, default false. Set in v1_20 only, since 17 December.
 
 **Off:** as before. Every row is its own step to the disk; seven of them stand between a fill and its hedge.
 
@@ -160,6 +162,27 @@ Binance's last trade on the hedge side, from the fill report to the hedge leavin
 - A trace was running in all six. Two of them also timed the journal.
 - The refused-quote fix (core `bffb8b4`) is not in these runs. It acts only after a refused order.
 
+## Turned on in v1_20 (17 December, the owner: "Turn it on")
+
+An approved exception to the pin. One line in the profile, `oms.fill_one_save: true`, and a dated header line. Pin `ea702255` -> `1e91465e`. No change to the core. v1_21, v1_22 and every other profile are unchanged.
+
+**Reuse note.** EXISTS: the switch, built 16 December. CHANGE: the profile, the switch's description and the two tests that say which profile sets it. NEW: nothing.
+
+**Where it acts:** a session that keeps a plan store (paper and order sessions). A replay has none unless it is run with `--restart-at`, so v1_20's replay results do not change.
+
+**One minute at live speed with the profile itself**, not with an override of the switch. Mac, stand-in venues, injected fills, the same lowered edge and size limits as in the runs above. EXPLORATORY, mechanics only.
+
+| v1_20 | fills | hedged exactly | saves to the disk between a fill and its hedge | all checks |
+|---|---|---|---|---|
+| old (`ea702255`) | 42 | 42 | 7 | pass |
+| new (`1e91465e`) | 36 | 36 | 1 | pass |
+
+The number of fills differs because these runs use the real clock. The equal rows, off against on, are shown by the switch's own tests.
+
+**What to expect on Tokyo** is the "v1_20's way of sending" pair measured above: own processing 23 -> 13.5 ms, fill to hedge 43 -> 31 ms typical, delay cost 0.34 -> 0.30 and 0.56 -> 0.48 bps. The cost rule stays NOT MET.
+
+Gates: 36 targeted test files pass (1,992 tests), 0 fail. The v1_18 3-hour identity was not repeated: the core is the one that gave 26 of 26 (`bffb8b4`), and v1_18 is not touched. `compare_baselines.py hashes-selftest`: 15 of 15. G0 compares with the last commit, so it runs after the commit and before the push. Not run: the full test suite, G1, G3, any paper or testnet session.
+
 ## Found on the way, not repaired (outside this order)
 
 1. **A restart can fail on a plan that was just closing.** The last two saves of a finished plan are RECONCILED, then CLOSED. If the process stops between them, the restart raises `illegal parent transition RECONCILED -> FILLED` and does not get past that plan. Nothing is open at the venues at that moment. It is in the code as it is today. With the switch on, the two saves are one step when the hedge's own fill report closes the plan. A plan closed by a timer or a question still has the gap, so the switch is not the repair.
@@ -169,7 +192,7 @@ Binance's last trade on the hedge side, from the fill report to the hedge leavin
 
 - New source files: none. New classes in the source: none.
 - New functions: `plan_store.together`, `flush`, `_write`, `holding` (reasons in the note); `oms._save_held` (one line in front of every hand-over).
-- New setting: `oms.fill_one_save`, off.
+- New setting: `oms.fill_one_save`, default off; on in v1_20 only since 17 December. Turning it on added no file, class or function.
 - New tests, in existing files: `OneSavePerFill` and `OneSavePerFillOnTheLoop` with their stand-in venues `_World` and `_WorldVenue` (`test_private_stream.py`); `RowsTogether16Dec` (`test_plan_store.py`); one test in `test_core_hedge_scenarios.py`. The existing `_RestartAccountVenue` was not used because it does not remember what the venue held before the stop.
 - The Tokyo measurement added nothing to the source. Its reading scripts stay outside the repository.
 - This results file.

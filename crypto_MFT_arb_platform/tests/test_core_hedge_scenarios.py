@@ -1617,14 +1617,14 @@ class PerPairCloseReservation(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, f"oms.{key}"):
                 config_from_raw(raw)
 
-    def test_fill_one_save_is_off_in_every_profile_and_unsent_orders_final_on_in_v1_20_only(self):
-        """16 Dec (owner: "Yes, saves first", "Yes, build it next"), oms.fill_one_save and oms.unsent_orders_final; the second on in v1_20 ("Yes, turn it on")."""
+    def test_fill_one_save_and_unsent_orders_final_are_on_in_v1_20_only(self):
+        """16 Dec (owner: "Yes, saves first", "Yes, build it next"), oms.fill_one_save and oms.unsent_orders_final; both on in v1_20 (17 Dec "Turn it on"; 16 Dec "Yes, turn it on")."""
         from crypto_stat_arb.config import config_from_raw, raw_config_from_profile
         from crypto_stat_arb.config_schema import unknown_keys
         from crypto_stat_arb.execution import ResidualPolicy
         from new_backtest.profiles import load_profile
         kw = dict(pair="SOLUSDT", venues=("bybit", "binance"), ticks={"bybit": 0.01, "binance": 0.01}, quantity_steps={"bybit": 0.1, "binance": 0.01}, size_base=1.0, seed=7)
-        for key, on in (("fill_one_save", False), ("unsent_orders_final", True)):
+        for key, on in (("fill_one_save", True), ("unsent_orders_final", True)):
             self.assertIs(getattr(ResidualPolicy(max_residual_base=Decimal("1"), max_residual_age_ns=1), key), False)
             for f in sorted((Path(__file__).resolve().parents[1] / "profiles").glob("*.yaml")):
                 if not (on and f.stem == "perp_perp_maker_taker_v1_20"):
