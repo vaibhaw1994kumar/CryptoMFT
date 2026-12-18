@@ -1717,14 +1717,7 @@ class OneSavePerFill(GatewayBase):
                 for i, (what, detail, path, world) in enumerate(copies):
                     with self.subTest(on=on, gap_ms=gap_ms, point=i, what=what, detail=detail):
                         before = sum(1 for o in world.orders.values() if o["venue"] == "BINANCE")
-                        if not on and self.state_on(path) == "RECONCILED":
-                            # found by this test in the code as it is, a fault of its own and not repaired here: a stop between the save of RECONCILED and the save of CLOSED; the restart raises on that
-                            # plan. Nothing is open at the venues. On, the two saves are one step when the hedge's own fill report closes the plan (as here); a plan closed any other way still has the gap.
-                            with self.assertRaisesRegex(ValueError, "illegal parent transition RECONCILED -> FILLED"):
-                                self.restart_from(path, world, gap_ms)
-                            self.assertEqual(world.net(), Decimal("0"))
-                            continue
-                        self.assertNotEqual(self.state_on(path), "RECONCILED")
+                        self.assertNotEqual(self.state_on(path), "RECONCILED")                        # 18 Dec: RECONCILED and CLOSED are one step, also with the switch off
                         oms = self.restart_from(path, world, gap_ms)
                         hedges = [o for o in world.orders.values() if o["venue"] == "BINANCE" and o["side"] == "BUY" and o["filled"]]
                         self.assertEqual((world.net(), world.refused), (Decimal("0"), []))           # flat at the venues: nothing lost, nothing hedged twice
@@ -1744,44 +1737,302 @@ class OneSavePerFill(GatewayBase):
         db.close()
         return state
 
-    def test_a_save_that_fails_sends_no_hedge_keeps_the_rows_and_the_next_save_writes_them(self):
+    def test_a_journal_left_at_reconciled_is_closed_by_the_restart(self):
+        """18 Dec: until then a stop between the saves of RECONCILED and CLOSED left this on the disk, and the restart raised on it."""
         import copy
         import sqlite3
+        for gap_ms in (50, 30_000):
+            self.begin(False)
+            copies, save, transition = [], self.store.save, self.oms._transition
+
+            def each(plan, state, ts, *a, **kw):
+                transition(plan, state, ts, *a, **kw)
+                if state == PlanState.RECONCILED:                                     # the old way: on the disk by itself
+                    self.store.flush()
+                    path = self.path.with_name(f"reconciled_{gap_ms}.sqlite")
+                    with sqlite3.connect(path) as to:
+                        self.reader.backup(to)
+                    to.close()
+                    copies.append((path, copy.deepcopy(self.world)))
+            self.oms._transition = each
+            self.maker_fills()
+            self.settle()
+            ((path, world),) = copies
+            self.assertEqual(self.state_on(path), "RECONCILED")
+            oms = self.restart_from(path, world, gap_ms)
+            plan = oms.plans[self.plan.parent_id]
+            self.assertEqual((plan.state, self.state_on(path), world.net(), world.refused, oms.recovered_plans), (PlanState.CLOSED, "CLOSED", Decimal("0"), [], 0))
+            self.assertEqual(oms._restart_unreconciled, set())
+            self.assertFalse(any(r.active for r in oms.risk.reservations.values()))
+            self.assertEqual(sum(1 for o in world.orders.values() if o["venue"] == "BINANCE"), 1)
+            self.assertFalse(oms.risk.kill_switch)
+
+    def disk(self, fail_from=None):
+        """The disk of this session: with `fail_from` = n, every step from the n-th one on fails, until `on` is called."""
+        import sqlite3
+        write, state = self.store._write, {"n": 0, "down": fail_from is not None, "failed": 0}
+
+        def step(rows):
+            state["n"] += 1
+            if state["down"] and state["n"] >= fail_from:
+                state["failed"] += 1
+                raise sqlite3.OperationalError("disk I/O error")
+            return write(rows)
+        self.store._write = step
+        self.addCleanup(state.update, down=False)                                     # the store is closed with a working disk
+        return state
+
+    def run_for(self, ms, step_ms=100):
+        for _ in range(int(ms / step_ms)):
+            self.now += int(step_ms * MS)
+            self.oms.advance_time(self.now, self.books)
+            self.oms.enforce_residual_limits(self.now, self.books)
+            self.settle(1)
+
+    def sound(self):
+        """Flat at the venues, every order there once, the ledger and the disk say the same as the venues."""
+        self.assertEqual((self.world.net(), self.world.refused, self.store._held), (Decimal("0"), [], []))
+        for plan in self.oms.plans.values():
+            booked = {o.order_id: o.filled_quantity for o in plan.children}
+            disk, kinds = self.on_disk(plan.parent_id)
+            self.assertEqual({c["order_id"]: Decimal(c["filled_quantity"]) for c in disk["children"]}, booked)
+            for oid, filled in booked.items():
+                self.assertEqual(filled, self.world.orders.get(oid, {"filled": Decimal("0")})["filled"])
+            self.assertEqual([r[0] for r in self.reader.execute("SELECT version FROM plan_events WHERE parent_id = ? ORDER BY event_ordinal", (plan.parent_id,))], list(range(1, len(kinds) + 1)))
+        self.assertEqual(sum(self.oms.ledger.positions.values(), Decimal("0")), Decimal("0"))
+        self.assertEqual(sum(1 for e in self.oms.ledger.events if e["event_type"] == "FILL"), sum(1 for o in self.world.orders.values() if o["filled"]))
+
+    def events(self, kind):
+        return [e for e in self.oms.ledger.events if e["event_type"] == kind]
+
+    def test_a_save_that_fails_sends_no_hedge_and_the_fill_is_hedged_once_when_the_disk_is_back(self):
+        """18 Dec. The step that fails is each one in turn; the disk stays away for a moment, for seconds and for longer than the residual clock. No restart."""
+        import copy
+        import sqlite3
+        seen = set()
+        for on in (False, True):
+            for away_ms in (100, 3_000, 12_000):
+                for first in range(1, 60):
+                    self.begin(on)
+                    self.oms.hedge_policy = __import__("dataclasses").replace(self.oms.hedge_policy, retry_limit=1)
+                    disk = self.disk(first)
+                    with self.subTest(on=on, away_ms=away_ms, first=first):
+                        self.maker_fills()                                                            # nothing is raised into the stream
+                        self.settle()
+                        sent = [p for p in self.points if p[0] == self.handed]
+                        if disk["failed"] and first == 1:
+                            self.assertEqual(sent, [])
+                            world, path = copy.deepcopy(self.world), self.path.with_name("after_the_failure.sqlite")
+                            with sqlite3.connect(path) as to:
+                                self.reader.backup(to)
+                            to.close()
+                            self.restart_from(path, world, 50)                                        # a restart now: the venue's account brings the fill, hedged once
+                            self.assertEqual((world.net(), world.refused), (Decimal("0"), []))
+                            self.assertEqual(sum(1 for o in world.orders.values() if o["venue"] == "BINANCE" and o["filled"]), 1)
+                        self.assertEqual(self.oms.ledger.positions[("BYBIT", "BTC-USDT-SPOT")], Decimal("-0.01"))       # in the ledger at once, whatever the disk does
+                        before = len(self.points)
+                        self.run_for(away_ms)
+                        if disk["failed"]:
+                            self.assertEqual([p for p in self.points[before:] if p[0] == self.handed], [])              # nothing leaves while a row waits
+                            self.assertEqual((len(self.events("JOURNAL_SAVE_FAILED")), self.events("JOURNAL_SAVE_RECOVERED")), (1, []))
+                            seen.add((on, first))
+                        disk["down"] = False
+                        self.run_for(500)
+                        self.sound()
+                        self.assertEqual(len(self.events("JOURNAL_SAVE_RECOVERED")), int(bool(disk["failed"])))
+                        self.assertEqual((self.plan.state, self.oms.risk.kill_switch, self.oms.unwind_exhausted_alarms), (PlanState.CLOSED, False, {}))
+                        if away_ms < 5_000:
+                            self.assertEqual([o.order_role for o in self.plan.children if o.filled_quantity], ["PRIMARY", "HEDGE"])          # hedged, not unwound
+                    if not disk["failed"]:
+                        break                                                                         # the whole report was written before this step
+                self.assertLess(first, 59)
+        self.assertGreater(len([1 for on, _ in seen if not on]), 10)
+        self.assertGreater(len([1 for on, _ in seen if on]), 1)
+
+    def test_a_quote_caught_by_a_failed_save_is_never_sent_and_ends(self):
+        for on in (False, True):
+            for first in range(1, 60):
+                self.begin(on)
+                self.oms.residual_policy = __import__("dataclasses").replace(self.oms.residual_policy, unsent_orders_final=True)       # as v1_20
+                disk = self.disk(first)
+                with self.subTest(on=on, first=first):
+                    held = len(self.points)
+                    plan2, quote = self.quote("op-2")
+                    self.settle()
+                    at_venue = quote.order_id in self.world.orders
+                    if not at_venue:
+                        self.assertEqual([p for p in self.points[held:] if p[0] == self.handed], [])
+                        self.run_for(200, 50)
+                        self.assertEqual(quote.state, OrderState.REJECTED)
+                    disk["down"] = False
+                    self.run_for(200, 50)
+                    if not at_venue:
+                        self.assertEqual((plan2.state, plan2.residual_base, quote.filled_quantity), (PlanState.CLOSED, Decimal("0"), Decimal("0")))
+                        self.assertNotIn(quote.order_id, self.world.orders)
+                        self.assertFalse(self.oms.risk.reservations[plan2.opportunity.opportunity_id].active if plan2.opportunity.opportunity_id in self.oms.risk.reservations else False)
+                    plan3, third = self.quote("op-3")                                                 # and quoting goes on
+                    self.settle()
+                    self.assertEqual(third.state, OrderState.ACKNOWLEDGED)
+                    self.maker_fills()
+                    self.settle()
+                    self.run_for(500)
+                    self.assertEqual((self.world.net(), self.world.refused, self.store._held), (Decimal("0"), [], []))
+                if not disk["failed"]:
+                    break
+            self.assertGreater(first, 5)
+            self.assertLess(first, 59)
+
+    def test_no_new_risk_while_the_journal_is_behind(self):
+        self.begin(True)
+        disk = self.disk(1)
+        self.maker_fills()
+        plan2, quote = self.quote("op-2")
+        self.assertEqual((plan2.state, quote.state, len(self.events("NEW_RISK_HELD_JOURNAL"))), (PlanState.CLOSED, OrderState.CREATED, 1))
+        self.assertFalse(self.oms.journal_ready(self.now))
+        disk["down"] = False
+        self.run_for(300)
+        self.assertTrue(self.oms.journal_ready(self.now))
+        self.assertEqual(self.world.net(), Decimal("0"))
+
+    def test_a_cancel_asked_for_meanwhile_is_sent_afterwards(self):
+        for how in ("withdraw", "sweep"):
+            for known in (False, True):                                                              # the journal fails at the cancel itself, or is already known to be behind
+                with self.subTest(how=how, known=known):
+                    self.begin(True)
+                    plan2, other = self.quote("op-2")
+                    self.settle()
+                    disk = self.disk(1)
+                    if known:
+                        self.maker_fills()
+                    cancels = []
+                    for a in self.adapters.values():
+                        a.transport = (lambda p, t=a.transport: (cancels.append(p["target_order_id"] or p["order_id"]) if p["action"] == "CANCEL" else None, t(p))[1])
+                    self.oms._persist(plan2, self.now, "TEST_ROW")
+                    if how == "withdraw":
+                        self.assertTrue(self.oms.withdraw_quote(other.order_id, self.now, "test"))
+                    else:
+                        self.oms.activate_kill_switch(reason="test", now_ns=self.now, operator_id="t", keep_risk_reducing=True)
+                    self.settle()
+                    self.run_for(500)
+                    self.assertEqual(cancels, [])
+                    self.assertIn(other.state, (OrderState.ACKNOWLEDGED, OrderState.CANCEL_PENDING))
+                    disk["down"] = False
+                    self.run_for(500)
+                    self.assertEqual(cancels.count(other.order_id), 1)
+                    self.assertEqual(other.state, OrderState.CANCELLED)
+                    self.assertEqual((self.oms._journal_cancels, self.oms._journal_sweeps, self.store._held), ({}, [], []))
+
+    def test_an_amend_caught_by_a_failed_save_is_never_sent_and_the_old_quote_stays_the_one(self):
+        for on in (False, True):
+            for first in range(1, 30):
+                self.begin(on)
+                self.oms.amend_enabled = True
+                for status in self.oms.router.route_status.values():
+                    status.supports_replace = True
+                disk = self.disk(first)
+                with self.subTest(on=on, first=first):
+                    said = self.oms.request_amend(self.maker.order_id, Decimal("60070"), self.now)
+                    self.settle()
+                    if not disk["failed"]:
+                        break
+                    self.assertIn(said, ("REQUESTED", "REFUSED:journal_save_failed"))
+                    if [p for p in self.points if p[0] == "send"]:                                    # the request was out before this step
+                        continue
+                    self.assertEqual(self.oms.request_amend(self.maker.order_id, Decimal("60080"), self.now).split(":")[0], "REFUSED")
+                    self.run_for(300)
+                    self.assertEqual([p for p in self.points if p[0] == "send"], [])
+                    disk["down"] = False
+                    self.run_for(8_000)
+                    self.assertEqual((self.maker.state, self.oms.risk.kill_switch), (OrderState.ACKNOWLEDGED, False))
+                    self.assertEqual([o.state for o in self.plan.children[1:] if o.state not in (OrderState.REJECTED, OrderState.CANCELLED)], [])
+                    self.maker_fills()
+                    self.settle()
+                    self.run_for(500)
+                    self.sound()
+            self.assertGreater(first, 1)
+            self.assertLess(first, 29)
+
+    def test_fills_that_come_one_after_another_while_the_disk_is_away_are_all_hedged(self):
         for on in (False, True):
             with self.subTest(on=on):
                 self.begin(on)
-                before = self.dump()
-                write, down = self.store._write, [True]
+                self.oms.hedge_policy = __import__("dataclasses").replace(self.oms.hedge_policy, retry_limit=1)
+                disk = self.disk(1)
+                for cum, status in (("0.004", "PartiallyFilled"), ("0.004", "PartiallyFilled"), ("0.01", "Filled")):
+                    self.maker_fills(cum, status)
+                    self.run_for(200)
+                self.assertEqual(self.oms.ledger.positions[("BYBIT", "BTC-USDT-SPOT")], Decimal("-0.01"))
+                disk["down"] = False
+                self.run_for(1_000)
+                self.assertEqual((self.world.net(), self.world.refused, self.store._held, self.plan.state), (Decimal("0"), [], [], PlanState.CLOSED))
+                self.assertEqual(sum(o.filled_quantity for o in self.plan.children if o.order_role == "HEDGE"), Decimal("0.01"))
 
-                def broken(rows):
-                    if down[0]:
-                        raise sqlite3.OperationalError("disk I/O error")
-                    write(rows)
-                self.store._write = broken
-                with self.assertRaises(sqlite3.OperationalError):
+    def test_a_hedge_the_venue_refused_is_unwound_once_whatever_save_fails(self):
+        """The unwind waits for the disk and uses up none of its attempts meanwhile."""
+        for on in (False, True):
+            for first in range(1, 90):
+                self.begin(on)
+                real, refused = self.world.submit, []
+
+                def submit(p):
+                    if str(p["venue"]) == "BINANCE" and not refused:
+                        refused.append(p["order_id"])
+                        return [{"event_type": "REJECTED", "reason": "binance -2019: Margin is insufficient."}]
+                    return real(p)
+                self.world.submit = submit
+                disk = self.disk(first)
+                with self.subTest(on=on, first=first):
                     self.maker_fills()
-                self.settle()
-                self.assertEqual([p for p in self.points if p[0] in (self.handed, "send")], [])            # no hedge left
-                self.assertEqual(self.dump(), before)                                                     # and nothing of it is half on disk
-                world, path = copy.deepcopy(self.world), self.path.with_name("after_the_failure.sqlite")
-                with sqlite3.connect(path) as to:
-                    self.reader.backup(to)
-                to.close()
-                self.restart_from(path, world, 50)                                                        # a restart now: the venue's account brings the fill, hedged once
-                self.assertEqual((world.net(), world.refused), (Decimal("0"), []))
-                self.assertEqual(sum(1 for o in world.orders.values() if o["venue"] == "BINANCE" and o["filled"]), 1)
-                if not on:
-                    continue
-                self.assertGreater(len(self.store._held), 5)
-                down[0] = False
-                for _ in range(120):                                                                      # no restart: the process goes on with the disk back
-                    self.now += 100 * MS
-                    self.oms.advance_time(self.now, self.books)
-                    self.settle(1)
-                self.assertEqual((self.store._held, self.world.net(), self.world.refused), ([], Decimal("0"), []))      # closed at the venues, once
-                kinds = self.on_disk()[1]
-                self.assertLess(kinds.index("ORDER_STATE_UPDATE_APPLIED"), kinds.index("HEDGE_CHAIN"))     # the rows of the failed step are there, in their place
-                self.assertEqual([r[0] for r in self.reader.execute("SELECT version FROM plan_events WHERE parent_id = ? ORDER BY event_ordinal", (self.plan.parent_id,))], list(range(1, len(kinds) + 1)))
+                    self.settle()
+                    self.run_for(4_000)
+                    disk["down"] = False
+                    self.run_for(8_000)
+                    self.assertEqual((self.world.net(), self.world.refused, self.store._held, self.plan.state), (Decimal("0"), [], [], PlanState.CLOSED))
+                    self.assertEqual((self.oms.risk.kill_switch, self.oms.unwind_exhausted_alarms), (False, {}))
+                    self.assertLessEqual(self.plan.unwind_attempts, 2)
+                if not disk["failed"]:
+                    break
+            self.assertGreater(first, 2)
+            self.assertLess(first, 89)
+
+    def test_a_stop_is_latched_and_saved_when_the_disk_is_back(self):
+        import sqlite3
+        from dataclasses import replace
+        self.begin(True)
+        self.oms.residual_policy = replace(self.oms.residual_policy, persist_stops=True)
+        self.oms.ledger.extra_event_listeners.append(self.oms._save_kill_switch_state)
+        real, away = self.store.connection, [True]
+
+        class Away:
+            def __getattr__(me, name):
+                if away[0] and name in ("execute", "executemany"):
+                    raise sqlite3.OperationalError("disk I/O error")
+                return getattr(real, name)
+
+            def __enter__(me):
+                return real.__enter__()
+
+            def __exit__(me, *a):
+                return real.__exit__(*a)
+        self.store.connection = Away()
+        self.oms.activate_kill_switch(reason="test", now_ns=self.now, operator_id="t")
+        self.assertTrue(self.oms.risk.kill_switch)
+        self.assertEqual(self.reader.execute("SELECT name FROM session_stops").fetchall(), [])
+        away[0] = False
+        self.run_for(300)
+        self.assertEqual(self.reader.execute("SELECT name, active FROM session_stops").fetchall(), [("kill_switch", 1)])
+        self.assertEqual((self.store._held_stops, self.store._held), ({}, []))
+
+    def test_the_alarm_leaves_the_process(self):
+        from crypto_stat_arb.alerting import alert_record
+        self.begin(True)
+        disk = self.disk(1)
+        self.maker_fills()
+        (failed,) = self.events("JOURNAL_SAVE_FAILED")
+        self.assertIn("disk I/O error", alert_record(failed)["reason"])
+        disk["down"] = False
+        self.run_for(200)
+        self.assertIsNotNone(alert_record(self.events("JOURNAL_SAVE_RECOVERED")[0]))
 
     def test_a_fill_with_no_hedge_is_on_disk_at_the_end_of_its_report(self):
         self.begin(True)

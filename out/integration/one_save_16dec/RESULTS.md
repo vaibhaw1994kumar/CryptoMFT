@@ -185,6 +185,8 @@ Gates: 36 targeted test files pass (1,992 tests), 0 fail. The v1_18 3-hour ident
 
 ## Found on the way, not repaired (outside this order)
 
+**Both repaired on 18 December** (owner: "Yes, fix it"): `../failed_save_18dec/RESULTS.md`.
+
 1. **A restart can fail on a plan that was just closing.** The last two saves of a finished plan are RECONCILED, then CLOSED. If the process stops between them, the restart raises `illegal parent transition RECONCILED -> FILLED` and does not get past that plan. Nothing is open at the venues at that moment. It is in the code as it is today. With the switch on, the two saves are one step when the hedge's own fill report closes the plan. A plan closed by a timer or a question still has the gap, so the switch is not the repair.
 2. **After a failed save today, a process that goes on leaves the position open.** In the test, with the switch off, the fill is booked in memory, the hedge is never decided and no timer picks it up in the next 12 seconds. A restart does repair it. With the switch on, the timers closed the position in that test. Whether a live session goes on after such an error was not checked.
 

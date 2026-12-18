@@ -1805,7 +1805,7 @@ class ParentResumeAfterRestartTests(unittest.TestCase):
             cfg=SimpleNamespace(venues=("BYBIT", "BINANCE"), instrument_id="SOL-USDT-PERP",
                                 instruments=SimpleNamespace(get=lambda v, i: SimpleNamespace(quantity_step=D("0.1") if v == "BYBIT" else D("0.01")))),
             books={("BYBIT", "SOL-USDT-PERP"): bk, ("BINANCE", "SOL-USDT-PERP"): bk}, _sor_bracket_refusal=lambda venues, now: "",
-            oms=SimpleNamespace(plan_store=store, plans={}, _restart_account_problems=dict(problems or {}), parent_of_plan=obs.plan_parent),
+            oms=SimpleNamespace(plan_store=store, save_stop=getattr(store, "save_stop", None), plans={}, _restart_account_problems=dict(problems or {}), parent_of_plan=obs.plan_parent),
             ledger=SimpleNamespace(record=lambda name, ts, **kw: recs.append((name, kw))))
 
     @staticmethod
@@ -2031,7 +2031,7 @@ class RefusedOpeningQuote16Dec(unittest.TestCase):
             refused = SimpleNamespace(decision=PreTradeDecision.REJECTED, to_dict=dict, validation_id="v", failures=(SimpleNamespace(code="LIVE_DATA_AGE"),))
             oms().risk.validate_pretrade = lambda **k: refused
             return lambda: setattr(oms().risk, "validate_pretrade", real)
-        return {"restart_reconciliation_pending": restart, "residual_breach_hold": lambda: put("_residual_breach_since", {"x": 1}, {}), "hedge_unknown_block": unknown,
+        return {"journal_save_failed": lambda: put("_journal_down", {"since_ns": 0, "tried_ns": 1 << 62, "error": "x"}, None), "restart_reconciliation_pending": restart, "residual_breach_hold": lambda: put("_residual_breach_since", {"x": 1}, {}), "hedge_unknown_block": unknown,
                 "unwind_exhausted_alarm": lambda: put("unwind_exhausted_alarms", {"x": {}}, {}), "lot_residual_alarm": lambda: put("lot_residual_alarm", {"lot": "0", "venue": "BYBIT", "ts_ns": 1}, None),
                 "book_stale": ineligible, "LIVE_DATA_AGE": pretrade, "layer says no": lambda: observer(admit=lambda *a: "layer says no"), "max legging exposure exceeded": once,
                 "layer says no, late": lambda: observer(plan_opened=lambda *a: "layer says no, late")}

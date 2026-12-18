@@ -415,6 +415,8 @@ One run each, 23 minutes, injected fills (`out/integration/c5_14dec/HEDGE_PATH_1
 
 `oms.fill_one_save` off against on, six runs (`out/integration/one_save_16dec/RESULTS.md`). On in v1_20 since 17 Dec (owner: "Turn it on"), off in every other profile.
 
+A save that fails (18 Dec, `out/integration/failed_save_18dec/RESULTS.md`): the fill is booked in memory, nothing is sent until the waiting rows are on the disk, then they go first and the hedge follows. `JOURNAL_SAVE_FAILED` is the alarm; no new risk meanwhile. No switch.
+
 | Setup | One save | Mean cost, any trade | Mean cost, 50 SOL or more | Pass rule | Median / 95% level | Health check |
 |---|---|---|---|---|---|---|
 | v1_20's way of sending | off | 0.34 bps | 0.56 bps | NOT MET | 43.4 / 291.0 ms | outside |
