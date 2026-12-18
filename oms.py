@@ -5,7 +5,9 @@ import json
 from pathlib import Path
 from collections import Counter, deque
 from collections.abc import Callable, Iterable, Iterator, Mapping
+from contextlib import contextmanager
 import math
+import sqlite3
 import time
 from dataclasses import replace
 from typing import Any
@@ -558,9 +560,15 @@ class OMS:
         self._cancel_owed: dict[str, dict] = {}
         self._cancel_attempts: dict[str, int] = {}
         self.alignment_rejections = 0
+        self._journal_down: dict[str, Any] | None = None                  # 18 Dec: set while rows wait for a disk that refused them: {since_ns, tried_ns, error}
+        self._journal_cancels: dict[str, str] = {}                        # order id -> plan id, and the sweeps: cancels asked for meanwhile, sent as soon as the rows are written
+        self._journal_sweeps: list[dict[str, Any]] = []
         self.plans: dict[str, ParentPlan] = (
             self.plan_store.load_all() if self.plan_store is not None else {}
         )
+        for plan in self.plans.values():
+            if plan.state == PlanState.RECONCILED:                        # 18 Dec: the process stopped between the last two saves of a finished plan (one step since). Nothing is decided between them: it is closed
+                self._transition(plan, PlanState.CLOSED, int(plan.transitions[-1]["ts_ns"]), "restart: stopped between the last two saves of a finished plan")
         self.recovered_plans = sum(
             plan.state != PlanState.CLOSED for plan in self.plans.values()
         )
@@ -708,13 +716,80 @@ class OMS:
         event_type: str,
         **payload: object,
     ) -> None:
+        """18 Dec: a save that fails does not stop the work in the middle (a fill was then in the order and not in the ledger, and never hedged). The store keeps the row, nothing is sent while a row waits
+        (_save_held, journal_ready), no new risk is taken, and JOURNAL_SAVE_FAILED is raised."""
         if self.plan_store is not None:
-            self.plan_store.save(plan, ts_ns, event_type, **payload)
+            try:
+                self.plan_store.save(plan, ts_ns, event_type, **payload)
+            except sqlite3.Error as exc:
+                self._journal_failed(exc, ts_ns)
 
-    def _save_held(self) -> None:
-        """16 Dec (oms.fill_one_save): the rows held back so far go to the disk before a request is handed to the router. Nothing is held with the switch off. A failed save raises: nothing is sent."""
+    def save_stop(self, name: str, active: bool, ts_ns: int, payload: dict[str, Any]) -> None:
+        """A session-level stop (kill switch, breaker, parent) to the journal. 18 Dec: a failed save must not stop the stop itself; the store keeps it, like a plan's row."""
+        try:
+            self.plan_store.save_stop(name, active, ts_ns, payload)
+        except sqlite3.Error as exc:
+            self._journal_failed(exc, ts_ns)
+
+    @contextmanager
+    def _one_save(self) -> Iterator[None]:
+        """The rows made inside go to the disk in one step (ParentPlanStore.together)."""
+        if self.plan_store is None:
+            yield
+            return
+        try:
+            with self.plan_store.together():
+                yield
+        except sqlite3.Error as exc:
+            self._journal_failed(exc, self._last_execution_ts_ns)
+
+    def _save_held(self) -> bool:
+        """16 Dec (oms.fill_one_save): the rows held back so far go to the disk before a request is handed to the router. 18 Dec: False = they could not be written: nothing may be sent."""
+        if self._journal_down is not None:
+            return self.journal_ready(self._last_execution_ts_ns)
         if self.plan_store is not None:
+            try:
+                self.plan_store.flush()
+            except sqlite3.Error as exc:
+                self._journal_failed(exc, self._last_execution_ts_ns)
+                return False
+        return True
+
+    def _journal_failed(self, exc: BaseException, ts_ns: int) -> None:
+        """The order journal could not be written: the alarm, once until it works again."""
+        if self._journal_down is not None:
+            return
+        self._journal_down = {"since_ns": ts_ns, "tried_ns": ts_ns, "error": f"{type(exc).__name__}: {exc}"}
+        self.plan_store.waiting = True
+        self.realism_counters["journal_save_failures"] = self.realism_counters.get("journal_save_failures", 0) + 1
+        self.ledger.record("JOURNAL_SAVE_FAILED", ts_ns, reason=self._journal_down["error"], note="no order is sent and no new risk is taken until the rows are written")
+
+    JOURNAL_RETRY_NS = 100_000_000              # ASSUMED, the interval of the residual check: one try can block for seconds, so not at every event
+
+    def journal_ready(self, now_ns: int) -> bool:
+        """False while the order journal can't be written. Tries again every JOURNAL_RETRY_NS."""
+        if self._journal_down is None:
+            return True
+        if now_ns - self._journal_down["tried_ns"] < self.JOURNAL_RETRY_NS:
+            return False
+        self._journal_down["tried_ns"] = now_ns
+        try:
             self.plan_store.flush()
+        except sqlite3.Error:
+            return False
+        since, self._journal_down, self.plan_store.waiting = self._journal_down["since_ns"], None, False
+        self.ledger.record("JOURNAL_SAVE_RECOVERED", now_ns, down_ns=now_ns - since)
+        return True
+
+    def _send_owed_cancels(self, now_ns: int) -> None:
+        """The cancels asked for while the journal could not be written: the sweeps again, then single orders that still work."""
+        sweeps, self._journal_sweeps = self._journal_sweeps, []
+        owed, self._journal_cancels = self._journal_cancels, {}
+        for sweep in sweeps:
+            self._cancel_orders(now_ns=now_ns, **sweep)
+        for order_id, parent_id in owed.items():
+            plan = self.plans[parent_id]
+            self._cancel_working_orders(plan, [o for o in plan.children if o.order_id == order_id and o.state in LIVE_ORDER_STATES], now_ns)
 
     def _record_order_action(
         self,
@@ -903,7 +978,9 @@ class OMS:
                         time_in_force=TimeInForce.GTC,
                         created_ts_ns=now_ns,
                     )
-                    self._save_held()
+                    if not self._save_held():                             # 18 Dec: the whole sweep again once the journal can be written
+                        self._journal_sweeps.append({"reason": reason, "venue": venue, "preserve_risk_reducing": preserve_risk_reducing, "ledger_event": ledger_event, "keep": keep})
+                        return cancelled
                     try:
                         callbacks = self.router.route(request)
                     except Exception as exc:
@@ -966,7 +1043,8 @@ class OMS:
         """Common EMS entry point used unchanged by backtest and paper adapters."""
         if self.order_owner_guard is not None:
             self.order_owner_guard()
-        self._save_held()
+        if not self._save_held():
+            raise ValueError(NOT_SENT + "journal_save_failed")
         return self.router.route(request, book)
 
     def route_strategy_order(
@@ -976,7 +1054,8 @@ class OMS:
     ) -> RoutingResult:
         if self.order_owner_guard is not None:
             self.order_owner_guard()
-        self._save_held()
+        if not self._save_held():
+            raise ValueError(NOT_SENT + "journal_save_failed")
         return self.router.route_controlled(instruction, books)
 
     def write_execution_trace(self, path: Path) -> dict[str, object]:
@@ -1741,6 +1820,8 @@ class OMS:
                 plan, "UNWIND_DEADLINE_CANCEL_INTENT", ts_ns,
                 order_id=order.order_id, venue=order.venue,
             )
+            if not self._save_held():
+                return                                                    # 18 Dec: asked again at the next look at the plan
             callbacks = self.route_order(request)
             self._record_order_action(
                 plan, order, request, "CANCEL", "DISPATCHED", ts_ns,
@@ -1911,8 +1992,8 @@ class OMS:
 
     def _save_kill_switch_state(self, row: dict[str, object]) -> None:
         if row.get("event_type") == "KILL_SWITCH_STATE_TRANSITION" and self.plan_store is not None:
-            self.plan_store.save_stop("kill_switch", row.get("state") == "ACTIVE", int(row["ts_ns"]),
-                                      {k: row.get(k, "") for k in ("reason", "source", "operator_id", "action")})
+            self.save_stop("kill_switch", row.get("state") == "ACTIVE", int(row["ts_ns"]),
+                           {k: row.get(k, "") for k in ("reason", "source", "operator_id", "action")})
 
     def reset_unwind_exhausted_alarm(self, ts_ns: int, operator: str, parent_id: str | None = None) -> list[str]:
         """Operator action: clear the unwind-exhausted alarm of one plan (or all). The residual itself is not touched."""
@@ -2006,6 +2087,8 @@ class OMS:
         for venue in venues:
             if plan.unwind_attempts >= attempts_allowed:
                 break
+            if not self.journal_ready(ts_ns):
+                return False                                              # 18 Dec: no attempt is used up while nothing can be sent
             book = books.get((venue, plan.opportunity.instrument_id))
             skip_key = (plan.parent_id, venue)
             if book is None or not book.is_tradable:
@@ -2257,8 +2340,9 @@ class OMS:
             self._reconciliation_retry.add(plan.parent_id)
             return plan
         self._reconciliation_retry.discard(plan.parent_id)
-        self._transition(plan, PlanState.RECONCILED, ts_ns)
-        self._transition(plan, PlanState.CLOSED, ts_ns)
+        with self._one_save():                                            # 18 Dec: in one step, so a stop can't leave a finished plan at RECONCILED
+            self._transition(plan, PlanState.RECONCILED, ts_ns)
+            self._transition(plan, PlanState.CLOSED, ts_ns)
         if self.observer is not None:
             self.observer.plan_closed(plan, ts_ns / 1e9)
         self.risk.carried_residual_base = self.carried_residual_base()
@@ -2536,7 +2620,8 @@ class OMS:
         """Release due EMS work, converge delivered reports, close completed parents."""
         if self.order_owner_guard is not None:
             self.order_owner_guard()
-        self._save_held()
+        if not self._save_held():
+            return ()
         released = self.router.process_throttled(now_ns)
         touched: set[str] = set()
         for routing in released:
@@ -2822,6 +2907,9 @@ class OMS:
                 reduce_only=order.reduce_only, created_ts_ns=ts_ns,
                 idempotency_key=self._working_cancel_key(order.order_id),
             )
+            if not self._save_held():
+                self._journal_cancels[order.order_id] = plan.parent_id    # 18 Dec: sent once the journal can be written
+                continue
             callbacks = self.route_order(request)
             self._record_order_action(
                 plan, order, request, "CANCEL", "DISPATCHED", ts_ns,
@@ -3114,10 +3202,12 @@ class OMS:
         """Run every EMS/OMS timer due up to ``now_ns`` at its own timestamp."""
         if books is not None:
             self._books.update(books)
+        if self.journal_ready(now_ns) and (self._journal_sweeps or self._journal_cancels):
+            self._send_owed_cancels(now_ns)
         steps = 0
         while True:
             due = self.next_timer_ts()
-            if due is None or due > now_ns:
+            if due is None or due > now_ns or not self.journal_ready(due):
                 break
             self.process_throttled_routes(due)
             self.check_order_deadlines(due)
@@ -3325,8 +3415,9 @@ class OMS:
     def ingest_order_update(self, update: CanonicalOrderUpdate) -> ParentPlan:
         """Apply adapter, private-stream, REST, or timer state through one reducer."""
         if self.residual_policy.fill_one_save and self.plan_store is not None and not self.plan_store.holding and update.cumulative_filled_quantity > 0:
-            with self.plan_store.together():                          # 16 Dec (OFF): a report with a fill, its hedge included; _save_held writes what is held before anything is sent
-                return self.ingest_order_update(update)
+            with self._one_save():                                    # 16 Dec (OFF): a report with a fill, its hedge included; _save_held writes what is held before anything is sent
+                plan = self.ingest_order_update(update)
+            return plan
         try:
             plan = self.plans[update.parent_order_id]
         except KeyError as exc:
@@ -3702,6 +3793,8 @@ class OMS:
             return "REFUSED:in_flight_or_same_price"
         if self.risk.kill_switch:
             return "REFUSED:kill_switch"
+        if not self.journal_ready(now_ns):
+            return "REFUSED:journal_save_failed"
         status = self.router.route_status.get(order.venue)
         if status is not None and not status.supports_replace:
             self.ledger.record("AMEND_FALLBACK_CANCEL", now_ns, parent_id=plan.parent_id, order_id=order_id, venue=order.venue, new_price=str(new_price), reason="route_does_not_support_replace")
@@ -3740,6 +3833,11 @@ class OMS:
             instrument_id=order.instrument_id, venue=order.venue, side=order.side, price=new_price, quantity=order.quantity if target is None else target, order_type=OrderType.LIMIT, time_in_force=TimeInForce.GTC,    # the REPLACE carries the quote's TOTAL
             post_only=order.post_only, reduce_only=order.reduce_only, created_ts_ns=now_ns, idempotency_key=stable_id("amend", order_id, seq),      # quantity (Bybit amend semantics): the venue's new order has total less what the old one filled by then
         )
+        if not self._save_held():                                            # 18 Dec: never sent: ended as a refused amend (the venue is asked about the old order, which stays the quote)
+            self.ingest_order_update(CanonicalOrderUpdate(
+                update_id=stable_id("journal-save-failed", new.order_id), source=OrderUpdateSource.INTERNAL, parent_order_id=plan.parent_id, order_id=new.order_id, venue=new.venue,
+                instrument_id=new.instrument_id, state=ExecutionEventType.REJECTED, event_ts_ns=now_ns, observed_ts_ns=now_ns, reason="journal_save_failed: not sent"))
+            return "REQUESTED"
         callbacks = self.route_order(request, self._books.get((order.venue, order.instrument_id)))       # 2i item 1b: the venue's book travels with the REPLACE, as with any maker order (until 17 Nov: none, and the venue refused the replacement)
         self._record_order_action(plan, new, request, "REPLACE", "DISPATCHED", now_ns, target_order_id=order_id)
         self._watch_order(new, now_ns)                                       # no answer in time: the venue is queried (about the replacement, and the old order on the amend timeout), never a second order sent
@@ -4165,6 +4263,9 @@ class OMS:
         """The holds on new risk, ONE place for an arb package and a market-making quote (execute, execute_quote): a restart not yet reconciled, an open residual breach, an unknown hedge, an unwind-exhausted
         alarm. Returns the plan closed REJECTED when one holds, None when new risk may be admitted. Records exactly what execute recorded before the move."""
         parent_id = plan.parent_id
+        if not self.journal_ready(now):                                    # 18 Dec: an order could not be sent anyway
+            self.ledger.record("NEW_RISK_HELD_JOURNAL", now, parent_id=parent_id, opportunity_id=opportunity.opportunity_id, reason=self._journal_down["error"])
+            return self._close_without_exposure(plan, now, PlanState.REJECTED, "journal_save_failed")
         if self.restart_reconcile_gate and (self._restart_unreconciled or self._restart_account_problems):
             self.ledger.record(
                 "NEW_RISK_HELD_RESTART_RECONCILIATION", now,
@@ -4631,7 +4732,12 @@ class OMS:
             purpose=purpose,
             risk_class=risk_class,
         )
-        self._save_held()                                             # outside the try: a save that fails is not a send that may have happened
+        if not self._save_held():                                     # outside the try: a save that fails is not a send that may have happened. 18 Dec: ended as never sent; a hedge is tried again (HELD until it can be)
+            self.ingest_order_update(CanonicalOrderUpdate(
+                update_id=stable_id("journal-save-failed", order.order_id), source=OrderUpdateSource.INTERNAL, parent_order_id=parent_id, order_id=order.order_id,
+                venue=order.venue, instrument_id=order.instrument_id, state=ExecutionEventType.REJECTED, event_ts_ns=dispatch_started_ts,
+                observed_ts_ns=dispatch_started_ts, reason="journal_save_failed: not sent"))
+            return False
         try:
             routing = self.route_strategy_order(instruction, books)
         except Exception as exc:
@@ -6372,6 +6478,8 @@ class OMS:
 
     def _hedge_dispatch_refusal(self, spec: dict[str, Any], ts_ns: int) -> str | None:
         """EMS01 at dispatch: the hedge book must be usable now. Returns why not, or None. (The price is not a refusal: see _hedge_try_dispatch.)"""
+        if not self.journal_ready(ts_ns):
+            return "journal_save_failed"                              # 18 Dec: the hedge waits like on a bad book, and goes at a fresh price
         book = self._books.get((spec["venue"], spec["instrument_id"]))
         if book is None:
             return "hedge_book_missing"

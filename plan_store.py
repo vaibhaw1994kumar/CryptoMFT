@@ -181,6 +181,8 @@ class ParentPlanStore:
         self._held: list[tuple[ParentPlan, int, str, str]] = []      # 16 Dec (oms.fill_one_save): rows made and not yet written; empty with the switch off
         self._holding = 0
         self._flush_failed = False
+        self._held_stops: dict[str, tuple[bool, int, dict[str, Any]]] = {}      # 18 Dec: a stop whose save failed, the last one per name
+        self.waiting = False                                       # 18 Dec: the caller knows that saves fail and tries again by calling flush: a save only adds its row meanwhile (one try can block for seconds)
 
     @contextmanager
     def together(self) -> Iterator[None]:
@@ -191,11 +193,11 @@ class ParentPlanStore:
             yield
         except BaseException:
             self._holding -= 1
-            if not self._holding and not self._flush_failed:
+            if not self._holding and not self._flush_failed and not self.waiting:
                 self.flush()
             raise
         self._holding -= 1
-        if not self._holding:
+        if not self._holding and not self.waiting:
             self.flush()
 
     @property
@@ -204,11 +206,12 @@ class ParentPlanStore:
 
     def flush(self) -> None:
         """Write every held row in one database step (nothing held: nothing done). A failed step changes nothing in the database and keeps the rows."""
-        if not self._held:
-            return
-        self._flush_failed = True
-        self._write(self._held)
-        self._held, self._flush_failed = [], False
+        if self._held:
+            self._flush_failed = True
+            self._write(self._held)
+            self._held, self._flush_failed = [], False
+        for name, (active, ts_ns, payload) in list(self._held_stops.items()):
+            self.save_stop(name, active, ts_ns, payload)
 
     def save(
         self,
@@ -224,10 +227,15 @@ class ParentPlanStore:
         row = (plan, ts_ns, event_type, payload_json)
         if self._holding or self._held:
             self._held.append(row)
-            if not self._holding:
+            if not self._holding and not self.waiting:
                 self.flush()                                          # rows a failed flush left behind go first
             return 0
-        return self._write([row])
+        try:
+            return self._write([row])
+        except sqlite3.Error:                                         # 18 Dec: the row is kept and goes first, as after a failed flush
+            self._held.append(row)
+            self._flush_failed = True
+            raise
 
     def _write(self, rows: list[tuple[ParentPlan, int, str, str]]) -> int:
         """The rows, in order, and each plan's text once, in one database step."""
@@ -315,11 +323,14 @@ class ParentPlanStore:
         ]
 
     def save_stop(self, name: str, active: bool, ts_ns: int, payload: dict[str, Any]) -> None:
-        """P10 fix 3 (owner 3 Dec, persist_stops): the latest state of a session-level stop (kill_switch, breaker), one row per name."""
+        """P10 fix 3 (owner 3 Dec, persist_stops): the latest state of a session-level stop (kill_switch, breaker), one row per name. 18 Dec: one that fails is kept for the next flush."""
+        payload_json = json.dumps(payload, default=json_default, sort_keys=True)
+        self._held_stops[name] = (active, ts_ns, payload)
         with self.connection:
             self.connection.execute("INSERT INTO session_stops(name, active, ts_ns, payload_json) VALUES (?, ?, ?, ?) ON CONFLICT(name) DO UPDATE SET "
                                     "active=excluded.active, ts_ns=excluded.ts_ns, payload_json=excluded.payload_json",
-                                    (name, int(bool(active)), int(ts_ns), json.dumps(payload, default=json_default, sort_keys=True)))
+                                    (name, int(bool(active)), int(ts_ns), payload_json))
+        del self._held_stops[name]
 
     def load_stops(self) -> dict[str, dict[str, Any]]:
         rows = self.connection.execute("SELECT name, active, ts_ns, payload_json FROM session_stops").fetchall()

@@ -1229,6 +1229,9 @@ class TradingSession:
         if maker_venue is not None and not self._order_rate_ok(maker_venue, now, "quote"):
             self._dispatch_stop = "order_rate"
             return None                                  # owner 16 Nov (A1): the per-venue order rate is used up: this quote is SKIPPED (counted, never queued); hedges, unwinds, flattens and cancels never pass this test
+        if not self.oms.journal_ready(now):
+            self._dispatch_stop = "journal_save_failed"
+            return None                                  # 18 Dec: the order journal can't be written, so nothing could be sent: no plan is made (OMS._new_risk_hold holds every other caller)
         if self.private_stream is not None and self._private_stream_blocks((opportunity.buy_venue, opportunity.sell_venue), now, opportunity.opportunity_id):
             self._dispatch_stop = "private_stream"
             return None                                  # owner 23 Nov: a venue's private stream is down or its gap is open: no new package (both legs' venues must be heard)
@@ -1318,6 +1321,8 @@ class TradingSession:
                 stops.append("feed_unsafe")
             if self.private_stream is not None and any(self.private_stream.blocks_new_risk(v) for v in self.private_stream.venues):
                 stops.append("private_stream")
+            if not self.oms.journal_ready(now):
+                stops.append("journal_save_failed")
             st, why = ("NEW_RISK_BLOCKED", ",".join(stops)) if stops else ("RUNNING", "")
         if (st, why) != (self._session_state, self._session_state_why):
             self.ledger.record("SESSION_STATE", now, previous=self._session_state, state=st, why=why)
@@ -1339,6 +1344,8 @@ class TradingSession:
         if self.recorder_lag_hold is not None and self.recorder_lag_hold():
             self.signals_blocked_by_recorder_lag += 1
             return "recorder_lag"
+        if not self.oms.journal_ready(now):
+            return "journal_save_failed"
         if self.private_stream is not None and self._private_stream_blocks(self.private_stream.venues, now):
             return "private_stream"
         return self._new_quote_stop(now)
@@ -1690,9 +1697,9 @@ class TradingSession:
     def _save_breaker_state(self, row: dict[str, Any]) -> None:
         kind = row.get("event_type")
         if kind == "BREAKER_STATE_TRANSITION" and row.get("state") in ("TRIPPED", "OK"):
-            self.oms.plan_store.save_stop("breaker", row.get("state") == "TRIPPED", int(row["ts_ns"]), {"cause": row.get("cause", "")})
+            self.oms.save_stop("breaker", row.get("state") == "TRIPPED", int(row["ts_ns"]), {"cause": row.get("cause", "")})
         elif kind == "BREAKER_RESET":
-            self.oms.plan_store.save_stop("breaker", False, int(row["ts_ns"]), {"operator_id": row.get("operator_id", "")})
+            self.oms.save_stop("breaker", False, int(row["ts_ns"]), {"operator_id": row.get("operator_id", "")})
 
     OPERATOR_ACTIONS = ("reset_kill_switch", "reset_breaker", "reset_unwind_exhausted_alarm", "clear_liquidation_alarm", "activate_kill_switch", "flatten")
 
@@ -2883,7 +2890,7 @@ class TradingSession:
         payload = {"name": name, "state": st, "amended": bool(self._sor_amended), "first_ns": self._sor_first_ns, "volume": float(self._sor_volume)}
         if pid and pid in obs.layer.intents:
             payload.update(layer=obs.layer.parent_record(pid), schedule=[list(x) for x in obs.schedule], schedule_t0=obs.schedule_t0, live_cap=obs.live_cap)
-        self.oms.plan_store.save_stop("sor_parent:" + name, st in SOR_RUN_ACTIVE, now, payload)
+        self.oms.save_stop("sor_parent:" + name, st in SOR_RUN_ACTIVE, now, payload)
         self._sor_persisted[name] = key
 
     def _sor_resume_all(self, now: int) -> None:

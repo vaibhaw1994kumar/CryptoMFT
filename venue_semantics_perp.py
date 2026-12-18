@@ -57,7 +57,7 @@ class Mapped:
         return (self.label in RETRYABLE_LABELS) if self.kind is Kind.REJECT else None
 
 
-RETRYABLE_LABELS = frozenset({"rate_limit", "ioc_unfilled", "price_cap_exceeded"})      # transient, no order created; everything else that rejects is not retried blind
+RETRYABLE_LABELS = frozenset({"rate_limit", "ioc_unfilled", "price_cap_exceeded", "journal_save_failed"})      # transient, no order created; everything else that rejects is not retried blind
 
 
 # (market, native status, reason/code) -> Mapped.  reason "*" = any reason NOT listed explicitly for that status.
@@ -136,6 +136,7 @@ _row(OKX, "REST", "51169", Kind.REJECT, "reduce_only_reject", "observed", True, 
 _ENGINE_REJECTS: dict[str, tuple[str, str]] = {
     "ioc_expired_unfilled": ("ioc_unfilled", "an IOC hedge found nothing to execute inside its price cap"),
     "price_cap_exceeded": ("price_cap_exceeded", "the hedge book moved past the order's worst price before dispatch"),
+    "journal_save_failed": ("journal_save_failed", "the order journal could not be written, so the order was never sent (18 Dec); tried again once it can be"),
     "expired_at_release": ("expired_at_release", "a queued request was found, at release, to be no longer worth sending (EMS01); not retried blind"),
 }
 
