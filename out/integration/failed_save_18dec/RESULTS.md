@@ -45,7 +45,7 @@ The open question of 16 December (does a live session go on after such an error?
 
 ## Checks
 
-**Tests.** The disk fails at each save in turn, for 0.1, 3 and 12 s, with the switch off and on, with and without the order gateway; also at each save of a quote, an amend and a refused hedge. Each time: flat at the venues, each order there once, the ledger, the disk and the venues agree. The new tests fail on the old core.
+**Tests.** The disk fails at each save in turn, for 0.1, 3 and 12 s, with the switch off and on, with and without the order gateway; also at each save of a quote, an amend and a refused hedge. Each time: flat at the venues, each order there once, the ledger, the disk and the venues agree. Every new test fails on the old core (checked one by one, except the one added last: a start on a disk that refuses).
 
 **Live speed, 45 s, v1_20, stand-in venues, injected fills, lowered edge and size limits.** The disk is taken away for 2 s at the save of a fill. Mac. EXPLORATORY, mechanics only.
 
@@ -55,13 +55,14 @@ The open question of 16 December (does a live session go on after such an error?
 | new, v1_20 | 26 | 26 | 2 hedges waited, the journal was back after 2.1 s, all checks pass |
 | new, `fill_one_save` off | 22 | 22 | 1 hedge waited, back after 2.1 s, all checks pass |
 
-With the disk away for 8 s at a fixed time (no fill in it): the old process ended with the error; the new one went on, 15 of 15 hedged. That run was made before the 100 ms retry interval was added. The numbers of fills differ because these runs use the real clock.
+With the disk away for 8 s at a fixed time (no fill in it): the old process ended with the error; the new one went on, 17 of 17 hedged. The price feeds stayed connected in all three new runs. The numbers of fills differ because these runs use the real clock.
 
 **Gates (frozen copy of this code):** 83 targeted test files, 2,869 passed, 0 failed (212 skipped, 13 expected failures). v1_18 3-hour identity 26 of 26; it keeps no journal, so it shows only that nothing else moved. G0: after the commit, before the push. Not run: the full suite, G1, G3, Tokyo, any paper or testnet session.
 
 ## Known limits
 
 - Rows that wait are in memory only: a process that dies meanwhile loses them. A restart then takes the fills from the venues' account (tested).
+- A session does not start on a journal it can't write: it stops with the disk's error, nothing sent and nothing lost, and the next start works (tested). Kept on purpose.
 - The recorder and the financing journal write their own files. Their errors are not covered here.
 - A profile without `oms.unsent_orders_final` (v1_21, v1_22) still stops quoting if an opening quote is refused before its send, for this reason as for any other.
 
@@ -71,5 +72,5 @@ With the disk away for 8 s at a fixed time (no fill in it): the old process ende
 - New functions in `oms.py`: `_journal_failed` (alarm and state), `journal_ready` (try again, or not yet), `_one_save` (rows in one step, a failure contained), `_send_owed_cancels`, `save_stop` (one door for the three kinds of stop).
 - New in `plan_store.py`: `waiting` and `_held_stops` (two attributes). New reject label: `journal_save_failed`, retry allowed.
 - No new setting. `JOURNAL_RETRY_NS` is a constant.
-- New tests in `test_private_stream.py`: 10; changed: 2 there, 2 in `test_phase3.py`, 2 stand-ins in `test_restart_resilience.py`.
+- New tests in `test_private_stream.py`: 11; changed: 2 there, 2 in `test_phase3.py`, 2 stand-ins in `test_restart_resilience.py`.
 - This results file. The run wrapper is not in the repository.

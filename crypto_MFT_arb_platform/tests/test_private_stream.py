@@ -1767,6 +1767,23 @@ class OneSavePerFill(GatewayBase):
             self.assertEqual(sum(1 for o in world.orders.values() if o["venue"] == "BINANCE"), 1)
             self.assertFalse(oms.risk.kill_switch)
 
+    def test_a_start_on_a_disk_that_refuses_stops_with_the_error_and_the_next_start_works(self):
+        """Nothing was sent and nothing is lost: a session does not start on a journal it can't write."""
+        import sqlite3
+        from unittest import mock
+        self.begin(False)
+        self.maker_fills()
+        self.settle()
+        with sqlite3.connect(self.path) as db:                                           # as the old way left it
+            db.execute("UPDATE parent_plans SET state='RECONCILED', snapshot_json=json_set(snapshot_json,'$.state','RECONCILED')")
+        db.close()
+        before = len(self.world.orders)
+        with mock.patch.object(type(self.store), "_write", side_effect=sqlite3.OperationalError("disk I/O error")), self.assertRaisesRegex(sqlite3.OperationalError, "disk I/O error"):
+            self.restart_from(self.path, self.world, 50)
+        self.assertEqual((self.state_on(self.path), len(self.world.orders)), ("RECONCILED", before))
+        oms = self.restart_from(self.path, self.world, 50)
+        self.assertEqual((oms.plans[self.plan.parent_id].state, self.state_on(self.path), len(self.world.orders)), (PlanState.CLOSED, "CLOSED", before))
+
     def disk(self, fail_from=None):
         """The disk of this session: with `fail_from` = n, every step from the n-th one on fails, until `on` is called."""
         import sqlite3
