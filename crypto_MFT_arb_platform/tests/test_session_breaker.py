@@ -639,6 +639,21 @@ class A1OrderRate(unittest.TestCase):
         TS._amend_for_reprice(fake, c, SimpleNamespace(), 0.0, 0, d)
         self.assertEqual(counters, {"amend_skipped_order_rate": 1})                                # skipped before anything was requested
 
+    def test_a_quote_at_a_bad_price_is_withdrawn_when_the_journal_refuses_its_amend(self):
+        """23 Dec (F4a): an amend is never sent in an outage. A quote the hedge venue moved against is stale and is cancelled instead; one that could only be improved stays."""
+        from types import SimpleNamespace
+        from crypto_stat_arb.session import TradingSession as TS
+        s = session()
+        for outcome, reason, cancelled in (("REFUSED:journal_save_failed", "adverse_move", ["reprice:adverse_move"]), ("REFUSED:journal_save_failed", "favourable_move", []), ("REFUSED:amend_query_owed", "adverse_move", [])):
+            with self.subTest(outcome=outcome, reason=reason):
+                counters, out = {}, []
+                oms = SimpleNamespace(instruments=s.oms.instruments, request_amend=lambda *a: outcome, withdraw_quote=lambda oid, ts, why, _: out.append(why) or True)
+                fake = SimpleNamespace(_limits=None, router=SimpleNamespace(quote_has_room=lambda *a: True), quotes_withdrawn=0, oms=oms, _count_reprice=lambda k: counters.__setitem__(k, counters.get(k, 0) + 1))
+                fake._cancel_for_reprice = lambda *a: TS._cancel_for_reprice(fake, *a)
+                TS._amend_for_reprice(fake, {"venue": A, "instrument_id": INSTR, "order_id": "o", "parent_id": "p", "side": "buy"}, SimpleNamespace(), 0.0, 0, SimpleNamespace(price=100.0, reason=reason))
+                self.assertEqual((out, fake.quotes_withdrawn), (cancelled, len(cancelled)))
+                self.assertEqual(counters["amend_" + outcome.replace(":", "_").lower()], 1)
+
 
 class F06DustBoundStopsNewQuotes(unittest.TestCase):
     """F06 (owner 20 Nov): while the aggregate dust bound is reached the session asks the strategy for no new signal (counted on the OMS), and a quote strategy is told `dust_bound`. It LATCHES in a session:
@@ -1265,6 +1280,15 @@ class P10StopsPersistAndOperatorResets(unittest.TestCase):
             s.operator_action("flatten_everything", operator_id="ops-1", reason="x", now_ns=33 * S)
         self.assertEqual(s.operator_action("reset_kill_switch", operator_id="ops-1", reason="x", now_ns=34 * S)["result"], "refused")      # not active
         self.assertEqual(s.operator_action("reset_unwind_exhausted_alarm", operator_id="ops-1", reason="x", now_ns=35 * S)["result"], "refused")   # none held
+
+    def test_an_operators_action_in_an_outage_of_the_journal_stops_its_repeated_alarm(self):
+        """23 Dec, F4b. An action that was refused has done nothing: the alarm goes on."""
+        s = session(self.cfg)
+        s.oms._journal_down = {"since_ns": 1 * S, "tried_ns": 1 * S, "error": "disk I/O error"}
+        s.operator_action("reset_kill_switch", operator_id="ops-1", reason="x", now_ns=2 * S)
+        self.assertNotIn("operator", s.oms._journal_down)
+        self.assertEqual(s.operator_action("flatten", operator_id="ops-1", reason="x", now_ns=3 * S)["result"], "done")
+        self.assertEqual(s.oms._journal_down["operator"], "flatten")
 
     def test_an_unwind_alarm_reset_is_refused_while_its_residual_is_open(self):
         from types import SimpleNamespace

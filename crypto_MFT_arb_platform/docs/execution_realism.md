@@ -415,7 +415,7 @@ One run each, 23 minutes, injected fills (`out/integration/c5_14dec/HEDGE_PATH_1
 
 `oms.fill_one_save` off against on, six runs (`out/integration/one_save_16dec/RESULTS.md`). On in v1_20 since 17 Dec (owner: "Turn it on"), off in every other profile.
 
-A save that fails (18 Dec, `out/integration/failed_save_18dec/RESULTS.md`): the fill is booked in memory, nothing is sent until the waiting rows are on the disk, then they go first and the hedge follows. `JOURNAL_SAVE_FAILED` is the alarm; no new risk meanwhile. No switch.
+A save that fails (18 Dec, `out/integration/failed_save_18dec/RESULTS.md`): the fill is booked in memory, nothing is sent until the waiting rows are on the disk, then they go first and the hedge follows. `JOURNAL_SAVE_FAILED` is the alarm; no new risk meanwhile. No switch. Since 23 Dec a cancel does not wait: it is sent at once and its row is written later, and the maximum age of a quote runs during the outage too. Two settings, absent in every profile: `oms.journal_outage_limit_s` (after an outage longer than this every resting maker quote is cancelled, and `JOURNAL_OUTAGE_ALARM` names the open quantity and its age, again every 61 s) and `operations.disk_space` (`warn_mb`, `hold_mb`, `every_s`: the free space is recorded, low space warns, then holds new risk; paper and order sessions only). Not covered: a save that hangs freezes the whole process, and a ledger file that can't be written can leave a fill unhedged (F3 and F8 of the same results file).
 
 | Setup | One save | Mean cost, any trade | Mean cost, 50 SOL or more | Pass rule | Median / 95% level | Health check |
 |---|---|---|---|---|---|---|

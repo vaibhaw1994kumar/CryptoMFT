@@ -1640,6 +1640,29 @@ class PerPairCloseReservation(unittest.TestCase):
             self.assertEqual([k for k in unknown_keys(raw) if key in k], [])
             self.assertIs(getattr(config_from_raw(raw)[0].residual_policy, key), True)
 
+    def test_the_journal_outage_limit_and_the_disk_space_check_are_off_in_every_profile(self):
+        """23 Dec (owner's follow-up order, F4b and F5): oms.journal_outage_limit_s and operations.disk_space."""
+        from crypto_stat_arb.config import config_from_raw, raw_config_from_profile
+        from crypto_stat_arb.config_schema import unknown_keys
+        from new_backtest.profiles import load_profile
+        kw = dict(pair="SOLUSDT", venues=("bybit", "binance"), ticks={"bybit": 0.01, "binance": 0.01}, quantity_steps={"bybit": 0.1, "binance": 0.01}, size_base=1.0, seed=7)
+        for f in sorted((Path(__file__).resolve().parents[1] / "profiles").glob("*.yaml")):
+            self.assertNotIn("journal_outage_limit_s", f.read_text(), f.name)
+            self.assertNotIn("disk_space", f.read_text(), f.name)
+        prof = load_profile("perp_perp_maker_taker_v1_20")
+        raw, _ = raw_config_from_profile(prof, **kw)
+        self.assertNotIn("journal_outage_limit_s", raw["oms"]["residual"])
+        self.assertIsNone(config_from_raw(raw)[0].residual_policy.journal_outage_limit_ns)
+        space = {"warn_mb": 2000, "hold_mb": 500, "every_s": 60}
+        raw, _ = raw_config_from_profile(dict(prof, oms={**prof["oms"], "journal_outage_limit_s": 2.5}, operations={**prof["operations"], "disk_space": space}), **kw)
+        self.assertEqual([k for k in unknown_keys(raw) if "journal" in k or "disk" in k], [])
+        cfg = config_from_raw(raw)[0]
+        self.assertEqual((cfg.residual_policy.journal_outage_limit_ns, cfg.operations["disk_space"]), (2_500_000_000, space))
+        for bad in (0, -1, "2", True, float("nan"), float("inf")):
+            raw, _ = raw_config_from_profile(dict(prof, oms={**prof["oms"], "journal_outage_limit_s": bad}), **kw)
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "journal_outage_limit_s"):
+                config_from_raw(raw)
+
 
 class HedgeDustCarry(Scenario):
     """Owner 16 Nov (hedge dust carry; HedgePolicy dust_carry next_hedge). Maker BUY on BYBIT at 100, hedge SELL on BINANCE at 99.0 (lot 0.001, minimum notional 5: the smallest hedge is 0.051). A hedge chunk below the

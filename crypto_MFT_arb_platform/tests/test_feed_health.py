@@ -270,6 +270,20 @@ class ProfileBlock(unittest.TestCase):
                 cfg_path.write_text(_json.dumps(raw))
                 paper = LivePaperSession(cfg_path, Path(d) / "out", name, settings)
                 self.assertIs(paper.events_from_recording, want, name)
+                self.assertIsNone(paper.session.oms.disk_space)
+                paper.service.recorder.close({})
+        # operations.disk_space (23 Dec, F5; absent in every profile): only a paper or order session turns it on
+        space = {"warn_mb": 2000, "hold_mb": 500, "every_s": 60}
+        for block, error in ((space, None), ({**space, "hold_mb": 3000}, "disk_space"), ({"warn_mb": 2000}, "disk_space"), ({**space, "every_s": 0}, "disk_space")):
+            with tempfile.TemporaryDirectory() as d:
+                cfg_path = Path(d) / "config.json"
+                cfg_path.write_text(_json.dumps({**raw, "operations": {**raw["operations"], "disk_space": block}}))
+                if error:
+                    with self.assertRaisesRegex(ValueError, error):
+                        LivePaperSession(cfg_path, Path(d) / "out", "disk", settings)
+                    continue
+                paper = LivePaperSession(cfg_path, Path(d) / "out", "disk", settings)
+                self.assertEqual(paper.session.oms.disk_space, space)
                 paper.service.recorder.close({})
 
     def test_the_block_is_validated(self):

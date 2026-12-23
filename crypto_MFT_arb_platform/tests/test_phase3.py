@@ -4696,7 +4696,7 @@ class GapsBatch5_8Dec(unittest.TestCase):
         brk.ok = True
         fake._sor_parent_cfg = {"new_risk_hold": True}
         fake.flattening, fake.margin_price_paused, fake.feed_health, fake.recorder_lag_hold, fake.private_stream = False, True, None, None, None
-        fake.oms.journal_ready = lambda now: True
+        fake.oms.journal_hold = lambda now, closing=False: None
         fake._new_quote_stop = lambda now: None
         TradingSession._sor_slice(fake, p, 1_000_000_000)
         self.assertEqual((sent, [kw["why"] for name, kw in recs if name == "PARENT_SLICE"], fake.parent_slices_held_new_risk), ([], ["NEW_RISK_HOLD:margin_price_missing"], 1))
@@ -4714,7 +4714,7 @@ class GapsBatch5_8Dec(unittest.TestCase):
         book = SimpleNamespace(bids={1: 1}, asks={2: 1}, state=SimpleNamespace(value="VALID"))
         brk = SimpleNamespace(st="OK")
         brk.state = lambda: brk.st
-        return recs, SimpleNamespace(oms=SimpleNamespace(journal_ready=lambda now: now != 6, risk=SimpleNamespace(kill_switch=False, kill_switch_reason="")), flattening=False, books={}, cfg=SimpleNamespace(venues=("A", "B"), instrument_id="I"),
+        return recs, SimpleNamespace(oms=SimpleNamespace(journal_hold=lambda now: {6: "journal_save_failed", 8: "disk_space_low"}.get(now), risk=SimpleNamespace(kill_switch=False, kill_switch_reason="")), flattening=False, books={}, cfg=SimpleNamespace(venues=("A", "B"), instrument_id="I"),
                                      breaker=brk, margin_price_paused=False, feed_health=None, private_stream=None, _session_state="STARTING", _session_state_why="a venue's book is not valid yet",
                                      session_state_transitions=0, ledger=SimpleNamespace(record=lambda name, ts, **kw: recs.append(kw))), book
 
@@ -4734,9 +4734,9 @@ class GapsBatch5_8Dec(unittest.TestCase):
                                                                                 ("NEW_RISK_BLOCKED", "KILLED", "daily loss stop")])
         self.assertEqual(s.session_state_transitions, 3)
         s.margin_price_paused, s.breaker.st, s.oms.risk.kill_switch = False, "OK", False
-        for t in (6, 7):                                                                  # 18 Dec: the order journal can't be written at 6
+        for t in (6, 7, 8):                                                               # 18 Dec: the order journal can't be written at 6; 23 Dec: its disk is nearly full at 8
             TradingSession._session_state_step(s, t)
-        self.assertEqual([(r["state"], r["why"]) for r in recs[3:]], [("NEW_RISK_BLOCKED", "journal_save_failed"), ("RUNNING", "")])
+        self.assertEqual([(r["state"], r["why"]) for r in recs[3:]], [("NEW_RISK_BLOCKED", "journal_save_failed"), ("RUNNING", ""), ("NEW_RISK_BLOCKED", "disk_space_low")])
 
     def test_order_verdict_names_the_stop_and_the_books_read(self):
         from types import SimpleNamespace
