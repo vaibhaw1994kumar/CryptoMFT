@@ -162,6 +162,12 @@ def load_config(path: Path) -> tuple[AppConfig, dict]:
     return config_from_raw(json.loads(path.read_text(encoding="utf-8")))
 
 
+def _positive_ns(seconds: Any, name: str) -> int:
+    if isinstance(seconds, bool) or not isinstance(seconds, (int, float)) or not 0 < seconds < float("inf"):
+        raise ValueError(f"{name} must be a number of seconds above 0 (absent = off), got {seconds!r}")
+    return int(seconds * 1e9)
+
+
 def config_from_raw(raw: dict) -> tuple[AppConfig, dict]:
     """The config file's content (already parsed) to the validated AppConfig. The one place that turns the schema into objects: a file (`load_config`) and a run profile
     (`raw_config_from_profile`) both end here."""
@@ -387,6 +393,7 @@ def config_from_raw(raw: dict) -> tuple[AppConfig, dict]:
             running_totals=str(residual_config.get("running_totals", "recompute")),                                        # 14 Dec (OFF = recompute)
             fill_one_save=bool(residual_config.get("fill_one_save", False)),                                               # 16 Dec (OFF)
             unsent_orders_final=bool(residual_config.get("unsent_orders_final", False)),                                   # 16 Dec (OFF)
+            journal_outage_limit_ns=(_positive_ns(residual_config["journal_outage_limit_s"], "oms.journal_outage_limit_s") if residual_config.get("journal_outage_limit_s") is not None else None),   # 23 Dec F4b (OFF)
             events_on_change=bool(residual_config.get("events_on_change", False)),                                         # coordinator queue item 4 (owner 3 Dec)
             persist_stops=bool((raw.get("operations") or {}).get("persist_stops", False)),                                 # P10 fixes 3/5 (owner 3 Dec)
             lot_residual_alarm_blocks=bool((raw.get("operations") or {}).get("lot_residual_alarm_blocks", False)),         # P10 fix 6 (owner 3 Dec)
@@ -1241,6 +1248,7 @@ def raw_config_from_profile(
                              **({"unwind_leave_closable": bool((profile.get("oms") or {})["unwind_leave_closable"])} if "unwind_leave_closable" in (profile.get("oms") or {}) else {}),   # Step 8b finding (a): only when set (identity)
                              **{k: str(profile["oms"][k]) for k in ("pair_positions", "running_totals") if k in (profile.get("oms") or {})},   # 14 Dec: only when set (identity)
                              **{k: bool(profile["oms"][k]) for k in ("fill_one_save", "unsent_orders_final") if k in (profile.get("oms") or {})},   # 16 Dec: only when set (identity)
+                             **({"journal_outage_limit_s": profile["oms"]["journal_outage_limit_s"]} if (profile.get("oms") or {}).get("journal_outage_limit_s") is not None else {}),   # 23 Dec: only when set (identity)
                              **({"events_on_change": bool((profile.get("oms") or {})["residual_events_on_change"])} if "residual_events_on_change" in (profile.get("oms") or {}) else {})},   # queue item 4: only when set (identity)
                 **({"rate_limits": dict((profile.get("oms") or {})["rate_limits"])} if (profile.get("oms") or {}).get("rate_limits") else {}),
                 **({"private_stream": {"okx_postonly_cancel_source": bool((profile.get("oms") or {})["okx_postonly_cancel_source"])}}

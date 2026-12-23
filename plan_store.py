@@ -6,6 +6,7 @@ from dataclasses import asdict, dataclass
 from decimal import Decimal
 import json
 from pathlib import Path
+import shutil
 import sqlite3
 from typing import Any
 
@@ -199,6 +200,10 @@ class ParentPlanStore:
         self._holding -= 1
         if not self._holding and not self.waiting:
             self.flush()
+
+    def free_bytes(self) -> int:
+        """Free space on the volume this store is on."""
+        return shutil.disk_usage(self.path.parent).free
 
     @property
     def holding(self) -> bool:

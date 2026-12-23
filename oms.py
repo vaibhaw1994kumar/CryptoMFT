@@ -540,6 +540,7 @@ class OMS:
         self._flatten_book_marker: dict[str, tuple[int, str]] = {}
         self._legging_bound_codes: dict[str, tuple[str, ...]] = {}
         self._last_execution_ts_ns = 0
+        self._last_tick_ns = 0
         self.dispatch_measurements: list[ChildDispatchMeasurement] = []
         self.eligibility_policy = eligibility_policy
         self.hidden_venues = None          # step 7 / three-venue replay: set by the session under book_gate_rule valid_pair (a callable -> hidden venue names); None = every book is checked, as before
@@ -560,9 +561,11 @@ class OMS:
         self._cancel_owed: dict[str, dict] = {}
         self._cancel_attempts: dict[str, int] = {}
         self.alignment_rejections = 0
+        self._journal_back_ns = 0                                             # 23 Dec: when the journal could last be written again: a timer that fell due in the outage runs, and is stamped, no earlier
         self._journal_down: dict[str, Any] | None = None                  # 18 Dec: set while rows wait for a disk that refused them: {since_ns, tried_ns, error}
-        self._journal_cancels: dict[str, str] = {}                        # order id -> plan id, and the sweeps: cancels asked for meanwhile, sent as soon as the rows are written
-        self._journal_sweeps: list[dict[str, Any]] = []
+        self.disk_space: dict[str, float] | None = None                   # 23 Dec (operations.disk_space, OFF; set by paper and order sessions only): {warn_mb, hold_mb, every_s}
+        self._disk_space_next_ns = 0
+        self._disk_space_state = ""
         self.plans: dict[str, ParentPlan] = (
             self.plan_store.load_all() if self.plan_store is not None else {}
         )
@@ -743,26 +746,30 @@ class OMS:
         except sqlite3.Error as exc:
             self._journal_failed(exc, self._last_execution_ts_ns)
 
-    def _save_held(self) -> bool:
-        """16 Dec (oms.fill_one_save): the rows held back so far go to the disk before a request is handed to the router. 18 Dec: False = they could not be written: nothing may be sent."""
+    def _save_held(self, cancel: bool = False) -> bool:
+        """16 Dec (oms.fill_one_save): the rows held back so far go to the disk before a request is handed to the router. 18 Dec: False = they could not be written: nothing may be sent.
+        `cancel` (23 Dec, F4a): a cancel only takes risk away and its order is on the disk already: it never waits for the journal and does not try it again; its rows are kept."""
         if self._journal_down is not None:
+            if cancel:
+                return True
             return self.journal_ready(self._last_execution_ts_ns)
         if self.plan_store is not None:
             try:
                 self.plan_store.flush()
             except sqlite3.Error as exc:
                 self._journal_failed(exc, self._last_execution_ts_ns)
-                return False
+                return cancel
         return True
 
     def _journal_failed(self, exc: BaseException, ts_ns: int) -> None:
         """The order journal could not be written: the alarm, once until it works again."""
         if self._journal_down is not None:
             return
+        ts_ns = max(ts_ns, self._last_tick_ns)                      # 23 Dec: after a quiet spell the last order event is old, and the outage would look longer than it is
         self._journal_down = {"since_ns": ts_ns, "tried_ns": ts_ns, "error": f"{type(exc).__name__}: {exc}"}
         self.plan_store.waiting = True
         self.realism_counters["journal_save_failures"] = self.realism_counters.get("journal_save_failures", 0) + 1
-        self.ledger.record("JOURNAL_SAVE_FAILED", ts_ns, reason=self._journal_down["error"], note="no order is sent and no new risk is taken until the rows are written")
+        self.ledger.record("JOURNAL_SAVE_FAILED", ts_ns, reason=self._journal_down["error"], note="no order is sent and no new risk is taken until the rows are written; cancels are sent")
 
     JOURNAL_RETRY_NS = 100_000_000              # ASSUMED, the interval of the residual check: one try can block for seconds, so not at every event
 
@@ -778,18 +785,48 @@ class OMS:
         except sqlite3.Error:
             return False
         since, self._journal_down, self.plan_store.waiting = self._journal_down["since_ns"], None, False
+        self._journal_back_ns = now_ns
         self.ledger.record("JOURNAL_SAVE_RECOVERED", now_ns, down_ns=now_ns - since)
         return True
 
-    def _send_owed_cancels(self, now_ns: int) -> None:
-        """The cancels asked for while the journal could not be written: the sweeps again, then single orders that still work."""
-        sweeps, self._journal_sweeps = self._journal_sweeps, []
-        owed, self._journal_cancels = self._journal_cancels, {}
-        for sweep in sweeps:
-            self._cancel_orders(now_ns=now_ns, **sweep)
-        for order_id, parent_id in owed.items():
-            plan = self.plans[parent_id]
-            self._cancel_working_orders(plan, [o for o in plan.children if o.order_id == order_id and o.state in LIVE_ORDER_STATES], now_ns)
+    def journal_hold(self, now_ns: int, *, closing: bool = False) -> str | None:
+        """Why the order journal allows no new risk now: it can't be written, or its volume is nearly full (operations.disk_space; a `closing` quote takes risk away and still goes). None = it does."""
+        if not self.journal_ready(now_ns):
+            return "journal_save_failed"
+        return "disk_space_low" if self._disk_space_state == "HOLD" and not closing else None
+
+    JOURNAL_ALARM_REPEAT_NS = 61_000_000_000    # ASSUMED: just past alerting.ALERT_REPEAT_S, within which a repeat does not leave the process
+
+    def _journal_outage_step(self, now_ns: int) -> None:
+        """23 Dec (oms.journal_outage_limit_s; absent = nothing here): an outage longer than the limit cancels every resting maker quote and tells the operator what is open and for how long, again every
+        minute until the disk is back or an operator acts. A hedge can't leave meanwhile, so a quote that stays can only add to what is open."""
+        down, limit = self._journal_down, self.residual_policy.journal_outage_limit_ns
+        if down is None or limit is None or now_ns - down["since_ns"] <= limit:
+            return
+        resting = lambda order: order.order_role == "PRIMARY" and order.post_only and order.state in LIVE_ORDER_STATES and order.state not in (OrderState.CREATED, OrderState.CANCEL_PENDING)
+        cancelled = 0
+        if now_ns >= down.get("next_sweep_ns", 0) and any(resting(order) for plan in self.live_plans() for order in plan.children):
+            down["next_sweep_ns"] = now_ns + 1_000_000_000            # a cancel still on its way is not sent again at every tick
+            cancelled = self._cancel_orders("order journal can't be written", now_ns, venue=None, preserve_risk_reducing=False, ledger_event="JOURNAL_OUTAGE_QUOTE_CANCEL", keep=lambda plan, order: not resting(order))
+        if down.get("operator") or now_ns < down.get("next_alarm_ns", 0):
+            return
+        down["next_alarm_ns"] = now_ns + self.JOURNAL_ALARM_REPEAT_NS
+        rows = [abs(plan.residual_base) for plan in self.live_plans() if plan.residual_base]
+        open_base, age_s, down_s = sum(rows, Decimal("0")), self.alert_context(now_ns)["oldest_exposure_age_s"], (now_ns - down["since_ns"]) / 1e9
+        self.ledger.record("JOURNAL_OUTAGE_ALARM", now_ns, down_s=round(down_s, 1), open_base=open_base, open_plans=len(rows), oldest_open_s=age_s and round(age_s, 1), cancelled_quotes=cancelled, alarm=True,
+                           reason=f"order journal not writable for {down_s:.1f} s; open and not hedged: {open_base} in {len(rows)} plan(s)" + (f", oldest {age_s:.1f} s" if age_s is not None else "") + "; quote cancels sent, no hedge can leave")
+
+    def _disk_space_step(self, now_ns: int) -> None:
+        """23 Dec (operations.disk_space, OFF): the free space of the journal's volume, at the start and every `every_s`: a warning below warn_mb, no new risk below hold_mb. Never blocks a hedge or a cancel."""
+        if self.disk_space is None or self.plan_store is None or now_ns < self._disk_space_next_ns:
+            return
+        self._disk_space_next_ns = now_ns + int(self.disk_space["every_s"] * 1e9)
+        free_mb = self.plan_store.free_bytes() / 1e6
+        state = "HOLD" if free_mb < self.disk_space["hold_mb"] else "WARN" if free_mb < self.disk_space["warn_mb"] else "OK"
+        self.ledger.record("DISK_SPACE", now_ns, free_mb=round(free_mb, 1), state=state)
+        if state != self._disk_space_state and (state != "OK" or self._disk_space_state):
+            self.ledger.record("DISK_SPACE_LOW" if state != "OK" else "DISK_SPACE_RECOVERED", now_ns, state=state, reason=f"{free_mb:.0f} MB free on the order journal's volume (warning below {self.disk_space['warn_mb']:g}, no new risk below {self.disk_space['hold_mb']:g})")
+        self._disk_space_state = state
 
     def _record_order_action(
         self,
@@ -978,9 +1015,7 @@ class OMS:
                         time_in_force=TimeInForce.GTC,
                         created_ts_ns=now_ns,
                     )
-                    if not self._save_held():                             # 18 Dec: the whole sweep again once the journal can be written
-                        self._journal_sweeps.append({"reason": reason, "venue": venue, "preserve_risk_reducing": preserve_risk_reducing, "ledger_event": ledger_event, "keep": keep})
-                        return cancelled
+                    self._save_held(cancel=True)
                     try:
                         callbacks = self.router.route(request)
                     except Exception as exc:
@@ -1043,7 +1078,7 @@ class OMS:
         """Common EMS entry point used unchanged by backtest and paper adapters."""
         if self.order_owner_guard is not None:
             self.order_owner_guard()
-        if not self._save_held():
+        if not self._save_held(cancel=request.action == OrderAction.CANCEL):
             raise ValueError(NOT_SENT + "journal_save_failed")
         return self.router.route(request, book)
 
@@ -1552,6 +1587,8 @@ class OMS:
             plan = self.plans.get(parent_id)
             if plan is None or plan.state == PlanState.CLOSED:
                 continue
+            if self._journal_down is not None and any(self._unconfirmed_replacement(order) for order in plan.children):
+                continue                  # 23 Dec: nothing can leave in an outage, and a plan with an unconfirmed amend is never unwound: its waiting hedge stays first in line for the disk
             for chain in list(chains.values()):
                 if chain.state in (HedgeState.MAKER_FILLED, HedgeState.HEDGE_PENDING, HedgeState.REJECTED, HedgeState.RETRYING, HedgeState.PARTIALLY_FILLED) and chain.exposure_closed_ts is None:
                     self._hedge_retry_due.pop(chain.chain_id, None)
@@ -1821,7 +1858,7 @@ class OMS:
                 order_id=order.order_id, venue=order.venue,
             )
             if not self._save_held():
-                return                                                    # 18 Dec: asked again at the next look at the plan
+                return                                                    # 18 Dec: asked again at the next look at the plan; it does not go ahead of the disk (23 Dec): its replacement could not follow
             callbacks = self.route_order(request)
             self._record_order_action(
                 plan, order, request, "CANCEL", "DISPATCHED", ts_ns,
@@ -2620,9 +2657,7 @@ class OMS:
         """Release due EMS work, converge delivered reports, close completed parents."""
         if self.order_owner_guard is not None:
             self.order_owner_guard()
-        if not self._save_held():
-            return ()
-        released = self.router.process_throttled(now_ns)
+        released = self.router.process_throttled(now_ns, **({} if self._save_held() else {"hold_unsent": True}))      # 23 Dec (F4a): with the journal behind no queued order leaves, and reports still arrive
         touched: set[str] = set()
         for routing in released:
             request = routing.request
@@ -2907,9 +2942,6 @@ class OMS:
                 reduce_only=order.reduce_only, created_ts_ns=ts_ns,
                 idempotency_key=self._working_cancel_key(order.order_id),
             )
-            if not self._save_held():
-                self._journal_cancels[order.order_id] = plan.parent_id    # 18 Dec: sent once the journal can be written
-                continue
             callbacks = self.route_order(request)
             self._record_order_action(
                 plan, order, request, "CANCEL", "DISPATCHED", ts_ns,
@@ -3202,13 +3234,19 @@ class OMS:
         """Run every EMS/OMS timer due up to ``now_ns`` at its own timestamp."""
         if books is not None:
             self._books.update(books)
-        if self.journal_ready(now_ns) and (self._journal_sweeps or self._journal_cancels):
-            self._send_owed_cancels(now_ns)
+        self._last_tick_ns = max(self._last_tick_ns, now_ns)
+        self._disk_space_step(now_ns)
+        if not self.journal_ready(now_ns):                            # 23 Dec (F4a): what can wait stays due, so this is one pass and not the loop below: cancels, reports and questions to the venues go on
+            self.process_throttled_routes(now_ns)
+            self.check_order_deadlines(now_ns)
+            self._expire_due_orders(now_ns)
+            self._journal_outage_step(now_ns)
         steps = 0
         while True:
             due = self.next_timer_ts()
             if due is None or due > now_ns or not self.journal_ready(due):
                 break
+            due = max(due, min(self._journal_back_ns, now_ns))
             self.process_throttled_routes(due)
             self.check_order_deadlines(due)
             self._hedge_progress_all(due)
@@ -3793,14 +3831,14 @@ class OMS:
             return "REFUSED:in_flight_or_same_price"
         if self.risk.kill_switch:
             return "REFUSED:kill_switch"
-        if not self.journal_ready(now_ns):
-            return "REFUSED:journal_save_failed"
         status = self.router.route_status.get(order.venue)
         if status is not None and not status.supports_replace:
             self.ledger.record("AMEND_FALLBACK_CANCEL", now_ns, parent_id=plan.parent_id, order_id=order_id, venue=order.venue, new_price=str(new_price), reason="route_does_not_support_replace")
             self.note_cancel_requested(order_id, now_ns)
             self._cancel_working_orders(plan, [order], now_ns)
             return "FALLBACK_CANCEL"
+        if not self.journal_ready(now_ns):
+            return "REFUSED:journal_save_failed"
         seq = self._amend_seq.get(order_id, 0) + 1
         remaining = order.quantity - order.filled_quantity if target is None else target - self._lineage_filled(plan, order)
         new = ChildOrder(
@@ -4263,9 +4301,10 @@ class OMS:
         """The holds on new risk, ONE place for an arb package and a market-making quote (execute, execute_quote): a restart not yet reconciled, an open residual breach, an unknown hedge, an unwind-exhausted
         alarm. Returns the plan closed REJECTED when one holds, None when new risk may be admitted. Records exactly what execute recorded before the move."""
         parent_id = plan.parent_id
-        if not self.journal_ready(now):                                    # 18 Dec: an order could not be sent anyway
-            self.ledger.record("NEW_RISK_HELD_JOURNAL", now, parent_id=parent_id, opportunity_id=opportunity.opportunity_id, reason=self._journal_down["error"])
-            return self._close_without_exposure(plan, now, PlanState.REJECTED, "journal_save_failed")
+        journal = self.journal_hold(now, closing=parent_id in self._close_pair_plans)
+        if journal is not None:                                            # 18 Dec: an order could not be sent anyway; 23 Dec: or the journal's volume is nearly full
+            self.ledger.record("NEW_RISK_HELD_JOURNAL", now, parent_id=parent_id, opportunity_id=opportunity.opportunity_id, reason=self._journal_down["error"] if self._journal_down is not None else journal)
+            return self._close_without_exposure(plan, now, PlanState.REJECTED, journal)
         if self.restart_reconcile_gate and (self._restart_unreconciled or self._restart_account_problems):
             self.ledger.record(
                 "NEW_RISK_HELD_RESTART_RECONCILIATION", now,
@@ -6851,6 +6890,8 @@ class OMS:
                 self._hedge_try_dispatch(plan, spec, chain, ts_ns)
             elif chain.state is HedgeState.RETRYING and chain.chain_id in self._hedge_held:
                 self._hedge_try_dispatch(plan, spec, chain, ts_ns)
+            if self._journal_down is not None and chain.chain_id in self._hedge_held:
+                continue                                              # 23 Dec: nothing can leave, a hedge or an unwind: the hedge stays first in line for the disk, and the age limit counts again after it was sent
             if chain.state in self._CHAIN_OPEN and chain.residual_age_breached(ts_ns / 1e9):
                 self.realism_counters["hedge_residual_age_breaches"] = self.realism_counters.get("hedge_residual_age_breaches", 0) + 1
                 self._hedge_retry_due.pop(chain.chain_id, None)

@@ -112,6 +112,9 @@ class ResidualPolicy:
     # 16 Dec (owner: "Yes, build it next"; one refused opening quote stopped a session): an arbitrage plan refused before anything was sent ends with its orders REJECTED ("not sent: ..."), also when such a closed
     # plan is loaded from the journal after a restart. False (default) = they stay CREATED, and the strategy counts them as live quotes for the rest of the session.
     unsent_orders_final: bool = False
+    # 23 Dec (owner's follow-up order, F4b): the order journal can't be written for longer than this: every resting maker quote is cancelled and JOURNAL_OUTAGE_ALARM names the open exposure and its age, again
+    # every minute until the disk is back or an operator acts. None (default) = the quotes stay. Value ASSUMED, the owner's.
+    journal_outage_limit_ns: int | None = None
     # Build instructions of 7 Dec, Step 1e (the 7 Dec code-gap review: the hedge clock started at local receipt): a hedge chain's deadline clock and the plan's residual clock start at the
     # venue's execution time of the maker fill when the order update carries one earlier than its receipt, else at local receipt; HEDGE_CHAIN_OPENED says which. False (default) = local receipt.
     clock_from_venue_time: bool = False
@@ -1566,9 +1569,9 @@ class StrategyDirectedRouter:
             ))
         return results
 
-    def process_throttled(self, now_ns: int) -> tuple[RoutingResult, ...]:
+    def process_throttled(self, now_ns: int, *, hold_unsent: bool = False) -> tuple[RoutingResult, ...]:
         """Advance EMS time: release throttled requests in FIFO order, match
-        in-flight requests on arrival, and deliver due venue reports."""
+        in-flight requests on arrival, and deliver due venue reports. `hold_unsent` (23 Dec, F4a: the order journal is behind): an order not sent yet stays queued (a cancel is never queued here)."""
         released: list[RoutingResult] = []
         self._release_held(now_ns)
         current = self._pending
@@ -1583,6 +1586,9 @@ class StrategyDirectedRouter:
             if pending.throttle_action == ThrottleAction.IN_FLIGHT:
                 self._pending_by_idempotency.pop(pending.request.idempotency_key, None)
                 self._arrive(pending)
+                continue
+            if hold_unsent:
+                self._pending.append(pending)
                 continue
             status = self.route_status[pending.request.venue]
             status.refresh_window(now_ns)

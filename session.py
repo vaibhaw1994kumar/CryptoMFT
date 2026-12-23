@@ -1229,8 +1229,9 @@ class TradingSession:
         if maker_venue is not None and not self._order_rate_ok(maker_venue, now, "quote"):
             self._dispatch_stop = "order_rate"
             return None                                  # owner 16 Nov (A1): the per-venue order rate is used up: this quote is SKIPPED (counted, never queued); hedges, unwinds, flattens and cancels never pass this test
-        if not self.oms.journal_ready(now):
-            self._dispatch_stop = "journal_save_failed"
+        journal = self.oms.journal_hold(now, closing=opportunity.opportunity_id in (getattr(strategy, "close_pair_ids", None) or ()))
+        if journal is not None:
+            self._dispatch_stop = journal
             return None                                  # 18 Dec: the order journal can't be written, so nothing could be sent: no plan is made (OMS._new_risk_hold holds every other caller)
         if self.private_stream is not None and self._private_stream_blocks((opportunity.buy_venue, opportunity.sell_venue), now, opportunity.opportunity_id):
             self._dispatch_stop = "private_stream"
@@ -1321,8 +1322,8 @@ class TradingSession:
                 stops.append("feed_unsafe")
             if self.private_stream is not None and any(self.private_stream.blocks_new_risk(v) for v in self.private_stream.venues):
                 stops.append("private_stream")
-            if not self.oms.journal_ready(now):
-                stops.append("journal_save_failed")
+            if self.oms.journal_hold(now) is not None:
+                stops.append(self.oms.journal_hold(now))
             st, why = ("NEW_RISK_BLOCKED", ",".join(stops)) if stops else ("RUNNING", "")
         if (st, why) != (self._session_state, self._session_state_why):
             self.ledger.record("SESSION_STATE", now, previous=self._session_state, state=st, why=why)
@@ -1344,8 +1345,8 @@ class TradingSession:
         if self.recorder_lag_hold is not None and self.recorder_lag_hold():
             self.signals_blocked_by_recorder_lag += 1
             return "recorder_lag"
-        if not self.oms.journal_ready(now):
-            return "journal_save_failed"
+        if self.oms.journal_hold(now) is not None:
+            return self.oms.journal_hold(now)
         if self.private_stream is not None and self._private_stream_blocks(self.private_stream.venues, now):
             return "private_stream"
         return self._new_quote_stop(now)
@@ -1768,6 +1769,8 @@ class TradingSession:
             else:
                 for pid in held:
                     self.oms.reset_unwind_exhausted_alarm(now_ns, operator_id, pid)
+        if self.oms._journal_down is not None and result == "done":
+            self.oms._journal_down["operator"] = action                   # 23 Dec (F4b): an operator has acted: the outage alarm is not repeated
         self.ledger.record("OPERATOR_ACTION", now_ns, action=action, operator_id=operator_id, reason=reason, result=result, why=why, **({"parent_id": parent_id} if parent_id else {}))
         return {"action": action, "result": result, "why": why}
 
@@ -2422,6 +2425,8 @@ class TradingSession:
             self._count_reprice("amend_fallback_cancel")
         else:
             self._count_reprice("amend_" + outcome.replace(":", "_").lower())          # REFUSED:<why>: counted, never retried blindly (min_interval holds the next one)
+            if outcome == "REFUSED:journal_save_failed" and d.reason == "adverse_move":          # 23 Dec (F4a): no amend leaves in an outage, and a quote the hedge venue moved against is stale: it is withdrawn
+                self._cancel_for_reprice(c, now_ns, d.reason)
 
     # Phase 3 B4 (owner 21 Nov): the as-of inputs of a shadow route record. Each eligibility check names where it was read; a check this session cannot read is None (NOT_EVALUABLE) and is passed only
     # when it is listed in `not_evaluable_passes`, which the record carries. Cost terms with no reader here are None and are listed as not evaluable by the score.

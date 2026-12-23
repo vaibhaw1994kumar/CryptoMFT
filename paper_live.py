@@ -348,6 +348,11 @@ class LivePaperSession:
         self.operator_control = bool(ops.get("operator_control"))
         self.operator_results: list[dict[str, Any]] = []
         self._operator_next_poll_ns = 0
+        if ops.get("disk_space"):                                            # 23 Dec F5 (OFF): here and not in the config, so a replay never decides on this machine's free space
+            space = {k: float(v) for k, v in ops["disk_space"].items()}
+            if set(space) != {"warn_mb", "hold_mb", "every_s"} or not (space["warn_mb"] > space["hold_mb"] >= 0 and space["every_s"] > 0):
+                raise ValueError("operations.disk_space needs exactly warn_mb > hold_mb >= 0 and every_s > 0")
+            self.session.oms.disk_space = space
         if ops.get("monitor_session_state"):
             self.service.monitor_state_provider = self.session.monitor_state
         self.output_dir.mkdir(parents=True, exist_ok=True)
