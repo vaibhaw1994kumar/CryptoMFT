@@ -12,7 +12,9 @@ from collections import Counter, deque
 from dataclasses import asdict, dataclass, field, replace as dataclass_replace
 from enum import StrEnum
 from decimal import Decimal
+import functools
 import math
+import sqlite3
 import time
 from typing import Any, Callable
 
@@ -72,6 +74,28 @@ def assert_execution_mode(
         raise ValueError("live data must run as INTERNAL_PAPER or VENUE_TESTNET")
     if mode == ExecutionMode.INTERNAL_PAPER and not live_data:
         raise ValueError("INTERNAL_PAPER requires live data; replay uses INTERNAL_SIMULATION")
+
+
+def _one_save_per_message(kind: str) -> Callable:
+    """23 Dec (oms.message_one_save, OFF): the rows of the plan store that one message of the event loop makes go to the disk in one step at its end, and before every hand-over of a request (OMS._save_held),
+    instead of one step per row. The same rows in the same order. `kind`: market (a book, a trade, a timer tick) or venue (a request's reply, a private stream message)."""
+    def wrap(entry: Callable) -> Callable:
+        @functools.wraps(entry)
+        def one_step(self, *args, **kwargs):
+            oms = self.oms
+            if kind not in oms.residual_policy.message_one_save or oms.plan_store is None or oms.plan_store.holding:
+                return entry(self, *args, **kwargs)
+            out = failed = None
+            with oms._one_save():
+                try:
+                    out = entry(self, *args, **kwargs)
+                except sqlite3.Error as exc:                      # not a failed save (those never leave the OMS): raised as without the switch, not taken for one by _one_save
+                    failed = exc
+            if failed is not None:
+                raise failed
+            return out
+        return one_step
+    return wrap
 
 
 class StageTimer:
@@ -876,6 +900,7 @@ class TradingSession:
             return int(self.clock_ns())
         return event.receive_ts_ns
 
+    @_one_save_per_message("market")
     def on_event(
         self, event: MarketEvent, *, now_ns: int | None = None,
         apply_book: bool = True, gate_allowed: bool | None = None,
@@ -1125,6 +1150,7 @@ class TradingSession:
             **({"book_gate_rule": "valid_pair", "hidden_seconds_by_day": self.book_gate.hidden_seconds_by_day(now_ns)} if getattr(self, "book_gate_rule", "every_venue") == "valid_pair" else {}),     # step 7: only when the switch is on
         }
 
+    @_one_save_per_message("market")
     def on_trade(self, trade: TradeEvent, *, now_ns: int | None = None) -> int:
         """Phase D (D2): a public trade print reaches the venue simulator (queue fills come from trades, never from a book update). It does not feed the book gate, the time monitor or the strategy; a venue adapter without an ``on_trade`` hook ignores it. Applies even when the last book event was blocked on its timestamps: the venue matches whatever our clock says."""
         self.note_venue_message(trade.venue, trade.receive_ts_ns)          # a print proves the feed alive (age is measured from the last message of any kind)
@@ -2673,6 +2699,7 @@ class TradingSession:
                 "risk_gate_mode": self.risk_gate_mode, "risk_gate_refusals_by_reason": dict(sorted(self.gate_counts.items())),
                 "layer_risk_mode": self.layer_risk_mode, "layer_route_mode": self.layer_route_mode, "hedge_gate_would_refuse_by_reason": dict(sorted(self.hedge_gate_would_refuse.items()))}
 
+    @_one_save_per_message("market")
     def tick(self, now_ns: int) -> int:
         """Run due timers without a market event (live idle periods)."""
         steps = self.oms.advance_time(now_ns, self.books)
@@ -3846,6 +3873,7 @@ class TradingSession:
             raise ValueError("private order streams belong to a VENUE_TESTNET session only")
         self.private_stream = router
 
+    @_one_save_per_message("venue")
     def on_private_stream_message(self, venue: str, raw: dict, now_ns: int) -> int:
         """One venue stream message: the OMS timers first (as for every venue answer), then the message, then what a tick runs after a venue answer (closed plans, quote callbacks)."""
         self.oms.advance_time(now_ns, self.books)
@@ -3860,7 +3888,7 @@ class TradingSession:
     def start_order_gateway(self, loop, clock_ns: Callable[[], int]) -> None:
         """12 Dec C3 (oms.order_gateway): order requests leave the event loop from here on (execution.StrategyDirectedRouter.start_gateway)."""
         self.oms.quote_retest = self._quote_retest
-        self.router.start_gateway(loop, clock_ns, self.on_gateway_reply)
+        self.router.start_gateway(loop, clock_ns, self.on_gateway_reply, hedge_early=self.oms.residual_policy.hedge_lane_early)
 
     def _quote_retest(self, request, now_ns: int) -> str | None:
         if self._own_lag_hedge is not None and (plan := self.oms.plans.get(request.parent_order_id)) is not None and self._own_lag_behind(venue := self._other_leg(plan, request)):
@@ -3872,6 +3900,7 @@ class TradingSession:
                 return why
         return None
 
+    @_one_save_per_message("venue")
     def on_gateway_reply(self, now_ns: int) -> None:
         """A venue answered a request of the order gateway: the OMS takes it as it takes a late report, then what a tick runs after a venue answer (closed plans, quote callbacks)."""
         self.oms.gateway_answered(now_ns)

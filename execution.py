@@ -109,6 +109,12 @@ class ResidualPolicy:
     # 16 Dec (owner: "Yes, saves first"; hedge path proposal 1): a report with a fill and everything it leads to write their rows of the plan store in one step to the disk before an order leaves, and the rest in
     # one at the end of the report, instead of one step per row. The same rows in the same order. A save that fails stops the order, as today. False (default) = one step per row.
     fill_one_save: bool = False
+    # 23 Dec (F10B; owner: "cut short and go ahead"): the same for every message of the session's loop, by kind. market = a book, a trade or a timer tick (a quote sent was 14 to 15 steps); venue = the reply to a
+    # request or a private stream message (a hedge's reply was 9). What a request needs on the disk is still written before it is handed over. () (default) = one step per row.
+    message_one_save: tuple[str, ...] = ()
+    # 23 Dec (F10C step one; read only with oms.order_gateway): when a reply reaches the loop, the oldest hedge of ANOTHER plan waiting for that lane leaves before the reply is handled. A hedge of the same plan
+    # waits for the reply, as today. False (default) = the reply is handled first.
+    hedge_lane_early: bool = False
     # 16 Dec (owner: "Yes, build it next"; one refused opening quote stopped a session): an arbitrage plan refused before anything was sent ends with its orders REJECTED ("not sent: ..."), also when such a closed
     # plan is loaded from the journal after a restart. False (default) = they stay CREATED, and the strategy counts them as live quotes for the rest of the session.
     unsent_orders_final: bool = False
@@ -139,6 +145,8 @@ class ResidualPolicy:
         for key in ("pair_positions", "running_totals"):
             if getattr(self, key) not in ("recompute", "incremental", "check"):
                 raise ValueError(f"oms.{key} must be recompute, incremental or check, got {getattr(self, key)!r}")
+        if not isinstance(self.message_one_save, tuple) or set(self.message_one_save) - {"market", "venue"}:
+            raise ValueError(f"oms.message_one_save must be a list of market and venue, got {self.message_one_save!r}")
         if self.max_residual_age_ns < 0:
             raise ValueError("maximum residual age must be non-negative")
         if self.unwind_price_slippage_bps < 0:
@@ -1767,14 +1775,14 @@ class StrategyDirectedRouter:
     # request waits while an earlier request that names the same order id is queued or out. The reply comes back as the late reports of the latency model do (_schedule, process_throttled).
     GATEWAY_RANK = {"SUBMIT": 0, "QUERY": 1, "CANCEL": 2}             # the order inside the reserved lane: a hedge or unwind first (a Bybit cancel is 2 to 3 round trips)
 
-    def start_gateway(self, loop, clock_ns: Callable[[], int], wake: Callable[[int], None]) -> None:
-        """`loop` is the running event loop, `clock_ns` the session's clock, `wake(now_ns)` is called on the loop after each reply (the session then advances the OMS)."""
+    def start_gateway(self, loop, clock_ns: Callable[[], int], wake: Callable[[int], None], *, hedge_early: bool = False) -> None:
+        """`loop` is the running event loop, `clock_ns` the session's clock, `wake(now_ns)` is called on the loop after each reply (the session then advances the OMS). `hedge_early`: oms.hedge_lane_early."""
         if self.latency_model is not None:
             raise ValueError("oms.order_gateway is for real adapters: a router with a latency model already delivers late")
         without = sorted(v for v, a in self.adapters.items() if not all(hasattr(a, name) for name in ("prepare", "call", "finish", "query_order")))
         if without:
             raise ValueError(f"oms.order_gateway: the adapter of {without} cannot be split into prepare, call and finish")
-        self.gateway = {"loop": loop, "clock_ns": clock_ns, "wake": wake, "items": [], "answers": {}, "counters": Counter(), "closed": False, "lanes": {
+        self.gateway = {"loop": loop, "clock_ns": clock_ns, "wake": wake, "items": [], "answers": {}, "counters": Counter(), "closed": False, "hedge_early": hedge_early, "lanes": {
             (venue, lane): {"pool": ThreadPoolExecutor(max_workers=1, thread_name_prefix=f"order-gateway-{venue}-{lane}"), "busy": None}
             for venue in sorted(self.adapters) for lane in ("reserved", "quote")}}
 
@@ -1832,15 +1840,19 @@ class StrategyDirectedRouter:
             self.trace.append({"record_type": "EXECUTION_CALLBACK", "ts_ns": callback.event_ts_ns, "callback": callback.to_dict()})
         self._schedule(item["pending"].route_id, request, callbacks, now_ns, fixed_latency_ns=0)
 
-    def _gateway_pump(self, now_ns: int, fresh: CanonicalOrderRequest | None = None) -> None:
-        """Give every free lane its next request. `fresh` = the request just queued: it goes out on the decision that made it; a quote that has WAITED is tested again first."""
+    def _gateway_pump(self, now_ns: int, fresh: CanonicalOrderRequest | None = None, answered: dict[str, Any] | None = None) -> None:
+        """Give every free lane its next request. `fresh` = the request just queued: it goes out on the decision that made it; a quote that has WAITED is tested again first.
+        `answered` (oms.hedge_lane_early) = a request whose reply is in and not handled yet: only its own lane, and only a hedge of another plan (what this reply says may still change its own plan's next one)."""
         g = self.gateway
         for lane_key, lane in g["lanes"].items():
+            if answered is not None and lane_key != answered["lane"]:
+                continue
             while lane["busy"] is None and not g["closed"]:
                 earlier: set[str] = set()
                 ready = []
                 for it in g["items"]:
-                    if it["sent_perf_ns"] is None and it["lane"] == lane_key and not (it["keys"] & earlier):
+                    if it["sent_perf_ns"] is None and it["lane"] == lane_key and not (it["keys"] & earlier) and (
+                            answered is None or (it["kind"] == "SUBMIT" and it["request"].parent_order_id != answered["request"].parent_order_id)):
                         ready.append(it)
                     earlier |= it["keys"]
                 if not ready:
@@ -1883,6 +1895,9 @@ class StrategyDirectedRouter:
         venue, lane = item["lane"]
         g["lanes"][item["lane"]]["busy"] = None
         g["items"].remove(item)
+        if g["hedge_early"] and lane == "reserved" and item["kind"] != "QUERY":
+            self._gateway_pump(now, answered=item)                # 23 Dec: the connection is free; the waiting hedge's own rows were on the disk before it was queued
+            g["counters"]["hedges_sent_early"] += g["lanes"][item["lane"]]["busy"] is not None
         if item["kind"] == "QUERY":
             g["answers"][item["order_id"]] = (out, error)
         else:
