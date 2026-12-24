@@ -1565,6 +1565,7 @@ class _WorldVenue:
 
 class OneSavePerFill(GatewayBase):
     GATEWAY = True
+    QUOTE_STEPS = 5                                                                   # a quote sent takes more steps to the disk than this
 
     def begin(self, on, *, path=None):
         """One quote resting, over the testnet adapter; the venue is a _World. Every row made, every step to the disk and every request is noted in `points`."""
@@ -1911,7 +1912,7 @@ class OneSavePerFill(GatewayBase):
                     self.assertEqual((self.world.net(), self.world.refused, self.store._held), (Decimal("0"), [], []))
                 if not disk["failed"]:
                     break
-            self.assertGreater(first, 5)
+            self.assertGreater(first, self.QUOTE_STEPS)
             self.assertLess(first, 59)
 
     def test_no_new_risk_while_the_journal_is_behind(self):
@@ -2510,3 +2511,296 @@ class OneSavePerFill(GatewayBase):
 class OneSavePerFillOnTheLoop(OneSavePerFill):
     GATEWAY = False
 
+
+# ---- 23 Dec (order F10): oms.message_one_save and oms.hedge_lane_early, both OFF -------------------------------------------------------------------------------------------------------------
+def _per_message(kind, entry):
+    from crypto_stat_arb.session import _one_save_per_message
+    return _one_save_per_message(kind)(entry)
+
+
+class OrderGatewayHedgeEarly(OrderGateway):
+    """Every test of the gateway again with the lane opened early, and what is new."""
+    EARLY = True
+
+    def start(self, **kw):
+        super().start(**kw)
+        self.assertIs(self.oms.router.gateway["hedge_early"], False)                  # off unless asked for
+        self.oms.router.gateway["hedge_early"] = self.EARLY
+        return self
+
+    def two_hedges(self):
+        """Two plans filled one after the other: the first hedge is on the wire, the second waits for the lane."""
+        self.start()
+        a, b = self.resting(), self.resting("op-2")
+        self.fill(a[1])
+        self.fill(b[1])
+        (first,), (second,) = self.hedges(a[0]), self.hedges(b[0])
+        self.assertEqual(self.out("BINANCE", "reserved"), ("SUBMIT", first.order_id))
+        return a[0], b[0], first, second
+
+    def test_the_waiting_hedge_of_another_plan_leaves_before_the_reply_is_handled(self):
+        for early in (False, True):
+            self.EARLY = early
+            plan1, plan2, first, second = self.two_hedges()
+            seen, finish = [], self.adapters["BINANCE"].finish
+            self.adapters["BINANCE"].finish = lambda *a: (seen.append(self.out("BINANCE", "reserved")), finish(*a))[1]
+            self.answer("BINANCE", "reserved")
+            self.assertEqual(seen, [("SUBMIT", second.order_id) if early else None])
+            self.assertEqual((first.state, self.out("BINANCE", "reserved")), (OrderState.FILLED, ("SUBMIT", second.order_id)))
+            self.answer("BINANCE", "reserved")
+            self.assertEqual((plan1.state, plan2.state, len(self.sent("SUBMIT", "BINANCE"))), (PlanState.CLOSED, PlanState.CLOSED, 2))
+            self.assertEqual(self.oms.router.gateway["counters"]["hedges_sent_early"], int(early))
+
+    def test_a_second_hedge_of_the_same_plan_waits_for_the_first_ones_reply_to_be_handled(self):
+        self.start()
+        plan, maker = self.resting()
+        self.fill(maker, "0.004", "PartiallyFilled")
+        (first,) = self.hedges(plan)
+        router, seen = self.oms.router, []
+        g = router.gateway
+        again = lambda parent, oid: {"kind": "SUBMIT", "request": type("R", (), {"parent_order_id": parent, "order_id": oid})(), "lane": ("BINANCE", "reserved"), "keys": {oid}, "sent_perf_ns": None}
+        waiting = again(plan.parent_id, "same-plan")
+        g["items"].append(waiting)                                                    # whatever the OMS does: the lane itself keeps one hedge of a plan out at a time
+        finish = self.adapters["BINANCE"].finish
+        self.adapters["BINANCE"].finish = lambda *a: (seen.append(self.out("BINANCE", "reserved")), g["items"].remove(waiting), finish(*a))[2]
+        self.answer("BINANCE", "reserved")
+        self.assertEqual((seen, first.state), ([None], OrderState.FILLED))
+
+    def test_only_a_hedge_goes_early_never_a_question_or_a_cancel(self):
+        self.start()
+        a, b, c = self.resting(oid="op-1"), self.resting("op-2"), self.resting("op-3")
+        self.assertTrue(self.oms.withdraw_quote(a[1].order_id, self.now, "test"))     # out on BYBIT's reserved lane
+        self.assertTrue(self.oms.withdraw_quote(b[1].order_id, self.now, "test"))     # waits behind it
+        self.oms.owe_venue_query(c[1], self.now)
+        self.oms.advance_time(self.now, self.books)                                   # so does a question
+        seen, finish = [], self.adapters["BYBIT"].finish
+        self.adapters["BYBIT"].finish = lambda *x: (seen.append(self.out("BYBIT", "reserved")), finish(*x))[1]
+        for _ in range(3):
+            self.answer("BYBIT", "reserved")
+        self.assertEqual((seen, self.out("BYBIT", "reserved"), len(self.sent("QUERY"))), ([None, None], None, 1))
+
+    def test_a_lost_answer_a_refusal_and_a_part_fill_of_the_first_leave_the_second_hedged_once(self):
+        for answer in (ConnectionError("lost"), [{"event_type": "REJECTED", "reason": "no"}],
+                       [{"event_type": "CANCELLED", "cumulative_filled_quantity": "0.004", "average_price": "60000"}]):
+            with self.subTest(answer=str(answer)):
+                plan1, plan2, first, second = self.two_hedges()
+                self.answers[("SUBMIT", first.order_id)] = answer
+                self.answers[("QUERY", first.order_id)] = [{"event_type": "FILLED", "cumulative_filled_quantity": "0.01", "average_price": "60000"}]
+                self.answer("BINANCE", "reserved")
+                self.assertIn(("SUBMIT", second.order_id), [(x["kind"], x["request"].order_id) for x in self.oms.router._gateway_orders() if x["sent_perf_ns"] is not None])
+                for _ in range(200):
+                    self.now += 100 * MS
+                    self.oms.advance_time(self.now, self.books)
+                    self.oms.enforce_residual_limits(self.now, self.books)
+                    for key in self.lanes:
+                        if self.lanes[key].out:
+                            self.answer(*key)
+                ids = [x[2] for x in self.wire if x[0] == "SUBMIT"]
+                self.assertEqual(len(ids), len(set(ids)))                             # no order sent twice
+                self.assertEqual((ids.count(second.order_id), len(self.hedges(plan2)), plan2.state, plan2.residual_base), (1, 1, PlanState.CLOSED, Decimal("0")))
+                self.assertEqual((plan1.state, plan1.residual_base), (PlanState.CLOSED, Decimal("0")))
+
+    def test_the_streams_report_of_the_second_before_its_own_reply_and_before_the_firsts_handling(self):
+        plan1, plan2, first, second = self.two_hedges()
+        finish = self.adapters["BINANCE"].finish
+
+        def late(*a):                                                                 # while the first reply is being handled the second hedge is already filled at the venue
+            self.adapters["BINANCE"].finish = finish
+            return finish(*a)
+        self.adapters["BINANCE"].finish = late
+        self.answer("BINANCE", "reserved")
+        self.router.deliver("BINANCE", {"e": "ORDER_TRADE_UPDATE", "E": self.now // MS, "T": self.now // MS, "o": {"s": "BTCUSDT", "c": second.order_id, "S": "BUY", "o": "LIMIT", "f": "IOC", "q": "0.01", "p": "60001",
+                                        "ap": "60000", "x": "TRADE", "X": "FILLED", "i": 1, "l": "0.01", "z": "0.01", "L": "60000", "T": self.now // MS, "t": 1, "n": "0", "N": "USDT", "m": False}}, self.now)
+        self.answer("BINANCE", "reserved")
+        self.assertEqual((len(self.fills_of(first)), len(self.fills_of(second)), plan1.state, plan2.state), (1, 1, PlanState.CLOSED, PlanState.CLOSED))
+
+    def test_a_hedge_gone_early_that_a_stop_sweep_then_wants_back_is_asked_to_cancel_and_booked(self):
+        """The one difference for a sweep: the hedge is on the wire and no longer in the queue. The sweep treats it as it treats any request that is out."""
+        plan1, plan2, first, second = self.two_hedges()
+        finish = self.adapters["BINANCE"].finish
+
+        def sweep(*a):
+            self.oms.cancel_all_orders(reason="test", now_ns=self.now) if hasattr(self.oms, "cancel_all_orders") else self.oms.activate_kill_switch(reason="test", now_ns=self.now, operator_id="t")
+            return finish(*a)
+        self.adapters["BINANCE"].finish = sweep
+        self.answer("BINANCE", "reserved")
+        self.adapters["BINANCE"].finish = finish
+        for _ in range(8):
+            for key in self.lanes:
+                if self.lanes[key].out:
+                    self.answer(*key)
+        self.assertEqual((len(self.fills_of(first)), len(self.fills_of(second)), len(self.sent("SUBMIT", "BINANCE"))), (1, 1, 2))
+
+
+class OneSavePerMessage(OneSavePerFill):
+    """Every test of the single save again with every message of the loop saved in one step and the hedge lane opened early, and what is new."""
+    KINDS = ("market", "venue")
+    QUOTE_STEPS = 2
+    _wake = _per_message("venue", GatewayBase._wake)
+    fill = _per_message("venue", GatewayBase.fill)
+    quote = _per_message("market", GatewayBase.quote)
+
+    def begin(self, on, **kw):
+        """The rows of a message are first tried at the hand-over, so a disk that has gone stops the hedge there, and that uses one retry of its chain (as with oms.fill_one_save). v1_20 has two; one here, as the restarts of
+        these tests (with two, a stop between a part-filled hedge and its retry makes the restart raise: found 23 Dec in 264a310, reported, not part of this order)."""
+        super().begin(on, **kw)
+        self.policy(message_one_save=self.KINDS if on else ())
+        self.oms.hedge_policy = __import__("dataclasses").replace(self.oms.hedge_policy, retry_limit=1)
+        if self.GATEWAY:
+            self.oms.router.gateway["hedge_early"] = on
+        return self
+
+    def day(self):
+        """Two quotes, one of them withdrawn, and a fill that is hedged."""
+        out = [self.quote("op-2"), self.quote("op-3")]
+        self.settle()
+        _per_message("market", lambda s: s.oms.withdraw_quote(out[1][1].order_id, s.now, "test"))(self)
+        self.settle()
+        self.maker_fills()
+        self.settle()
+        return out
+
+    def test_the_same_rows_in_the_same_order_and_fewer_steps(self):
+        got = {}
+        for on in (False, True):
+            self.begin(on)
+            self.day()
+            rows = [r[1:] for r in self.dump()[0]]
+            got[on] = (rows, self.dump()[1], sum(1 for w, _ in self.points if w == "disk"))
+        self.assertEqual(got[True][0], got[False][0])
+        self.assertEqual(got[True][1], got[False][1])
+        self.assertLess(got[True][2] * 3, got[False][2])
+
+    def test_an_amend_and_its_reply_make_the_same_rows_and_the_amend_is_on_the_disk_when_it_leaves(self):
+        got = {}
+        for on in (False, True):
+            self.begin(on)
+            self.oms.amend_enabled = True
+            self.adapters["BYBIT"].transport = lambda p: [{"event_type": "REPLACED"}, {"event_type": "ACKNOWLEDGED"}]
+            at_the_hand_over = []
+            if not self.GATEWAY:
+                self.adapters["BYBIT"].transport = lambda p: self.point("send", p) or [{"event_type": "REPLACED"}, {"event_type": "ACKNOWLEDGED"}]
+            self.on_point = lambda what, d: at_the_hand_over.append((len(self.on_disk()[0]["children"]), list(self.store._held))) if what == self.handed else None
+            self.assertEqual(_per_message("market", lambda s: s.oms.request_amend(s.maker.order_id, Decimal("60070.0"), s.now))(self), "REQUESTED")
+            self.settle()
+            self.on_point = None
+            self.assertEqual(at_the_hand_over, [(2, [])])
+            self.assertEqual([o.state for o in self.plan.children][-1], OrderState.ACKNOWLEDGED)
+            got[on] = (*self.dump(), sum(1 for w, _ in self.points if w == "disk"))
+        self.assertEqual(got[True][:2], got[False][:2])
+        self.assertLess(got[True][2] * 2, got[False][2])
+
+    def test_a_quote_is_two_steps_and_a_hedges_reply_is_one(self):
+        self.begin(True)
+        self.quote("op-2")
+        self.assertEqual([w for w, _ in self.points if w in ("disk", self.handed)], ["disk", self.handed, "disk"])
+        self.settle()
+        self.maker_fills()
+        self.points.clear()
+        self.answer("BINANCE", "reserved")
+        self.assertEqual([w for w, _ in self.points if w == "disk"], ["disk"])
+        self.assertGreater(sum(1 for w, _ in self.points if w == "row"), 5)
+
+    def test_at_every_hand_over_and_every_stop_the_disk_knows_each_order_the_venues_have(self):
+        """A quote, a cancel, a hedge: whatever is at a venue is in the plan on the disk, so a restart asks about it and never sends it again."""
+        for on in (False, True):
+            self.begin(on)
+            looks = []
+
+            def look(what, detail):
+                self.assertFalse(what == self.handed and self.store._held)
+                known = {c["order_id"] for (text,) in self.reader.execute("SELECT snapshot_json FROM parent_plans") for c in json.loads(text)["children"]}
+                self.assertLessEqual({oid for oid in self.world.orders}, known, what)
+                looks.append(what)
+            self.on_point = look
+            self.day()
+            self.on_point = None
+            self.assertGreater(looks.count(self.handed), 2)
+
+    def test_a_stop_between_the_early_hedge_and_the_rows_of_the_reply_before_it(self):
+        """The first hedge's reply is in, the second hedge has left, the first one's rows are not on the disk: a restart asks about the first, sends nothing twice and loses nothing."""
+        self.begin(True)
+        plan2, other = self.quote("op-2")
+        self.settle()
+        self.world.fill(self.maker.order_id, "0.01")
+        self.fill(self.maker)
+        self.world.fill(other.order_id, "0.01")
+        self.fill(other)
+        copies = []
+        finish = self.adapters["BINANCE"].finish
+
+        def stop(*a):
+            if not copies:
+                f, x = self.lanes[("BINANCE", "reserved")].out[0]                     # the second hedge, already with the worker
+                self.world.submit(x[1]["request"].to_dict())
+                copies.append(self.copy_of("between.sqlite"))
+                self.world.orders.pop(x[1]["request"].order_id)
+            return finish(*a)
+        self.adapters["BINANCE"].finish = stop
+        self.answer("BINANCE", "reserved")
+        ((path, world),) = copies
+        self.assertEqual(sum(1 for o in world.orders.values() if o["venue"] == "BINANCE"), 2)
+        for gap_ms in (50,):
+            oms = self.restart_from(path, world, gap_ms)
+            self.assertEqual((world.net(), world.refused, sum(1 for o in world.orders.values() if o["venue"] == "BINANCE")), (Decimal("0"), [], 2))
+            self.assertEqual({p.state for p in oms.plans.values()}, {PlanState.CLOSED})
+
+    def test_an_error_of_the_database_inside_a_message_is_raised_and_the_message_is_not_run_again(self):
+        import sqlite3
+        self.begin(True)
+        runs = []
+
+        def body(s):
+            runs.append(1)
+            raise sqlite3.OperationalError("no such table")
+        with self.assertRaisesRegex(sqlite3.OperationalError, "no such table"):
+            _per_message("market", body)(self)
+        self.assertEqual((len(runs), self.events("JOURNAL_SAVE_FAILED")), (1, []))
+
+    def test_many_plans_faults_and_answers_in_any_order(self):
+        """Six quotes filled in any order, replies late and out of order between the lanes, answers lost before and after the venue took the order: flat, every order once."""
+        import random
+        early = 0
+        for seed in range(25):
+            with self.subTest(seed=seed):
+                rng = random.Random(seed)
+                self.begin(True)
+                self.oms.hedge_policy = __import__("dataclasses").replace(self.oms.hedge_policy, retry_limit=1)
+                makers = [self.maker] + [self.quote(f"op-{i}")[1] for i in range(2, 7)]
+                self.settle(12)
+                for a in self.adapters.values():
+                    inner = a.transport
+
+                    def flaky(p, inner=inner):
+                        lost = p["action"] == "SUBMIT" and p["time_in_force"] != "GTC" and rng.random() < 0.25
+                        if lost and rng.random() < 0.5:
+                            raise ConnectionError("lost before the venue")
+                        out = inner(p)
+                        if lost:
+                            raise ConnectionError("the answer was lost")
+                        return out
+                    a.transport = flaky
+                rng.shuffle(makers)
+                todo = [m for m in makers if m.state == OrderState.ACKNOWLEDGED]
+                self.assertGreater(len(todo), 2)
+                while todo or any(lane.out for lane in self.lanes.values()):
+                    ready = [k for k in self.lanes if self.lanes[k].out]
+                    if todo and (not ready or rng.random() < 0.6):
+                        m = todo.pop()
+                        self.world.fill(m.order_id, "0.01")
+                        self.fill(m)
+                    else:
+                        self.answer(*rng.choice(ready), ms=rng.randint(1, 40))
+                early += self.oms.router.gateway["counters"]["hedges_sent_early"] if self.GATEWAY else 0
+                self.run_for(8_000)
+                self.assertEqual((self.world.net(), self.world.refused, self.store._held), (Decimal("0"), [], []))
+                self.assertEqual(sum(o.filled_quantity for p in self.oms.plans.values() for o in p.children), sum(o["filled"] for o in self.world.orders.values()))
+        self.assertGreater(early, 10)
+
+
+class OneSavePerMessageOnTheLoop(OneSavePerMessage):
+    """The same without the gateway: every request blocks the loop, as v1_20 runs today."""
+    GATEWAY = False
+    test_a_quote_is_two_steps_and_a_hedges_reply_is_one = None
+    test_a_stop_between_the_early_hedge_and_the_rows_of_the_reply_before_it = None
+    test_many_plans_faults_and_answers_in_any_order = None

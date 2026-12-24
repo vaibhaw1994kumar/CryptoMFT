@@ -663,7 +663,8 @@ def stand_in_venue(venue: str, *, rng, now_ns, touch: dict, log: list, plan: dic
     `new_connection` (oms.persistent_http off): each request first opens its connection: the certificate store is loaded as the real client does it, then two more round trips (TCP, TLS 1.3), each drawn
     from the same reply delays. ASSUMED: no new-connection time was ever measured on the host; the exchange's own handshake work is not in it.
     `plan["prints"]` (instead of injected fills): [(venue time ns, "Buy" | "Sell" aggressor, price)], rising: a resting post-only order is filled in full by the first recorded print at or through its
-    price (it is taken to be first in the queue: the times of the fills are real, their number is an upper bound)."""
+    price (it is taken to be first in the queue: the times of the fills are real, their number is an upper bound). `plan["fill_share"]` under 1 (23 Dec): each such print fills it only with this chance, for a
+    realistic number of fills with the same quoting."""
     import heapq
     import threading
     from contextlib import asynccontextmanager
@@ -701,7 +702,7 @@ def stand_in_venue(venue: str, *, rng, now_ns, touch: dict, log: list, plan: dic
             at, side, px = prints[plan["next_print"]]
             plan["next_print"] += 1
             for o in [o for o in orders.values() if o["status"] in ("New", "PartiallyFilled") and o["tif"] == "PostOnly"]:
-                if side != o["side"] and (px <= float(o["px"]) if o["side"] == "Buy" else px >= float(o["px"])):
+                if side != o["side"] and (px <= float(o["px"]) if o["side"] == "Buy" else px >= float(o["px"])) and (plan.get("fill_share", 1.0) >= 1.0 or plan["fill_draw"].random() < plan["fill_share"]):
                     o["armed"] = "print"
                     fill(o, at, o["qty"] - o["cum"])
         while due and due[0][0] <= t:
@@ -870,7 +871,7 @@ def _spread(values: list[float]) -> dict:
     return {"n": len(o), "p50": at(0.5), "p95": at(0.95), "p99": at(0.99), "max": round(o[-1] / 1e6, 3)}
 
 
-async def burst_run(capture: Path, start_s: float, seconds: float, *, profile: str, overrides=(), seed: int = 12, in_flight_share: float = 0.5, resting_mean_s: float = 1.0, settle_misses: int = 0, fills: str = "injected") -> dict:
+async def burst_run(capture: Path, start_s: float, seconds: float, *, profile: str, overrides=(), seed: int = 12, in_flight_share: float = 0.5, resting_mean_s: float = 1.0, settle_misses: int = 0, fills: str = "injected", fill_share: float = 1.0) -> dict:
     """C1: the profile's own strategy in a real-order session (fake venues, in process), fed the recorded window at real speed."""
     import bisect
     import random
@@ -1044,7 +1045,7 @@ async def burst_run(capture: Path, start_s: float, seconds: float, *, profile: s
         t0[0], touch["wall_minus_perf"] = base[0], window["t0_ns"] - base[0]
         if fills == "prints":                                              # C5's like-for-like run: a fill comes when a recorded Bybit print goes through the quote, its report about when the print itself arrives
             one_way = int(draw_reply_ms("BYBIT", 0.5) * 1e6 / 2)
-            plan.update(next_print=0, prints=[(t0[0] + at - one_way, x["S"], float(x["p"])) for at, text in window["streams"].get(("BYBIT", "trade"), []) for x in json.loads(text).get("data", ()) if isinstance(x, dict) and "S" in x])
+            plan.update(fill_share=fill_share, fill_draw=random.Random(f"{seed}:fills"), next_print=0, prints=[(t0[0] + at - one_way, x["S"], float(x["p"])) for at, text in window["streams"].get(("BYBIT", "trade"), []) for x in json.loads(text).get("data", ()) if isinstance(x, dict) and "S" in x])
 
         async def stopper():
             await asyncio.sleep((t0[0] - time.perf_counter_ns()) / 1e9 + seconds)
@@ -1071,7 +1072,7 @@ async def burst_run(capture: Path, start_s: float, seconds: float, *, profile: s
         report["quote_withdrawals"] = dict(Counter(str(e.get("reason")) for e in paper.session.ledger.events if e["event_type"] in ("QUOTE_WITHDRAWN", "QUOTE_URGENT_CANCEL")))
         report["cpu_share_of_one_core"] = round(((cpu1.ru_utime - cpu0.ru_utime) + (cpu1.ru_stime - cpu0.ru_stime)) / ((time.perf_counter_ns() - wall_start) / 1e9), 3)
         report["run"] = {"profile": profile, "overrides": list(overrides), "seed": seed, "capture": str(capture), "start_s": start_s, "seconds": seconds, "in_flight_share": in_flight_share,
-                         "resting_mean_s": resting_mean_s, "settle_misses": settle_misses, "fills": fills, "recording_clock_shift_ms": window["clock_shift_ms"], "reply_ms_p1_p50_p90_p99_max": REPLY_MS, "switch_interval_s": sys.getswitchinterval()}
+                         "resting_mean_s": resting_mean_s, "settle_misses": settle_misses, "fills": fills, "fill_share": fill_share, "recording_clock_shift_ms": window["clock_shift_ms"], "reply_ms_p1_p50_p90_p99_max": REPLY_MS, "switch_interval_s": sys.getswitchinterval()}
         report["events"] = {k: sum(1 for e in paper.session.ledger.events if e["event_type"] == k) for k in sorted({e["event_type"] for e in paper.session.ledger.events})}
         return report
 
@@ -1364,6 +1365,7 @@ def main() -> int:
     ap.add_argument("--burst-in-flight-share", type=float, default=0.5, help="share of quotes whose injected fill lands while the next request is in flight (ASSUMED)")
     ap.add_argument("--burst-resting-mean-s", type=float, default=1.0, help="mean time a quote rests before its injected fill, the others (ASSUMED)")
     ap.add_argument("--burst-fills", choices=("injected", "prints"), default="injected", help="injected: at random times, half of them while a request is out (C1); prints: when a recorded Bybit print goes through the quote (C5)")
+    ap.add_argument("--burst-fill-share", type=float, default=1.0, help="with prints: the chance that a print through the quote fills it (1 = always, an upper bound; under 1 for a realistic fill rate)")
     ap.add_argument("--burst-settle-misses", type=int, default=0, help="reads after a submit or amend that do not show the order yet (each costs a 0.2 s sleep)")
     ap.add_argument("--switch-interval-ms", type=float, default=None, help="the interpreter's thread switch interval (default 5 ms)")
     args = ap.parse_args()
@@ -1371,7 +1373,7 @@ def main() -> int:
         if args.switch_interval_ms is not None:
             sys.setswitchinterval(args.switch_interval_ms / 1000.0)
         report = asyncio.run(burst_run(Path(args.burst), args.burst_start, args.burst_seconds, profile=args.burst_profile, overrides=["operations.hedge_contention_record=true", "operations.monitor_session_state=false", *args.burst_set], seed=args.burst_seed,
-                                       in_flight_share=args.burst_in_flight_share, resting_mean_s=args.burst_resting_mean_s, settle_misses=args.burst_settle_misses, fills=args.burst_fills))
+                                       in_flight_share=args.burst_in_flight_share, resting_mean_s=args.burst_resting_mean_s, settle_misses=args.burst_settle_misses, fills=args.burst_fills, fill_share=args.burst_fill_share))
         report["label"] = "EXPLORATORY, mechanics only: recorded market, stand-in venues, INJECTED fills, no order left the host; no profit or loss is read"
         report["machine"] = {"platform": platform.platform(), "python": platform.python_version(), "load_average": os.getloadavg()}
         if args.out:

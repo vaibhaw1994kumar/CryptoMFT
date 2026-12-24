@@ -654,7 +654,7 @@ class SessionReplay:
             self.config_notes["timing_host_queue"] = (f"ON: one message at a time on the host; requests {config.timing.host_queue['requests']}; order {config.timing.host_queue['order']}; ties {config.timing.host_queue['ties']}; times: "
                                                       f"{config.timing.host_queue['source']}; timing.processing_ms is not added. Each message is kept at its arrival time, its orders leave later")
         live_only = [name for name, on in (("oms.order_gateway", order_gateway_from_profile(profile)), ("session.private_first", private_first_from_profile(profile)),
-                                           ("oms.hedge_lag_cap", hedge_lag_cap_from_profile(profile)), ("oms.session_limits.arrival_buffer_frames", ((profile.get("oms") or {}).get("session_limits") or {}).get("arrival_buffer_frames"))) if on]
+                                           ("oms.hedge_lag_cap", hedge_lag_cap_from_profile(profile)), ("oms.hedge_lane_early", (profile.get("oms") or {}).get("hedge_lane_early")), ("oms.session_limits.arrival_buffer_frames", ((profile.get("oms") or {}).get("session_limits") or {}).get("arrival_buffer_frames"))) if on]
         if live_only:                                                     # 12 Dec C3 and C4: the live loop's own switches
             self.config_notes["live_loop_switches"] = f"not applied in a replay: {live_only} (timing.host_queue requests: gateway replays the order gateway's effect on timing)"
         self.decision_clock = None

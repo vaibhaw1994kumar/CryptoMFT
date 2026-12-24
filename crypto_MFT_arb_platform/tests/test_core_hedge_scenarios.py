@@ -1640,6 +1640,26 @@ class PerPairCloseReservation(unittest.TestCase):
             self.assertEqual([k for k in unknown_keys(raw) if key in k], [])
             self.assertIs(getattr(config_from_raw(raw)[0].residual_policy, key), True)
 
+    def test_message_one_save_and_hedge_lane_early_are_off_in_every_profile_and_read_from_the_profile(self):
+        """23 Dec (order F10): oms.message_one_save and oms.hedge_lane_early."""
+        from crypto_stat_arb.config import config_from_raw, raw_config_from_profile
+        from crypto_stat_arb.config_schema import unknown_keys
+        from new_backtest.profiles import load_profile
+        kw = dict(pair="SOLUSDT", venues=("bybit", "binance"), ticks={"bybit": 0.01, "binance": 0.01}, quantity_steps={"bybit": 0.1, "binance": 0.01}, size_base=1.0, seed=7)
+        prof = load_profile("perp_perp_maker_taker_v1_20")
+        base, _ = raw_config_from_profile(prof, **kw)
+        for key, value, off, on in (("message_one_save", ["market", "venue"], (), ("market", "venue")), ("hedge_lane_early", True, False, True)):
+            for f in sorted((Path(__file__).resolve().parents[1] / "profiles").glob("*.yaml")):
+                self.assertNotIn(key, f.read_text(), f.name)
+            self.assertNotIn(key, base["oms"]["residual"])                            # not even named while off: the run's identity stays
+            self.assertEqual(getattr(config_from_raw(base)[0].residual_policy, key), off)
+            raw, _ = raw_config_from_profile(dict(prof, oms={**prof["oms"], key: value}), **kw)
+            self.assertEqual([k for k in unknown_keys(raw) if key in k], [])
+            self.assertEqual(getattr(config_from_raw(raw)[0].residual_policy, key), on)
+        raw, _ = raw_config_from_profile(dict(prof, oms={**prof["oms"], "message_one_save": ["quotes"]}), **kw)
+        with self.assertRaisesRegex(ValueError, "oms.message_one_save"):
+            config_from_raw(raw)
+
     def test_the_journal_outage_limit_and_the_disk_space_check_are_off_in_every_profile(self):
         """23 Dec (owner's follow-up order, F4b and F5): oms.journal_outage_limit_s and operations.disk_space."""
         from crypto_stat_arb.config import config_from_raw, raw_config_from_profile
