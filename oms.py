@@ -6734,6 +6734,13 @@ class OMS:
                 self.ledger.record("HEDGE_LATE_FILL", ts_ns, parent_id=plan.parent_id, chain_id=chain.chain_id, order_id=order.order_id, chain_state=chain.state.value,
                                    hedged=str(hedged))
             return
+        if (st in (OrderState.CANCELLED, OrderState.FILLED, OrderState.REJECTED) and hedged < exposure - Decimal("1e-12")
+                and (chain.state is HedgeState.RETRYING or order.order_id != self._chain_children[chain.chain_id][-1])):
+            # 24 Dec (F12): the end of a hedge order is decided once. The chain waits for its retry, or a later hedge was sent: this end is old, told again (a restart asks the venue about every order, a stream repeats what
+            # the reply said). Decided a second time it raised (RETRYING -> RETRYING), used up a retry, or was taken for the end of the hedge that is out. A fill it adds counts: the next hedge is sent for what is left.
+            if hedged > Decimal(str(chain.hedged_qty)):
+                self.ledger.record("HEDGE_LATE_FILL", ts_ns, parent_id=plan.parent_id, chain_id=chain.chain_id, order_id=order.order_id, chain_state=chain.state.value, hedged=str(hedged))
+            return
         if chain.state is HedgeState.UNKNOWN:
             if st is OrderState.FILLED or (st is OrderState.CANCELLED and order.filled_quantity >= order.quantity):
                 chain.note_query("found_executed" if hedged >= exposure else "found_partial")
