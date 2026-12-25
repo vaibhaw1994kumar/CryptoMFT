@@ -29,6 +29,48 @@ S = 1_000_000_000
 INSTR = "BTC-USDT-SPOT"
 
 
+def pinned_hedge_settings():
+    """24 Dec, F12d: {names of the pinned profiles that share them: the HedgePolicy fields of their own `hedge_faults` block}, read from the pin list (GATES.md) and the profiles, never typed here."""
+    import re
+    import yaml
+    from crypto_stat_arb.config import hedge_dust_fields
+    root = Path(__file__).resolve().parents[1]
+    pins = (root.parent / "out" / "integration" / "GATES.md").read_text(encoding="utf-8")
+    out = {}
+    for name in sorted(set(re.findall(r"^\w+ \| \w+ \| [0-9a-f]{64} \| \S*profiles/([\w.]+)\.yaml", pins[pins.index("PINS:BEGIN"):], re.M))):
+        profile = yaml.safe_load((root / "profiles" / f"{name}.yaml").read_text(encoding="utf-8"))
+        hf = profile.get("hedge_faults") or {}
+        if hf.get("response") == "legacy":                                       # legacy_v0: the old engine's hedge, it never runs through the OMS
+            continue
+        assert (int(hf["unwind_max_attempts"]), float(hf["unwind_band_bps"])) == (3, 15.0), name          # the OMS's own defaults, which these tests run
+        fields = dict(retry_limit=int(hf["max_retries"]), retry_backoff_ns=int(float(hf["retry_backoff_s"]) * 1e9), query_attempt_limit=int(hf["unknown_query_max_attempts"]), **hedge_dust_fields(profile))
+        same = next((k for k, v in out.items() if v == fields), None)
+        if same is not None:
+            out[same + (name,)] = out.pop(same)
+        else:
+            out[(name,)] = fields
+    return out
+
+
+def at_pinned_hedge_settings(cls, namespace, leave_out=(), only="", tests=()):
+    """The tests of `cls` again at the hedge settings of each pinned profile (of the one named `only`), whatever retry count a test types. `leave_out`: tests that set their own on purpose; `tests`: these only."""
+    from unittest import mock
+    from crypto_stat_arb.hedge_lifecycle import HedgePolicy
+    build = HedgePolicy.__init__
+    leave_out = [*leave_out, *(n for n in dir(cls) if tests and n.startswith("test") and n not in tests)]
+    for names, fields in pinned_hedge_settings().items():
+        if only and only not in names:
+            continue
+
+        def setUp(self, *args, fields=fields, **kwargs):
+            patch = mock.patch.object(HedgePolicy, "__init__", lambda p, *a, **kw: build(p, *a, **{**kw, **fields}))
+            patch.start()
+            self.addCleanup(patch.stop)
+            cls.setUp(self, *args, **kwargs)
+        name = f"{cls.__name__}At_{only or names[-1]}"
+        namespace[name] = type(name, (cls,), {"setUp": setUp, "__module__": namespace["__name__"], "__doc__": f"at the hedge_faults settings of {', '.join(names)}", **dict.fromkeys(leave_out)})
+
+
 def cb(req, kind, cum="0", last="0", price="0", reason=""):
     return ExecutionCallback(schema_version="1.0.0", callback_id=f"{kind.value}-{req.request_id}", request_id=req.request_id, order_id=req.order_id,
                              parent_opportunity_id=req.parent_opportunity_id, parent_order_id=req.parent_order_id, venue=req.venue, instrument_id=req.instrument_id,
@@ -660,7 +702,8 @@ class RecoveryAfterRestart(Base):
         oms2, ledger2, chain2, plan2 = self.restart_later(OrderState.CANCELLED, "0")      # the IOC hedge ended at the venue with nothing filled
         path = [(e["from_state"], e["to_state"]) for e in ledger2.events if e["event_type"] == "HEDGE_STATE"]
         self.assertEqual(path[0], ("SUBMITTED", "REJECTED"))                            # the venue's answer (IOC found nothing) is read first, not the residual clock
-        self.assertIn(("REJECTED", "UNWINDING"), path)
+        self.assertIn(("REJECTED", "UNWINDING") if not self.oms.hedge_policy.retry_limit else ("RETRYING", "ESCALATED"), path)    # F12d: with retries allowed the retry is due, but the residual is past its age: unwound, no second hedge
+        self.assertEqual([b for _, b in path].count("UNWINDING"), 1)
         self.assertEqual(chain2.hedged_qty, 0.0)
         self.assertEqual(sum(1 for o in plan2.children if o.order_role == "HEDGE"), 1)        # no second hedge after the restart (what the venue got is the unwind)
         self.assertTrue(any(o.order_role == "UNWIND" for o in plan2.children))
@@ -1859,3 +1902,9 @@ class B02HedgeCapDepthShortFlag(unittest.TestCase):
         from crypto_stat_arb.ems.layer import hedge_policy_fields
         self.assertNotIn("depth_short_flag", hedge_policy_fields({"cap": "size_aware"}, 2.0))
         self.assertIs(hedge_policy_fields({"cap": "size_aware", "depth_short_flag": True}, 2.0)["depth_short_flag"], True)
+
+
+# ---- 24 Dec (F12d): the restart tests of this file at the pinned profiles' own hedge settings
+at_pinned_hedge_settings(RecoveryAfterRestart, globals())
+at_pinned_hedge_settings(CarriedOverFromTheOpportunityTests, globals(), tests=("test_a_resumed_plan_never_submits_a_second_order_for_a_quantity_already_hedged",))
+at_pinned_hedge_settings(SplitHedgeD4, globals(), tests=("test_a_restart_mid_split_restores_each_chain_on_its_venue_and_never_re_splits",), only="perp_perp_maker_taker_v1_9s")   # a split is refused with dust_carry next_hedge

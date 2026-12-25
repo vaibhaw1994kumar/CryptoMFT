@@ -22,7 +22,7 @@ from crypto_stat_arb.ledger import Ledger
 from crypto_stat_arb.models import OrderState, Side
 from crypto_stat_arb.oms import OMS
 
-from test_fill_triggered import INSTR, MS, S, Venue, book_at, cb, maker_update
+from test_fill_triggered import INSTR, MS, S, Venue, at_pinned_hedge_settings, book_at, cb, maker_update
 from test_oms import instrument_master, make_book, opportunity, risk
 
 
@@ -897,6 +897,7 @@ class GapRow3OrderIdentityAndSelfCross(Scenario):
         prof = load_profile("perp_perp_maker_taker_v1_20")
         raw, _ = raw_config_from_profile(dict(prof, oms={**(prof.get("oms") or {}), "order_identity": True}), **kw)
         self.assertTrue(config_from_raw(raw)[0].residual_policy.order_identity)
+
 
 if __name__ == "__main__":
     unittest.main()
@@ -3233,3 +3234,9 @@ class Step7dIocPolicyOnTheHedgePath(Scenario):
         for bad in ({"ioc_policy": "on"}, {"ioc_policy": "shadow"}, {"ioc_policy": "shadow", "flicker_model": "config/law.json"}, {"ioc_policy": "enforce", "v0_bps": -8.0}):
             with self.assertRaises(ExecutionConfigError, msg=str(bad)):
                 ExecutionConfig(**{**ex, "hedge": {**ex["hedge"], **bad}})
+
+
+# ---- 24 Dec (F12d): the restart and kill tests of this file at the pinned profiles' own hedge settings
+at_pinned_hedge_settings(PerPairCloseReservation, globals(), tests=("test_case5_a_restart_mid_close_keeps_the_reservation_and_the_close_plan",))
+at_pinned_hedge_settings(HedgeDustCarry, globals(), tests=("test_a_restart_keeps_the_balance_and_the_plan_adjustments",))
+at_pinned_hedge_settings(LateFillAfterKill, globals(), leave_out=("test_out_of_order_off_by_default_the_late_fill_on_the_closed_plan_is_refused_and_raised_as_before",))   # that one is about the setting being off

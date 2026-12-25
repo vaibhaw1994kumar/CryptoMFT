@@ -2212,3 +2212,12 @@ class RefusedOpeningQuote16Dec(unittest.TestCase):
         self.assertEqual(seen(), (0, 0))
         self.assertEqual(self.quote("opp-3").children[0].state, OrderState.REJECTED)      # this one the venue refused
         self.assertEqual(seen(), (1, 1))
+
+
+from test_fill_triggered import at_pinned_hedge_settings                                                # noqa: E402
+
+# 24 Dec (F12d): the restart classes at the pinned profiles' own hedge settings, read from the profiles (they type one retry; the profiles allow two)
+for _cls in (MakerAckDeadlineTests, HedgeRecoveryAfterRestartTests, UnwindExhaustedAlarmPersistsTests, RestartAgainstTheVenueTests, ExchangeSideRestartReconciliationTests, RestartFixes10Dec, ParentResumeAfterRestartTests,
+             RefusedOpeningQuote16Dec):
+    at_pinned_hedge_settings(_cls, globals())
+del _cls

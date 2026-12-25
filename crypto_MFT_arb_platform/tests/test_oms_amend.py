@@ -21,6 +21,7 @@ from crypto_stat_arb.ledger import Ledger
 from crypto_stat_arb.models import OrderState, PlanState, Side
 from crypto_stat_arb.oms import OMS
 from ems_evidence import write_case
+from test_fill_triggered import at_pinned_hedge_settings
 from test_restart_resilience import INSTR_FT, MS, ScriptedVenue, _cb, _ft_books, _ft_instruments, _ft_opportunity, risk
 
 
@@ -1244,6 +1245,12 @@ class C4WithdrawDetail(unittest.TestCase):
         (rec,) = self.withdrawn()
         self.assertEqual(rec["book_ages_ms"], ages)
         self.assertIn(self.maker.order_id, self.bybit.cancels)
+
+
+# ---- 24 Dec (F12d): the restart tests of this file at the pinned profiles' own hedge settings
+at_pinned_hedge_settings(MakerQuoteTests, globals(), tests=("test_a_quote_plan_survives_a_restart_as_a_quote_with_no_residual_and_no_unwind",))
+at_pinned_hedge_settings(N1N2PartAmendAndTimeout, globals(), tests=("test_n1_restart_in_the_middle_of_an_amend_keeps_the_lineage_and_the_state",))
+
 
 if __name__ == "__main__":
     unittest.main()

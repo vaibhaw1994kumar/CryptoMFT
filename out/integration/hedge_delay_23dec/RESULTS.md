@@ -272,3 +272,113 @@ The two-hour recording's first 45 minutes, gateway setup, 8% of the prints throu
 - Not run on this code before the commit: the full suite, G1 and G3. **Neither switch goes into a profile before they have passed.**
 
 **Added in this order (F11):** none.
+
+---
+
+# F12. The restart fault (24 December 2026)
+
+| | |
+|---|---|
+| Core / outer commit before | `7bc897a` / `9e871c3` (`oms.py` is the same in `264a310`) |
+| Core / outer commit of the fix | `d4b3807` / the commit that adds this section |
+| Profile, switches | no profile changed, no switch |
+| Host, fill rate | the owner's Mac; scripted venues, no fill rate. No order left the machine |
+
+## F12a. Reuse note (written before the code)
+
+Searched: `RETRYING`, `_recover_hedge_state`, `_hedge_retry_due`, `reconcile_plan`, `_hedge_after_reject`, `retry_limit`, `max_retries` in `src/crypto_stat_arb`, `src/new_backtest` and `tests`.
+
+**EXISTS**
+- `OMS._recover_hedge_state` rebuilds each hedge chain from its last saved row (`HedgeLifecycle.restore`): state, quantity hedged, retries used, retry limit. A chain saved as RETRYING gets its retry timer back, due at once.
+- `OMS.reconcile_account_after_restart` -> `reconcile_plan` -> `ingest_order_update` puts the venue's state of **every** order of the plan through the ordinary path again, also of orders whose end is on the disk already.
+- `OMS._hedge_child_changed` decides what a hedge order's report means for its chain. `_hedge_after_reject` and `_hedge_after_query_not_found` decide on a retry or the unwind.
+- The stop-at-every-point tests: `tests/test_private_stream.py`, `OneSavePerFill` and its three subclasses.
+
+**States a restart may meet:** all of them. With an ended first hedge on the disk the chain can be SUBMITTED (the end is saved, the decision is not), PARTIALLY_FILLED or REJECTED (between the two rows of the decision), RETRYING (decided, the next hedge not sent), SUBMITTED again (the second hedge is out), or a finished state.
+
+**Why RETRYING is entered twice:** `_hedge_child_changed` has no rule for a report that says again what was decided already. The restart repeats the first hedge's end, the chain is RETRYING, and `_hedge_after_reject` asks for RETRYING again. With one retry allowed the budget is used up, so nothing is asked for and nothing is raised: this is why the tests, which use one, did not show it.
+
+**The same cause does more than raise** (all on the committed core `7bc897a`):
+- The second hedge is on the disk: the repeated end of the **first** counts as the end of the second. A retry is used up for nothing, or, with no retry left, the chain goes to its unwind while the second hedge is out.
+- **Without a restart:** the private stream repeats the end that the request's own reply gave. While the retry waits, the same error is raised and swallowed (`reducer_refused`). While the second hedge is out and unanswered for longer than the retry wait (250 ms), **a third order is sent and the position is over-hedged by it**. Needs the private streams and an answer that is slow to come (the gateway, or a lost answer). v1_20 does not set the gateway, and a session starts without private streams unless asked.
+
+**CHANGE:** `OMS._hedge_child_changed`: the end of a hedge order is decided once. A report of an ended order changes nothing when the chain already waits for its retry, or when a later hedge of the chain was sent. A fill that such a report adds is still counted.
+
+**NEW:** no source file, class or function. Tests go into the existing test files.
+
+## F12b. Tests first
+
+In `tests/test_private_stream.py`, class `OneSavePerFill`, so also in its three subclasses: with and without the gateway, `fill_one_save` off and on, and with the two F10 switches.
+
+- **A stop at every point of part-filled hedges**, at 0, 1, 2 and 3 retries, one to three hedges filling in part (or finding nothing), restarted after 50 ms and after 30 s. After each restart: flat, no order id sent twice, everything booked once and equal to the venues, the plan closed, never more hedges than allowed, the retry count never lower than on the disk and exactly one per hedge sent after the first.
+- **The second hedge is at the venue and the account does not list it yet:** no third hedge, no unwind beside it, no retry used.
+- **The stream repeats a hedge's end** while the retry waits, and while the second hedge is out.
+- **A repeat that adds a fill:** the next hedge is for what is left.
+
+| Code | `test_private_stream.py` and `test_restart_resilience.py` |
+|---|---|
+| Before the fix | **872 failures** (stop points counted one by one), among them `RETRYING -> RETRYING`, retries used up for nothing, and the third order |
+| With the fix | **0 failures** |
+| Fix without "a later hedge was sent" | 378 failures |
+| Fix without "the retry waits" | 338 failures |
+
+"One hedge for the remainder" holds while a retry is left. With none left the remainder goes to the unwind, as before; the position is flat either way.
+
+## F12c. The fix
+
+`OMS._hedge_child_changed`, seven lines, no new function. A report of an **ended** hedge order that leaves the chain short of its exposure changes nothing when (1) the chain already waits for its retry, or (2) a later hedge of the chain was sent. If it adds a fill, `HEDGE_LATE_FILL` goes to the ledger and the next hedge is sent for what is left. A report that completes the hedge takes the old path. If the same late fill is told twice, it is counted and hedged once, but the `HEDGE_LATE_FILL` note is written twice (checked; a record only, no decision reads it).
+
+**The exception (no switch). The owner's written yes: 25 December 2026 ("Yes, commit and push"):**
+1. The old behaviour is an error at start, wrong use of the retry budget, or an order too many: nothing anyone could want to switch back to.
+2. The rule acts only on a report of an ended hedge order whose end was decided already: after a restart, from a private stream, or from an answer to a query that comes after the order's own reply. The evidence is the tests. **No replay reaches the rule:** the 3-hour identity has one quote and no fill, and in the full day of G3 all 13 orders filled whole.
+3. It applies to every profile, v1_20 included, without editing a profile. It covers the same fault in a running session, which goes beyond the restart named in the order.
+
+## F12d. The general gap
+
+**Done.** `pinned_hedge_settings` (in `tests/test_fill_triggered.py`) reads the pinned profiles from `GATES.md` and each profile's own `hedge_faults` block. 23 of the 24 pinned profiles share **four** different settings, all with two retries 250 ms apart; they differ in the carried-dust rules. `legacy_v0` is left out: its hedge never runs through the OMS.
+
+- At all four settings: six classes of `test_private_stream.py`, eight of `test_restart_resilience.py`, and the restart and kill tests of `test_fill_triggered.py`, `test_core_hedge_scenarios.py` and `test_oms_amend.py`. At v1_20's settings: the three classes of the F10 switches. At the setting without carried dust: the restart in the middle of a split hedge (a split is refused together with carried dust).
+- Left out: my four F12 tests, which set their own retries, and one test that is about a setting being off.
+- One test was changed: `test_a_hedge_the_venue_did_not_fill_is_still_unwound_after_a_late_restart...` expected REJECTED to UNWINDING at once. With retries allowed the chain passes through RETRYING and ESCALATED; still no second hedge and one unwind, and the test now checks that count.
+- Tried once and not kept: the whole classes these restart tests sit in, with `P10StopsPersistAndOperatorResets` (489 tests). 165 failed, all of three kinds: they expect an unwind at the first refusal (typed zero retries), they are about a setting being off or a split with carried dust, or the helper could not pass an argument (corrected). No fault of the code found.
+- **All pass with the fix.** On the old code the *existing* test `test_a_stop_with_the_hedge_partly_filled_then_a_restart_hedges_the_rest_once` fails at every one of the four settings: with the profiles' own retry count the fault would have been found when the test was written.
+- 1,080 first failures at the three settings with carried dust came from a stand-in of the tests whose argument name clashed with a name the dust rows use. Corrected in the tests; not a fault of the code.
+
+**Other tests that type a value the candidate sets differently** (read from the test sources, literals only):
+
+| Setting | v1_20 | Typed in tests |
+|---|---|---|
+| Retries (`HedgePolicy.retry_limit`) | 2 | **None by default:** `test_core_hedge_scenarios` 20 places, `test_fill_triggered` 22, `test_phase3` 8, `test_session_breaker` 2, `test_session_replay` 1. **1:** `test_oms_amend` 7, `test_fill_triggered` 8, `test_core_hedge_scenarios`, `test_ghost_hedge_ceiling`, `test_okx_demo_k3`, `test_perpetual_path`. **3 or 5:** `test_core_hedge_scenarios` 3, `test_fill_triggered` 2 |
+| Wait before a retry | 250 ms | 10, 50, 100 ms, 5 s: `test_fill_triggered`, `test_core_hedge_scenarios`; 300 ms: `test_ghost_hedge_ceiling` |
+| Retries in the old engine (`HedgeFaultConfig`) | 2 | 0: `test_wp6_risk_recovery` 6, `test_r12_breaker` 2, `test_perp_fault_presets` 2; 3: `test_execution_contract` |
+| Unwind attempts | 3 | 1, 2 or 50: `test_oms`, `test_oms_unwind_alarm`, `test_execution_realism`, `test_core_hedge_scenarios`; 0: `test_restart_resilience` 2, `test_r12_breaker` |
+| Unwind price band | 15 bps | 1, 10, 50: `test_r12_breaker`, `test_wp6_risk_recovery`, `test_oms` |
+| Residual age limit | 5 s | 0 to 1 s: eight files, to make the limit act at once |
+| Price cap slack | 5 bps | 1: `test_phase3` 3 |
+
+Many of these are on purpose (the test is about that value). **The rows that are not are the 53 places with no retry at all** and the amend tests with one. The stop and restart tests among them now also run at the profiles' settings (above); the others are not changed. The switches v1_20 sets and these tests leave off (`unwind_maker_venue_first`, `unwind_leave_closable`, `size_aware` cap and others) have their own tests; the restart classes run without them, except `fill_one_save`.
+
+## F12e. Gates
+
+| Gate | Result |
+|---|---|
+| Closest tests (nine files) | 689 passed, 0 failed |
+| The five changed test files | 1,571 passed, 0 failed |
+| v1_18 3-hour identity | 26 of 26 files the same |
+| **G1, the full suite** | **5,739 passed, 1 failed**, 4 skipped, 14 expected failures, 20 min 57 s |
+| G3, v1_9 at 1 SOL over 29 October | 14 of 14 files the same |
+| G0 | PASS, 32 passed, 0 failed (again after the core commit) |
+
+- **The one failure of G1** is the check that `docs/sdk_capabilities.md` is current. The `hedge_faults.response` row now also names `test_fill_triggered.py`, which reads that block since F12d. The document was made again (one line changed) and its file then passed (19). The full suite was not run a second time.
+- **After G1 only tests changed**, not the code: a description in `test_private_stream.py`, and the restart tests of three more files at the profiles' settings. The five files were run again (above).
+- The suite is longer: 958 tests more than the last full run (4,800), most of them the classes at the profiles' settings.
+- **This is also the full suite, G1 and G3 on the code that holds the two F10 switches, OFF.** It does not test a profile with a switch on; none sets one.
+
+**Not tested:** a real venue; the restart after a hedge the venue *rejected* between "the order is saved" and "the retry is decided". The venue's list carries no reason for a refusal, so from reading the code it is treated as not to be retried and unwound: flat, but by the unwind.
+
+## Added in this order (F12)
+
+- New source files, classes, functions, switches: none.
+- `docs/sdk_capabilities.md`: one line, made by its generator.
+- New test helpers in `tests/test_fill_triggered.py`: `pinned_hedge_settings` (the pinned profiles' own settings, read and not typed) and `at_pinned_hedge_settings` (a test class, or some of its tests, again at each of them). Used at the end of five test files.
+- New in `tests/test_private_stream.py`: four tests and the small helpers `part_fills`, `let_time_pass`, `chain_of`, `saved_chain`.

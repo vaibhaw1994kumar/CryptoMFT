@@ -23,7 +23,7 @@ from crypto_stat_arb.models import OrderState, PlanState
 from crypto_stat_arb.private_stream import (BinancePrivateStream, BybitPrivateStream, PrivateStreamRouter, check_stream_url, parse_binance, parse_bybit)
 from crypto_stat_arb.session import ExecutionMode
 
-from test_fill_triggered import MS, Base
+from test_fill_triggered import MS, Base, at_pinned_hedge_settings
 
 KEY, SECRET = "KEYTEXT123", "SECRETTEXT456"
 
@@ -1505,6 +1505,7 @@ class _World:
     def __init__(self):
         self.orders, self.refused = {}, []
         self.part = None                                                              # the next taker order fills this much and the rest of it is cancelled (an IOC)
+        self.unlisted = set()                                                         # orders the account's list does not show yet
         self.ids_reusable = False                                                     # a venue that only refuses an id still open
 
     def submit(self, p):
@@ -1558,7 +1559,7 @@ class _WorldVenue:
 
     def account_snapshot(self, since_ns):
         from crypto_stat_arb.plan_store import VenueAccountSnapshot, VenueOrderSnapshot
-        mine = {k: o for k, o in self.world.orders.items() if o["venue"] == self.venue}
+        mine = {k: o for k, o in self.world.orders.items() if o["venue"] == self.venue and k not in self.world.unlisted}
         return VenueAccountSnapshot(self.venue, tuple(VenueOrderSnapshot(order_id=k, venue=self.venue, instrument_id=o["instrument"], state=OrderState(o["state"]), filled_quantity=o["filled"],
                                                                          average_price=o["price"] if o["filled"] else Decimal("0"), observed_ts_ns=10 * MS) for k, o in mine.items()), (), {})
 
@@ -1607,7 +1608,7 @@ class OneSavePerFill(GatewayBase):
         for a in self.adapters.values():
             a.transport = transport
         save, write = self.store.save, self.store._write
-        self.store.save = lambda plan, ts, kind, **kw: (save(plan, ts, kind, **kw), self.point("row", kind))[0]
+        self.store.save = lambda plan, ts, kind, /, **kw: (save(plan, ts, kind, **kw), self.point("row", kind))[0]
         self.store._write = lambda rows: (write(rows), self.point("disk", len(rows)))[0]
         if self.GATEWAY:
             for lane in self.lanes.values():
@@ -1687,9 +1688,9 @@ class OneSavePerFill(GatewayBase):
             for kind in ("ORDER_STATE_UPDATE_APPLIED", "HEDGE_CHAIN", "CHILD_DISPATCH_STARTED"):
                 self.assertIn(kind, kinds)
 
-    def restart_from(self, path, world, gap_ms):
+    def restart_from(self, path, world, gap_ms, policy=None, never_placed_s=None):
         """A fresh process on this copy of the disk, the venues as they were left: what it does until nothing moves any more."""
-        from crypto_stat_arb.execution import DispatchPolicy, StrategyDirectedRouter
+        from crypto_stat_arb.execution import DispatchPolicy, OrderTimeoutPolicy, StrategyDirectedRouter
         from crypto_stat_arb.hedge_lifecycle import HedgePolicy
         from crypto_stat_arb.ledger import Ledger
         from crypto_stat_arb.oms import OMS
@@ -1697,8 +1698,8 @@ class OneSavePerFill(GatewayBase):
         from test_fill_triggered import books
         from test_oms import instrument_master, risk
         store, venues = ParentPlanStore(path), {v: _WorldVenue(v, world) for v in ("BYBIT", "BINANCE")}
-        oms = OMS(instrument_master(), risk(), Ledger(), router=StrategyDirectedRouter(instrument_master(), adapters=venues), dispatch_policy=DispatchPolicy.FILL_TRIGGERED, hedge_policy=HedgePolicy(retry_limit=1),
-                  plan_store=store)
+        oms = OMS(instrument_master(), risk(), Ledger(), router=StrategyDirectedRouter(instrument_master(), adapters=venues), dispatch_policy=DispatchPolicy.FILL_TRIGGERED, hedge_policy=policy or HedgePolicy(retry_limit=1),
+                  plan_store=store, order_timeout_policy=OrderTimeoutPolicy(restart_never_placed_after_ns=None if never_placed_s is None else int(never_placed_s * 1e9)))
         now = self.now + gap_ms * MS
         oms.reconcile_account_after_restart(venues, now, books=books())
         for _ in range(200):
@@ -2276,6 +2277,136 @@ class OneSavePerFill(GatewayBase):
                         self.assertEqual(oms.plans[self.plan.parent_id].state, PlanState.CLOSED)
                 self.assertGreater(partly, 1)
 
+    def part_fills(self, on, retries, parts, backoff_ms=250):
+        """One quote whose hedges fill `parts`, one part per hedge, the rest of each cancelled; `retries` hedges may follow the first."""
+        from dataclasses import replace
+        self.begin(on)
+        self.oms.hedge_policy = replace(self.oms.hedge_policy, retry_limit=retries, retry_backoff_ns=backoff_ms * MS)
+        left, send = [Decimal(p) for p in parts], self.adapters["BINANCE"].transport
+
+        def transport(p):
+            if p["action"] == "SUBMIT":
+                self.world.part = left.pop(0) if left else None
+            return send(p)
+        self.adapters["BINANCE"].transport = transport
+
+    def let_time_pass(self, ms=1_500, step=100):
+        for _ in range(ms // step):
+            self.now += step * MS
+            self.oms.advance_time(self.now, self.books)
+            self.settle()
+
+    def chain_of(self, oms, parent_id=None):
+        (chain,) = oms.hedge_chains[parent_id or self.plan.parent_id].values()
+        return chain, [o for o in oms.plans[parent_id or self.plan.parent_id].children if o.order_id in oms._chain_children[chain.chain_id]]
+
+    def test_a_stop_at_every_point_of_part_filled_hedges_at_every_retry_count(self):
+        """24 Dec, F12: the restart asks the venue about every order again. The end of a hedge that is on the disk already was decided a second time: with two retries allowed the restart raised (RETRYING -> RETRYING)."""
+        for retries, parts in ((0, ["0.006"]), (1, ["0.006"]), (2, ["0.006"]), (2, ["0.004", "0.003"]), (3, ["0.006"]), (3, ["0.003", "0.002", "0.002"]), (2, ["0"]), (3, ["0", "0.006"])):
+            for on in (False, True):
+                self.part_fills(on, retries, parts)
+                self.world.fill(self.maker.order_id, "0.01")
+                copies = [("the venue filled", *self.copy_of("f12_filled.sqlite"))]                             # before we know anything
+                self.on_point = lambda what, p: None if what == "row" else copies.append((what, *self.copy_of(f"f12_{len(copies)}.sqlite")))      # a row alone changes nothing on the disk
+                self.maker_fills()
+                self.settle()
+                self.let_time_pass()
+                self.on_point = None
+                copies.append(("the end", *self.copy_of("f12_end.sqlite")))
+                self.assertEqual((self.world.net(), self.plan.state), (Decimal("0"), PlanState.CLOSED))
+                self.assertEqual(self.chain_of(self.oms)[0].retries, min(retries, len(parts)))                 # without a stop: one retry for each part
+                for gap_ms in (50, 30_000):
+                    for i, (what, kept, left) in enumerate(copies):
+                        path, world = kept.with_name(f"{gap_ms}_{kept.name}"), __import__("copy").deepcopy(left)
+                        path.write_bytes(kept.read_bytes())                                                    # a restart writes to its disk
+                        world.part = None                                                                      # a part meant for the hedge that was just leaving
+                        saved = self.saved_chain(path)
+                        with self.subTest(retries=retries, parts=parts, on=on, gap_ms=gap_ms, point=i, what=what, saved=saved):
+                            oms = self.restart_from(path, world, gap_ms, policy=self.oms.hedge_policy)
+                            self.assertEqual((world.net(), world.refused), (Decimal("0"), []))                 # flat, nothing sent twice
+                            booked = {o.order_id: o.filled_quantity for p in oms.plans.values() for o in p.children if o.filled_quantity}
+                            self.assertEqual(booked, {k: o["filled"] for k, o in world.orders.items() if o["filled"]})
+                            self.assertEqual(oms.plans[self.plan.parent_id].state, PlanState.CLOSED)
+                            chain, sent = self.chain_of(oms)
+                            self.assertLessEqual(sum(self.hedges_at_the_venue(world)), Decimal("0.01"))
+                            self.assertLessEqual(len(sent), retries + 1)
+                            self.assertGreaterEqual(chain.retries, saved[1])                                   # carried over, never given back
+                            if chain.outcome.startswith("hedged"):
+                                self.assertEqual(chain.retries, len(sent) - 1)                                 # and none used up by a report that says nothing new
+                                self.assertEqual(sum(1 for o in sent if o.filled_quantity) , len(self.hedges_at_the_venue(world)))
+
+    def saved_chain(self, path):
+        """(state, retries used) of the hedge chain on this disk; ("", 0) before there is one."""
+        import sqlite3
+        db = sqlite3.connect(path)
+        rows = [json.loads(r[0]) for r in db.execute("SELECT payload_json FROM plan_events WHERE parent_id = ? AND event_type = 'HEDGE_CHAIN' ORDER BY version", (self.plan.parent_id,))]
+        db.close()
+        return (rows[-1]["chain"]["state"], rows[-1]["chain"]["retries"]) if rows else ("", 0)
+
+    def test_a_restart_with_the_second_hedge_out_does_not_take_the_first_ones_end_for_its_end(self):
+        """24 Dec, F12: the venue's account does not list the second hedge yet. Its chain waits for that order's own answer: no third hedge, no unwind beside it, no retry used."""
+        for retries in (1, 2, 3):
+            for never_placed_s in (None, 2.0):
+                with self.subTest(retries=retries, never_placed_s=never_placed_s):
+                    self.part_fills(False, retries, ["0.006"])
+                    stops = []
+                    self.on_point = lambda what, p: stops.append(self.copy_of(f"second_{len(stops)}.sqlite")) if what == "at the venue" else None
+                    self.maker_fills()
+                    self.settle()
+                    self.let_time_pass()
+                    self.on_point = None
+                    path, world = stops[1]                                                                   # the second hedge is at the venue, its answer never came
+                    second = [k for k, o in world.orders.items() if o["venue"] == "BINANCE"][1]
+                    world.unlisted = {second}
+                    oms = self.restart_from(path, world, 50, policy=self.oms.hedge_policy, never_placed_s=never_placed_s)
+                    self.assertEqual((self.hedges_at_the_venue(world), world.net()), ([Decimal("0.006"), Decimal("0.004")], Decimal("0")))
+                    chain, sent = self.chain_of(oms)
+                    self.assertEqual((chain.retries, len(sent), chain.outcome), (1, 2, "hedged_reconciled"))
+
+    def test_the_stream_repeats_the_end_of_a_hedge_that_was_decided_already(self):
+        """24 Dec, F12, no restart: Binance's stream says once more that the first, part-filled hedge has ended: while the retry waits, and while the second hedge is out and slow to answer. Until then the first
+        was an error the router swallowed, the second a third order: 0.004 over-hedged."""
+        if not self.GATEWAY:
+            return                                                                                           # without the gateway an answer is in before anything else happens
+        for retries in (1, 2, 3):
+            for second_out in (False, True):
+                with self.subTest(retries=retries, second_out=second_out):
+                    self.part_fills(False, retries, ["0.006"])
+                    self.maker_fills()
+                    self.answer("BINANCE", "reserved")
+                    (first,) = self.hedges(self.plan)
+                    if second_out:
+                        self.now += 260 * MS
+                        self.oms.advance_time(self.now, self.books)
+                        self.assertEqual(len(self.hedges(self.plan)), 2)
+                    self.now += 5 * MS
+                    n = self.router.deliver("BINANCE", binance_order(first.order_id, "EXPIRED", "0.006", self.now // MS), self.now)
+                    self.assertEqual((n, self.router.counters.get("query_owed_reducer_refused", 0)), (1, 0))
+                    if second_out:
+                        for _ in range(5):                                                                   # half a second without the second hedge's answer
+                            self.now += 100 * MS
+                            self.oms.advance_time(self.now, self.books)
+                    self.settle()
+                    self.let_time_pass()
+                    self.assertEqual((self.hedges_at_the_venue(), self.world.net()), ([Decimal("0.006"), Decimal("0.004")], Decimal("0")))
+                    chain, sent = self.chain_of(self.oms)
+                    self.assertEqual((chain.retries, len(sent), chain.outcome, self.plan.state), (1, 2, "hedged_reconciled", PlanState.CLOSED))
+
+    def test_a_late_fill_told_by_a_repeat_is_still_counted(self):
+        """24 Dec, F12: while the retry waits, the first hedge's end comes again with more filled: the retry is for what is left, and nothing is raised."""
+        if not self.GATEWAY:
+            return
+        self.part_fills(False, 2, ["0.006"])
+        self.maker_fills()
+        self.answer("BINANCE", "reserved")
+        (first,) = self.hedges(self.plan)
+        self.world.orders[first.order_id]["filled"] = Decimal("0.008")
+        self.now += 5 * MS
+        self.router.deliver("BINANCE", binance_order(first.order_id, "EXPIRED", "0.008", self.now // MS), self.now)
+        self.let_time_pass()
+        self.assertEqual((self.hedges_at_the_venue(), self.world.net(), self.plan.state), ([Decimal("0.008"), Decimal("0.002")], Decimal("0"), PlanState.CLOSED))
+        self.assertEqual(sum(1 for e in self.ledger.events if e["event_type"] == "HEDGE_LATE_FILL"), 1)
+
     def test_a_hedge_sent_ahead_of_its_save_is_sent_again_by_a_restart(self):
         """23 Dec, F7: why a hedge waits for the disk. A test-only path lets it go while the save fails; the process stops; the restart knows the fill from the venue and nothing of the hedge."""
         for reusable in (False, True):                                                               # the venue refuses a used order id, or only one still open
@@ -2469,7 +2600,7 @@ class OneSavePerFill(GatewayBase):
         self.points.clear()
         save, once = self.store.save, [True]
 
-        def during(plan, ts, kind, **kw):
+        def during(plan, ts, kind, /, **kw):
             save(plan, ts, kind, **kw)
             if once and plan is self.plan:
                 once.clear()
@@ -2641,8 +2772,8 @@ class OneSavePerMessage(OneSavePerFill):
     quote = _per_message("market", GatewayBase.quote)
 
     def begin(self, on, **kw):
-        """The rows of a message are first tried at the hand-over, so a disk that has gone stops the hedge there, and that uses one retry of its chain (as with oms.fill_one_save). v1_20 has two; one here, as the restarts of
-        these tests (with two, a stop between a part-filled hedge and its retry makes the restart raise: found 23 Dec in 264a310, reported, not part of this order)."""
+        """The rows of a message are first tried at the hand-over, so a disk that has gone stops the hedge there, and that uses one retry of its chain (as with oms.fill_one_save). One here;
+        the profiles' own two in the classes named At_<profile> at the end of this file (F12)."""
         super().begin(on, **kw)
         self.policy(message_one_save=self.KINDS if on else ())
         self.oms.hedge_policy = __import__("dataclasses").replace(self.oms.hedge_policy, retry_limit=1)
@@ -2804,3 +2935,13 @@ class OneSavePerMessageOnTheLoop(OneSavePerMessage):
     test_a_quote_is_two_steps_and_a_hedges_reply_is_one = None
     test_a_stop_between_the_early_hedge_and_the_rows_of_the_reply_before_it = None
     test_many_plans_faults_and_answers_in_any_order = None
+
+
+# ---- 24 Dec (F12d): the stop and restart classes at the pinned profiles' own hedge settings, read from the profiles (until then every one of them typed one retry or none, and the profiles allow two)
+_OWN_RETRIES = ("test_a_stop_at_every_point_of_part_filled_hedges_at_every_retry_count", "test_a_restart_with_the_second_hedge_out_does_not_take_the_first_ones_end_for_its_end",
+                "test_the_stream_repeats_the_end_of_a_hedge_that_was_decided_already", "test_a_late_fill_told_by_a_repeat_is_still_counted")
+for _cls in (OrderGateway, OneSavePerFill, OneSavePerFillOnTheLoop, AmendedFillHedgedFirst, AmendedFillHedgedFirstNoGateway, AmendedFillWhileTheAmendIsOut):
+    at_pinned_hedge_settings(_cls, globals(), leave_out=[n for n in _OWN_RETRIES if hasattr(_cls, n)])
+for _cls in (OrderGatewayHedgeEarly, OneSavePerMessage, OneSavePerMessageOnTheLoop):                       # switches no pinned profile sets: at the candidate's settings
+    at_pinned_hedge_settings(_cls, globals(), leave_out=[n for n in _OWN_RETRIES if hasattr(_cls, n)], only="perp_perp_maker_taker_v1_20")
+del _cls
