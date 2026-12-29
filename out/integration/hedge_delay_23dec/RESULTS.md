@@ -181,7 +181,7 @@ Gateway setup, the same 23 recorded minutes, injected fills at 24.7 to 26.4 a mi
 - **F10C step one works.** It takes about 40 ms off the 95% level, more than the estimate before building (118 to 85), and is the only change that is clearly outside the noise.
 - **F10B did what it was built to do and it does not shorten the wait before take-up.** A quoting market message went from 14 or 15 saves to 2 and from 31.7 to 13.8 ms. But few hedges wait for such a message: with it on, the wait is mostly **other fill reports in front** (27% to 34% of it, 47% in the slowest 5%), each of which sends its own hedge first and takes about 11 ms. `venue` cuts the handling of a hedge's reply from 18.2 to 5.8 ms (9 saves to 1), which shortens the queue a little when the lane is closed until then, and adds nothing at the 95% level once the lane opens early.
 - **Not inside the limit:** median 11 ms is inside 20; the 95% level is 74 to 77 ms against 50.
-- **Not touched by either change:** clean-up pauses (about 15 over 50 ms per run, the longest 1.0 to 1.3 s) and pauses of the disk itself (a run's longest save took 0.8 s). They make the largest values, not the 95% level.
+- **Not touched by either change:** clean-up pauses (about 15 over 50 ms per run, the longest 1.0 to 1.3 s), which make the largest values, not the 95% level. *(Corrected 29 December, F13: this line also blamed the disk, for a save of 0.8 s. That was a clean-up pause too.)*
 
 ## F10C step two: report before anything is built
 
@@ -382,3 +382,47 @@ Many of these are on purpose (the test is about that value). **The rows that are
 - `docs/sdk_capabilities.md`: one line, made by its generator.
 - New test helpers in `tests/test_fill_triggered.py`: `pinned_hedge_settings` (the pinned profiles' own settings, read and not typed) and `at_pinned_hedge_settings` (a test class, or some of its tests, again at each of them). Used at the end of five test files.
 - New in `tests/test_private_stream.py`: four tests and the small helpers `part_fills`, `let_time_pass`, `chain_of`, `saved_chain`.
+
+# F13. Status of the slow disk, the wait for the disk and the other files (29 December 2026)
+
+| | |
+|---|---|
+| Core / outer commit | `d4b3807` / `13de3b0` |
+| Profile, switches | none changed. The evidence: v1_20's rules on the replayed market, from F3, F7 and F8 of `../failed_save_18dec/RESULTS.md` (23 December) and the run files of F9 and F10 |
+| Host, fill rate | live-speed hang tests: the owner's Mac. Save times: Tokyo, real disk, 2 to 26 fills a minute |
+
+**No new run and no code.** Only the kept run files were read again. The journal's write path, the ledger file and the recorder are the same code as when F3, F7 and F8 were answered (checked: `1ba0685` to `d4b3807`).
+
+| Question | Status | Result, in one line |
+|---|---|---|
+| **A save that blocks 0.5, 2 or 10 s** | **Tested. Not repaired** | Everything stands still for 0.65, 2.17 and 10.18 s: nothing is received, sent or cancelled. A fill stays unhedged for as long, then is hedged once. No alarm |
+| **Is the wait for the disk needed?** | **Tested: yes** | If a hedge leaves unrecorded and the process stops, the restart hedges again, in all 24 cases: up to the whole fill open the other way |
+| **Ledger file** | **Tested. Not repaired** | A write that fails can leave a fill **without a hedge and without an alarm** (seen: Bybit 2, Binance -1). A write that blocks freezes everything, as above |
+| **Recorder** | **Tested. No repair needed for a short block** | It has its own thread: the loop goes on during 2 s. A failed write, or more than 30 s blocked, closes the session |
+| **Financing journal** | **Failed write tested, blocked write only read from the code. Not repaired** | Funding booked while it can't write is right in the running session and lost at the next restart, without a warning |
+| **All files on one full disk** | **Tested. Not repaired** | The ledger file fails first, so a fill can stay unhedged. The repair of 18 December covers only a journal that fails alone |
+
+## The save of 0.8 s in F10: not the disk
+
+**It was a memory clean-up.** It began 0.07 ms after the save began and took 787 of its 788 ms. The same holds for the other three saves over 50 ms (688, 260 and 176 ms).
+
+| | F9 and F10 runs together |
+|---|---|
+| Saves, over about ten hours on Tokyo's disk | 262,405 |
+| Saves over 50 ms as timed | 4, all of them clean-ups |
+| Typical save, clean-up time taken out | 1.4 to 1.7 ms, by run |
+| Slowest 1 in 100 | 2.5 to 3.7 ms, by run |
+| **Longest time the disk itself took** | **30 ms** |
+
+- **What the loop did in the 0.8 s: nothing.** No message was started. The save belonged to a book update that was placing a quote.
+- **No hedge waited across any of the four.** That proves little: the simulated exchanges run in the same process, so they stood still too and could not send a fill.
+- So a disk that hangs is a fault we have tested by force and **not seen** on Tokyo in these runs. The clean-up pauses happen in every run and grow (F14).
+
+**What this means for the proposals**
+- A writer beside the loop (F3's proposal, F16c) helps against a disk that hangs. **It does not help against a clean-up,** which stops every thread of the process.
+- The ledger file is the open item with the worst result: a fill without a hedge and without an alarm.
+
+## Added in this order (F13)
+
+- Files, classes, functions, switches, tests: none.
+- One line of the F10 section corrected (marked there).
