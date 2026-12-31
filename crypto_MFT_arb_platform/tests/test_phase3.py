@@ -136,7 +136,7 @@ class BRoutingEvidence(unittest.TestCase):
         self.assertFalse(verify_route_chain([recs[0], {"truncated": True}, recs[1]])["ok"])
 
 
-def _shadow_run(out: Path, mode=None, provider_error=False, hedge=None):
+def _shadow_run(out: Path, mode=None, provider_error=False, hedge=None, oms=None):
     """The recorded test replay (v1_5 fixture) with execution.routing.mode set BEFORE the session is built."""
     import dataclasses
     from test_session_replay import RunRecordInterlockAndCompare as W, SLICES
@@ -145,6 +145,8 @@ def _shadow_run(out: Path, mode=None, provider_error=False, hedge=None):
     if not cap.exists():
         W._record(cap)
     profile = load_profile("perp_perp_maker_taker_v1_5")
+    if oms:                                                       # 31 Dec (F16a): keys added to the profile's oms block for this run
+        profile = {**profile, "oms": {**(profile.get("oms") or {}), **oms}}
     cfg = apply_profile(profile, dataset="mar2024", data_root=str(SLICES), pair="SOLUSDT", start_date="2024-03-11", end_date="2024-03-11", output_dir="/tmp/x_shadow")
     cfg.arb.max_position_base = 1.0
     cfg.arb.participation_max = 0.0
@@ -178,6 +180,62 @@ class B4B5ShadowRouting(unittest.TestCase):
             ExecutionConfig(routing={"mode": "best"})
         with self.assertRaisesRegex(ExecutionConfigError, "unknown key"):
             ExecutionConfig(routing={"mode": "shadow", "record": True})
+
+    def test_records_after_the_send_are_the_same_route_and_cost_records_and_nothing_that_trades_changes(self):
+        """31 Dec (order F16a; oms.hedge_records_after_send, OFF): the hedge's route record is made after the hand-over from the room in the rate limit kept before it: the same records, hash for hash."""
+        cost = {"full_book_cost": "record", "cost_estimate": "record"}
+        with tempfile.TemporaryDirectory() as tmp:
+            off, _ = _shadow_run(Path(tmp) / "off", "shadow", hedge=cost)
+            calls = []
+            from unittest import mock
+            from crypto_stat_arb.session import TradingSession
+            real = TradingSession.route_inputs
+
+            def seen(self, **kw):
+                calls.append((kw["role"], "rooms" in kw))
+                return real(self, **kw)
+
+            with mock.patch.object(TradingSession, "route_inputs", seen):
+                on, _ = _shadow_run(Path(tmp) / "on", "shadow", hedge=cost, oms={"hedge_records_after_send": True})
+            self.assertEqual({c for c in calls}, {("rest", False), ("hedge", True)})                     # a hedge's record reads the kept room, a quote's is made as before
+            a, b = off.session.intent_observer.layer, on.session.intent_observer.layer
+            self.assertGreater(len([r for r in a.route_records if r["inputs"]["order"]["leg"] == "hedge"]), 0)
+            self.assertEqual(json.dumps(b.route_records, default=str), json.dumps(a.route_records, default=str))
+            self.assertEqual((b.route_record_errors, b.counts), (0, a.counts))
+            rows = lambda r, cost_rows: [{k: v for k, v in e.items() if k != "ledger_event_id"} for e in r.session.ledger.events if (e["event_type"] == "HEDGE_CHAIN_BOOK_COST") is cost_rows]
+            self.assertGreater(len(rows(off, True)), 0)
+            for cost_rows in (True, False):
+                self.assertEqual(rows(on, cost_rows), rows(off, cost_rows))
+            self.assertNotEqual([e["event_type"] for e in on.session.ledger.events], [e["event_type"] for e in off.session.ledger.events])      # the place in the list is what moved
+            for name in ("session_orders.jsonl", "session_fills.jsonl", sr.ROUTE_RECORD_FILE):
+                self.assertEqual((Path(tmp) / "on" / name).read_bytes(), (Path(tmp) / "off" / name).read_bytes(), name)
+
+    def test_an_error_in_the_room_kept_for_a_hedges_route_record_is_counted_and_the_hedge_leaves_the_same(self):
+        from unittest import mock
+        from crypto_stat_arb.execution import StrategyDirectedRouter
+        real = StrategyDirectedRouter.quote_has_room
+
+        def broken(self, *a, **kw):
+            import sys
+            f, names = sys._getframe(1), set()
+            while f is not None:
+                names.add(f.f_code.co_name)
+                f = f.f_back
+            if "_shadow_route" in names:                                              # only the route record's own question; the quotes ask the same function
+                raise RuntimeError("room unknown")
+            return real(self, *a, **kw)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            files = []
+            for name, oms in (("off", None), ("on", {"hedge_records_after_send": True})):
+                with mock.patch.object(StrategyDirectedRouter, "quote_has_room", broken):
+                    r, _ = _shadow_run(Path(tmp) / name, "shadow", oms=oms)
+                layer = r.session.intent_observer.layer
+                self.assertGreater(layer.route_record_errors, 0)
+                self.assertIn("room unknown", layer.route_record_first_error)
+                files.append([(Path(tmp) / name / f).read_bytes() for f in ("session_orders.jsonl", "session_fills.jsonl")])
+            self.assertTrue(any(files[0]))
+            self.assertEqual(files[0], files[1])
 
     def test_shadow_changes_nothing_that_trades_and_every_record_verifies_and_reproduces(self):
         from crypto_stat_arb.ems.venue_selector import reproduce_route_decision, verify_route_chain

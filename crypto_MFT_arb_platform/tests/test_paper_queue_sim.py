@@ -866,6 +866,46 @@ class LivePaperRunsTheProfileStrategy(unittest.TestCase):
             finally:
                 self.close(paper)
 
+    def test_rows_held_for_a_fill_report_reach_the_files_at_its_end_in_order_and_an_incident_cut_does_not_miss_them(self):
+        """31 Dec (order F16a; oms.hedge_records_after_send, OFF): while the order manager handles a report with a fill, its rows wait; the files are then the same. Off: nothing is ever held."""
+        import dataclasses
+        with tempfile.TemporaryDirectory() as tmp:
+            paper, _ = self.build(Path(tmp))
+            try:
+                self.assertIsNone(paper.session.oms.hold_rows)                                          # absent = off
+                paper.session.oms.residual_policy = dataclasses.replace(paper.session.oms.residual_policy, hedge_records_after_send=True)
+                paper._ledger_stream.close()
+                paper._intent_stream.close()
+                paper._open_journals(True)
+                hold = paper.session.oms.hold_rows
+                rows = lambda name: [json.loads(line) for line in (paper.output_dir / name).read_text().splitlines()]
+                ledger, journal = paper.session.ledger, paper.session.intent_observer.layer.journal
+                before = len(rows("ledger_stream.jsonl"))
+                heard = []
+                ledger.extra_event_listeners.append(lambda e: heard.append(e["event_type"]))
+                hold(True)
+                ledger.record("ONE", 1, note="a")
+                journal.append({"record": "TEST", "n": 1})
+                ledger.record("TWO", 2, note="b")
+                self.assertEqual((len(rows("ledger_stream.jsonl")), rows("session_intent_journal.jsonl")), (before, []))
+                self.assertEqual(heard, ["ONE", "TWO"])                                                 # a listener (the breaker's stop, an alarm) hears a row at once, held or not
+                hold(False)
+                self.assertEqual([r["event_type"] for r in rows("ledger_stream.jsonl")[before:]], ["ONE", "TWO"])
+                self.assertEqual(rows("session_intent_journal.jsonl"), [{"record": "TEST", "n": 1}])
+                ledger.record("THREE", 3)
+                self.assertEqual(len(rows("ledger_stream.jsonl")), before + 3)                          # after the report: at once, as before
+                hold(True)
+                ledger.record("FOUR", 4)
+                incidents = paper.service.incidents
+                if incidents is not None:
+                    incidents.extra_flush()
+                    self.assertEqual(rows("ledger_stream.jsonl")[-1]["event_type"], "FOUR")
+                hold(False)
+                self.assertEqual([r["event_type"] for r in rows("ledger_stream.jsonl")[before:]], ["ONE", "TWO", "THREE", "FOUR"])
+                self.assertEqual(paper._journal_counts["ledger_events"], len(rows("ledger_stream.jsonl")))
+            finally:
+                self.close(paper)
+
     def test_journal_streaming_off_writes_no_stream_files(self):
         with tempfile.TemporaryDirectory() as tmp:
             from new_backtest.session_replay import live_paper_setup

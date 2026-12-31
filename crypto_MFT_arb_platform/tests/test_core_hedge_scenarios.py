@@ -1642,14 +1642,14 @@ class PerPairCloseReservation(unittest.TestCase):
             self.assertIs(getattr(config_from_raw(raw)[0].residual_policy, key), True)
 
     def test_message_one_save_and_hedge_lane_early_are_off_in_every_profile_and_read_from_the_profile(self):
-        """23 Dec (order F10): oms.message_one_save and oms.hedge_lane_early."""
+        """23 Dec (order F10): oms.message_one_save and oms.hedge_lane_early. 31 Dec (F16a): oms.hedge_records_after_send."""
         from crypto_stat_arb.config import config_from_raw, raw_config_from_profile
         from crypto_stat_arb.config_schema import unknown_keys
         from new_backtest.profiles import load_profile
         kw = dict(pair="SOLUSDT", venues=("bybit", "binance"), ticks={"bybit": 0.01, "binance": 0.01}, quantity_steps={"bybit": 0.1, "binance": 0.01}, size_base=1.0, seed=7)
         prof = load_profile("perp_perp_maker_taker_v1_20")
         base, _ = raw_config_from_profile(prof, **kw)
-        for key, value, off, on in (("message_one_save", ["market", "venue"], (), ("market", "venue")), ("hedge_lane_early", True, False, True)):
+        for key, value, off, on in (("message_one_save", ["market", "venue"], (), ("market", "venue")), ("hedge_lane_early", True, False, True), ("hedge_records_after_send", True, False, True)):
             for f in sorted((Path(__file__).resolve().parents[1] / "profiles").glob("*.yaml")):
                 self.assertNotIn(key, f.read_text(), f.name)
             self.assertNotIn(key, base["oms"]["residual"])                            # not even named while off: the run's identity stays

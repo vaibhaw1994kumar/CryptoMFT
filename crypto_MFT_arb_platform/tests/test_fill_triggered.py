@@ -152,6 +152,145 @@ class Base(unittest.TestCase):
         return [o for o in self.plan.children if o.order_role == "HEDGE"]
 
 
+class RecordsAfterTheSend(Base):
+    """31 Dec (order F16a; oms.hedge_records_after_send, OFF): the cost record of a hedge is written right after the hedge was handed over, not before it. The same record, the same orders."""
+
+    COST = {"full_book_cost": "record", "cost_estimate": "record", "retry_limit": 2}
+
+    def run_one(self, on, *, hedge=(("fill", None),), cum="0.01", pre=None, policy=None, at_send=None):
+        """One maker fill. Returns {what: number of cost rows in the ledger at each hedge SUBMIT} and the ledger's rows as (type, everything else but the row's own id)."""
+        self.build(hedge=list(hedge), policy=HedgePolicy(**{**self.COST, **(policy or {})}))
+        if on is not None:
+            self.oms.residual_policy = replace(self.oms.residual_policy, hedge_records_after_send=on)
+        self.seen = []
+        real = self.binance.handle
+
+        def handle(req, book):
+            if req.action != OrderAction.CANCEL:
+                self.seen.append(len(self.costs()))
+                if at_send is not None:
+                    at_send(self)
+            return real(req, book)
+
+        self.binance.handle = handle
+        if pre is not None:
+            pre(self)
+        self.fill(cum, ExecutionEventType.FILLED)
+        return self.rows()
+
+    def costs(self):
+        return [e for e in self.ledger.events if e["event_type"] == "HEDGE_CHAIN_BOOK_COST"]
+
+    def rows(self):
+        return [{k: v for k, v in e.items() if k != "ledger_event_id"} for e in self.ledger.events]
+
+    def same_but_the_place(self, off, on):
+        cost = lambda rows: [r for r in rows if r["event_type"] == "HEDGE_CHAIN_BOOK_COST"]
+        rest = lambda rows: [r for r in rows if r["event_type"] != "HEDGE_CHAIN_BOOK_COST"]
+        self.assertGreater(len(cost(off)), 0)
+        self.assertEqual(cost(on), cost(off))
+        self.assertEqual(rest(on), rest(off))
+
+    def test_the_cost_record_is_written_after_the_send_and_before_the_answer_is_booked(self):
+        off = self.run_one(False)
+        self.assertEqual(self.seen, [1])                                             # today: the record is there when the order leaves
+        on = self.run_one(True)
+        self.assertEqual((self.seen, len(self.costs())), ([0], 1))
+        self.same_but_the_place(off, on)
+        names = [r["event_type"] for r in on]
+        self.assertLess(names.index("HEDGE_SUBMIT"), names.index("HEDGE_CHAIN_BOOK_COST"))
+        self.assertLess(names.index("HEDGE_CHAIN_BOOK_COST"), names.index("CHILD_CALLBACK_OBSERVED", names.index("HEDGE_SUBMIT")))
+        self.assertEqual(self.plan.state, PlanState.CLOSED)
+
+    def test_every_other_end_of_a_hedge_writes_the_same_record(self):
+        def stale(case):
+            case.oms._books[("BINANCE", INSTR)].state = BookState.STALE
+
+        def invalid(case):
+            real = case.oms.instruments.validate_order
+
+            def check(order, ts_ns):
+                if order.order_role == "HEDGE":
+                    raise ValueError("quantity below minimum")
+                return real(order, ts_ns)
+
+            case.oms.instruments.validate_order = check
+
+        for name, kw in (("in part, then again", {"hedge": [("ioc_partial", "0.004"), ("fill", None)]}), ("refused by the venue", {"hedge": [("reject", "110007: no margin")]}),
+                         ("no answer", {"hedge": ["silent"]}), ("book not usable: held", {"pre": stale}),
+                         ("refused by our own instrument check: never sent", {"pre": invalid})):
+            with self.subTest(name):
+                off = self.run_one(False, **kw)
+                self.same_but_the_place(off, self.run_one(True, **kw))
+                self.assertEqual(self.oms._after_send, [])                           # nothing waits any longer
+
+    def test_a_send_that_raises_still_leaves_the_record(self):
+        def boom(case):
+            raise ConnectionError("lost")
+        got = []
+        for on in (False, True):
+            with self.assertRaisesRegex(ConnectionError, "lost"):
+                self.run_one(on, at_send=boom)
+            got.append(self.rows())
+        self.same_but_the_place(*got)
+
+    def test_an_error_inside_the_record_no_longer_stops_the_hedge_and_is_on_record(self):
+        def broken(case):
+            def gap(*a):
+                raise RuntimeError("gap reader broke")
+            case.oms.depth_gap_of = gap
+        with self.assertRaisesRegex(RuntimeError, "gap reader broke"):
+            self.run_one(False, pre=broken)
+        self.assertEqual(self.hedge_children(), [])                                  # today: the maker is filled and no hedge leaves
+        self.run_one(True, pre=broken)
+        self.assertEqual((self.plan.state, self.seen), (PlanState.CLOSED, [0]))
+        (row,) = [e for e in self.ledger.events if e["event_type"] == "HEDGE_RECORD_FAILED"]
+        self.assertEqual((row["record"], row["reason"]), ("cost", "RuntimeError: gap reader broke"))
+        self.assertEqual(self.oms.realism_counters["hedge_record_errors"], 1)
+
+    def test_a_record_that_cannot_be_written_at_all_does_not_lose_the_hedges_answer(self):
+        """The order has left: neither the record's error nor the error of writing THAT down may reach the hand-over, or the venue's answer is lost and the hedge is never booked."""
+        def full_disk(case):
+            def sink(row):
+                if row["event_type"] in ("HEDGE_CHAIN_BOOK_COST", "HEDGE_RECORD_FAILED"):
+                    raise OSError(28, "No space left on device")
+            case.ledger.event_sink = sink
+        self.run_one(True, pre=full_disk)
+        (hedge,) = self.hedge_children()
+        self.assertEqual((self.plan.state, hedge.state, self.oms._hedge_dispatching, self.oms._after_send), (PlanState.CLOSED, OrderState.FILLED, 0, []))
+        self.assertEqual(self.oms.realism_counters["hedge_record_errors"], 1)
+
+    def test_the_record_keeps_its_place_when_the_hand_over_can_change_what_it_reads_or_a_decision_reads_it(self):
+        def net(case):
+            case.oms.net_book = lambda book: book
+
+        def lag(case):
+            case.oms.hedge_lag_cap = {"budget_ns": 0, "table": ((0.0, 0.0),), "quantile": 0.95, "source": "test"}
+
+        for name, kw in (("net of our own takes", {"pre": net}), ("hedge_lag_cap", {"pre": lag})):
+            with self.subTest(name):
+                self.run_one(True, **kw)
+                self.assertEqual(self.seen, [1])
+
+    def test_the_rows_to_the_files_are_held_from_the_fill_report_to_its_end_also_when_it_fails(self):
+        for on, want in ((False, []), (True, [True, "sent", False])):
+            log = []
+
+            def pre(case):
+                case.oms.hold_rows = log.append if on else None
+
+            self.run_one(on, pre=pre, at_send=lambda case: log.append("sent") if on else None)
+            self.assertEqual(log, want)
+        log = []
+
+        def boom(case):
+            raise ConnectionError("lost")
+
+        with self.assertRaises(ConnectionError):
+            self.run_one(True, pre=lambda case: setattr(case.oms, "hold_rows", log.append), at_send=boom)
+        self.assertEqual(log, [True, False])
+
+
 class FillTriggeredBasics(Base):
     def test_execute_sends_only_the_maker_and_reserves_the_whole_package(self):
         self.build()

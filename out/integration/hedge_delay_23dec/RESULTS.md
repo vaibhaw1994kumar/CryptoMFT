@@ -630,7 +630,7 @@ Reading the waiting messages first would avoid the 1 to 2 s. That changes when a
 
 ---
 
-# F15. Longer runs at a realistic fill rate (started 31 December; RUNNING, no results yet)
+# F15. Longer runs at a realistic fill rate (31 December; day A done, day B RUNNING)
 
 **Reuse note.** EXISTS: the repaired stress test; F10's outside timers and tables (`f10.py`, `show.py`, `ci.py`, outside the repository). CHANGE: none. NEW: none in the repository.
 
@@ -640,8 +640,53 @@ Reading the waiting messages first would avoid the 1 to 2 s. That changes when a
 | Profile | v1_20 with F10's trading settings and gateway arrangement, 8% of the prints through a quote fill it. No profile changed |
 | Host | Tokyo, files on the real disk, a separate copy of the code, one run at a time |
 | Day A | 2 December, 19:32 to 21:34 UTC: the two-hour recording (491,000 messages in the window, estimate) |
-| Day B | **Not chosen yet.** 3 December, 00:00 to 02:01 UTC was cut and tried, and is not usable: the recorder itself stalled there (the fault fixed on 4 December), and both venues fell silent together 254 times, for 0.5 to 0.9 s. Day A has no such silence. The 08:21 stretch of that day is twice as busy and would not fit the disk. Two other recordings on Tokyo are checked after day A, so that the reading doesn't disturb the timed runs |
+| Day B | 3 December, 05:52 to 06:42 UTC, 50 minutes: no silence over 0.4 s on either venue, no reconnection. About twice as busy as day A, so two hours of it would not fit the disk. 2% of the prints fill a quote (8% gave 10.8 fills a minute in a five-minute trial). Rejected: 3 December from 00:00 UTC (the recorder stalled, both venues silent together 254 times) and 2 December from 22:43 UTC (68 or more silences over 0.5 s in any two hours) |
 | Runs, in this order | A with both F10 switches off; A with `oms.hedge_lane_early`; then the same two on B, if a usable day exists |
+
+## Day A: two hours, 2 December
+
+Fill report received to request leaves. Every hedge sent once and exact, every check passed, our books the same as the venue's.
+
+| | Both switches off | `oms.hedge_lane_early` on |
+|---|---|---|
+| Fills, all hedged | 353 (2.9 a minute) | 333 (2.7 a minute) |
+| Median | 11.4 ms | 11.0 ms |
+| 95% level (range) | 60.5 ms (53 to 96) | 55.2 ms (39 to 87) |
+| 99% level | 118 ms | 132 ms |
+| Largest | 207 ms | **1,637 ms** |
+| Over 50 ms (range) | 30 = 8.5% (5.8 to 11.9%) | 19 = 5.7% (3.5 to 8.8%) |
+| Cost table, all / 50 SOL or more | 0.154 / 0.267 bps | 0.147 / 0.256 bps |
+| Direct move, all (range) | 0.086 bps (0.034 to 0.142) | 0.066 bps (-0.005 to 0.122) |
+| Direct move, 50 SOL or more (range) | 0.061 bps (0.000 to 0.132), 114 fills | 0.038 bps (-0.129 to 0.158), 111 fills |
+
+- **The switch's effect is not shown on day A.** Paired by market minute, the 95% level changes by -27 to +10 ms and the cost by -0.017 to +0.004 bps: both ranges contain zero.
+- **The two cost estimates disagree**, most for large trades: 0.26 to 0.27 bps by the table, 0.04 to 0.06 by the direct move, whose range contains or touches zero. By the table the limit of 0.20 bps is kept for all trades and not for 50 SOL or more.
+
+**What the slowest 5% waited for** (18 and 17 hedges, by their largest wait):
+
+| | Off | On |
+|---|---|---|
+| Waiting for another hedge to finish | 14 | 11 |
+| Report waiting for the loop | 3 | 2 |
+| Memory clean-up pause | 0 | 2 |
+| Checks and plan | 0 | 1 |
+| Fill found by asking the venue; its parts are not separable | 1 | 1 |
+
+- **The slow hedges come from fills close together.** About one fill in four has another within 0.2 s. Fills on their own: median 10.9 and 10.6 ms, 95% level **27 and 30 ms**. 36 hedges in each run waited in the queue for more than 1 ms.
+- The save and the start of the worker were never the largest wait.
+
+**Memory clean-ups over 50 ms, by quarter of the run** (number, longest):
+
+| | 1st | 2nd | 3rd | 4th |
+|---|---|---|---|---|
+| Off | 13, 0.75 s | 4, 1.56 s | 2, 2.31 s | 1, 2.81 s |
+| On | 13, 0.74 s | 4, 1.61 s | 2, 2.36 s | 1, 2.88 s |
+
+They get rarer and longer. Together they take 0.27% of the time and hit 2 of the 686 hedges: one waited 1.6 s, one 118 ms. The 4 to 6 s of F9 came partly from the old stress test.
+
+**Verdict, day A: the median is within 20 ms. "95% within 50 ms" is NOT MET with the switches off (353 fills; the whole range is above 50 ms) and NOT DECIDED with `oms.hedge_lane_early` (333 fills; the range runs from 39 to 87 ms).**
+
+**Limits.** Simulated venues: no order left the host. One run per cell. The runs share the market but not the fills (131 hedges fall at the same moment). In the first four minutes of the first run I read recording files on the same host. F16b step 1 and F16a are not in these runs.
 
 ---
 
@@ -854,3 +899,72 @@ The last row is the answer and the private message arriving in another order; bo
 - New files, classes, functions: none.
 - One switch: `operations.skip_ioc_fee_read`, off.
 - Three tests, in `test_perpetual_path.py` (2) and `test_fill_triggered.py` (1).
+
+---
+
+# F16a. Records after the send (31 December 2026; built, OFF)
+
+| | |
+|---|---|
+| Built on | core `ceb552a`, outer `78fde64` |
+| Switch | `oms.hedge_records_after_send`: absent = off, in no profile |
+| Profile, host, fill rate | v1_20 for the off and on runs, on the Mac, about 46 hedges a minute (31 in 40 seconds) |
+
+**Reuse note (written before the code).**
+- **EXISTS:** `OMS._hedge_open_chain` (makes the cost record), `EmsLayer._shadow_route` and `TradingSession.route_inputs` (the shadow route), `LivePaperSession._ledger_row` and `_intent_row` (rows to the files), `OMS._dispatch_leg` (hands the order over), `_one_save` (the pattern of holding rows for one report). Searched `src/`, `scripts/`, `tests/` for every reader of `HEDGE_CHAIN_BOOK_COST`, `route_records`, `event_sink` and `sink`.
+- **CHANGE:** the cost record and the hedge's shadow route run right after the hand-over, before any answer is booked, so positions, counts and books are still those of the decision. The room left in the rate limit changes with the send: it is kept from before. The rows of a report with a fill go to their files when the report is done. The rows in memory, the circuit breaker's listeners and the incident capture stay where they are.
+- **The cost record keeps its place** when its inputs can change in the hand-over or a decision reads it: `plan_choice` not off, `ioc_policy` not off, `oms.hedge_lag_cap`, or the decision book net of our own takes (simulated venues with OWN-1).
+- **NEW:** no file, no class. One switch, `oms.hedge_records_after_send`, absent = off, in no profile. Functions: the body of the cost record taken out of `_hedge_open_chain` unchanged, one that writes the waiting records, and the hold of rows in the paper session.
+
+**What it does.** With the switch on, a hedge leaves first. Its cost record, its shadow route record and the rows for the session's files are written afterwards, from the inputs of the decision.
+
+**What the tests show** (the tests of the switch were seen failing first, for want of it):
+- In a recorded replay the shadow route records are the same, hash for hash. The ledger rows have the same content; only the cost rows move. Orders, fills and route files are the same byte for byte.
+- A hedge that is filled in part, rejected, left without an answer, held for a stale book or refused by our own checks writes the same record as before, and nothing stays waiting.
+- **An error inside the cost record no longer stops the hedge.** Off, as today: the error stops it and no hedge is sent. On: the hedge leaves and a row `HEDGE_RECORD_FAILED` says what failed.
+- **Two faults of the first version, found in review and repaired, each with a test seen failing.** (1) When neither a record nor the row about its failure could be written (disk full), the error reached the hand-over and the venue's answer to the hedge was lost; it is now counted and the answer is booked. (2) An error in the question for the rate limit's room, asked before the send, could stop the hedge; it is now counted, as it is with the switch off.
+- Rows held for a report reach the files at its end, in order. An incident capture in between writes them first, so it does not miss them.
+
+**A fault in the first version, found by timing it.** With the gateway, a worker thread sends the request, and Python runs one thread at a time. Records written straight after the hand-over kept the worker waiting about 3 ms (0.15 ms before), so the gain was lost. The loop now waits until the worker has started on the request, for at most 2 ms (an assumed bound). A test covers this; it fails when the wait is taken out. F16's estimate had not foreseen it.
+
+**Fill report to request sent, off and on** (three pairs of 40-second runs per row, pooled; recorded data, stand-in venues, no order left the Mac):
+
+| | Off: median / 95% / largest | On: median / 95% / largest | Hedges off, on |
+|---|---|---|---|
+| First version, with the gateway | 8.41 / 32.56 / 59.27 ms | 8.68 / 33.85 / 60.50 ms | 93, 93 |
+| **Final version, with the gateway** | 8.65 / 32.91 / 60.48 ms | **5.37 / 28.98 / 103.29 ms** | 93, 93 |
+| **Final version, without the gateway (v1_20 today)** | 8.37 / 62.38 / 114.13 ms | **5.83 / 60.48 / 111.01 ms** | 93, 93 |
+
+- **The median falls by 3.3 ms with the gateway and 2.5 ms without.** Each of the three "on" medians is below each of the three "off" medians, in both setups.
+- **At the 95% level no change is shown.** It rests on about five hedges per column, and the slowest ones wait for each other, which this switch does not change.
+- **One hedge took 103 ms with the switch on.** It was third in line: the first one's venue time was 32.5 ms (about 16 in the other runs looked at) and its answer was taken up 16 ms late, behind two book messages, one of which took 10 ms. No memory clean-up of that length ran then. A slow moment of the Mac is the likely reason; one case does not prove it.
+- All hedges are exact in all 24 runs (12 of each version). The final version was timed before the two repairs of error paths described above; they add nothing to the path without an error.
+
+**What these times do not contain.** "Sent" is the moment the worker starts; the call of the (stand-in) http client comes 0.1 ms later, off and on. A stand-in has no socket and no encryption: on a real connection the loop may go on with the records while the request is still being encrypted, so part of the gain may be missing there. A Binance order has no body and goes out in one write.
+
+**Not a Tokyo result.** Tokyo's times are F16's estimate, from a model that left the thread effect out. Median 11.3 to 8.6 ms. 95% level 76 to 74 ms at 25 fills a minute and 43 to 41 at 2 a minute. Delay cost by the cost table 0.158 to 0.137 bps for all trades and 0.274 to 0.237 for 50 SOL or more. A timed Tokyo run has to wait for F15 to end and needs the owner's yes.
+
+**What is given up with the switch on.**
+- If the process is killed between the send and the records, the cost record, the shadow route record and the held file rows of that one report are lost. The plan store, from which a restart recovers, is saved before the send as today.
+- If a file cannot be written, that error now shows after the hedge has left instead of before.
+- **The cost record keeps its place in runs with `own_take_decisions`** (decision book net of our own takes; replay and paper with simulated venues) and with the other settings named in the reuse note, so part of the gain is missing there. In the timed runs it does move.
+
+**Checks**
+
+| Check | Result |
+|---|---|
+| Twenty closest test files (all checks here were run again after the two repairs) | 2,470 passed, 1 skipped |
+| v1_18 3-hour identity (switch off) | 26 of 26 files the same |
+| G0 | PASS, 32 passed, 0 failed |
+| The moved cost record | the same 117 lines as before, compared by script |
+| Full suite, G1, G3 | not run |
+| Tokyo, a real venue | not tested |
+
+## Added in this order (F16a)
+- New files, classes: none.
+- One switch: `oms.hedge_records_after_send`, off.
+- `oms.py`: `_hedge_cost_record` (the old lines, moved out so that they can run later), `_cost_record_can_wait` (when they may), `_write_after_send` (writes what waits; an error stops nothing).
+- `execution.py`: `wait_for_worker` (lets the worker thread take the request first).
+- `ems/layer.py`: `_note_route_record_error` (the count of a failed route record, now needed in two places).
+- `paper_live.py`: `_row_to_file` and `_write_waiting_rows` (one way to the files for both kinds of row, replacing the two copies), `_hold_rows` (the hold for one report), `_flush_for_incident` (an incident capture misses no row).
+- Tests: in `test_fill_triggered.py`, `test_private_stream.py`, `test_phase3.py`, `test_paper_queue_sim.py` and one line in `test_core_hedge_scenarios.py`; two of them as new test classes, `RecordsAfterTheSend` and `RecordsAfterTheSendWithTheGateway`.

@@ -672,6 +672,54 @@ class GatewayBase(StreamBase):
         return plan, order
 
 
+class RecordsAfterTheSendWithTheGateway(GatewayBase):
+    """31 Dec (order F16a; oms.hedge_records_after_send, OFF). Python runs one thread at a time: records written straight after the hand-over kept the gateway's worker from sending (measured: 3 ms). So the
+    loop first waits until the worker has the request, for a bounded time."""
+
+    def prepared(self, on):
+        from dataclasses import replace
+        self.start()
+        self.oms.hedge_policy = replace(self.oms.hedge_policy, full_book_cost="record")
+        self.oms.residual_policy = replace(self.oms.residual_policy, hedge_records_after_send=on)
+        plan, maker = self.resting()
+        self.at_record = []
+        self.oms.depth_gap_of = lambda *a: self.at_record.append(len(self.sent("SUBMIT", "BINANCE")))      # called while the cost record is made
+        return plan, maker
+
+    def test_the_worker_sends_before_the_records_are_written(self):
+        from concurrent.futures import ThreadPoolExecutor
+        for on, want in ((False, [0]), (True, [1])):
+            plan, maker = self.prepared(on)
+            pool = ThreadPoolExecutor(max_workers=1)
+            self.addCleanup(pool.shutdown)
+            self.oms.router.WORKER_START_S = 5.0                                      # a loaded machine may start it late: the order of things is tested here, the bound in the next test
+            pool.submit(int).result()                                                 # the thread runs already, as in a session (starting one gives the turn away by itself)
+            self.oms.router.gateway["lanes"][("BINANCE", "reserved")]["pool"] = pool
+            self.fill(maker)
+            pool.shutdown()
+            self.assertEqual(self.at_record, want)
+            self.loop.turn()
+            self.assertEqual(plan.state, PlanState.CLOSED)
+
+    def test_a_worker_that_does_not_start_delays_the_records_by_a_bounded_time_and_a_hedge_that_must_queue_by_none(self):
+        import time
+        plan, maker = self.prepared(True)
+        t0 = time.perf_counter()
+        self.fill(maker)                                                              # the scripted lane never starts the request
+        self.assertLess(time.perf_counter() - t0, 1.0)
+        self.assertEqual(self.at_record, [0])
+        waited = []
+        real = self.oms.router.wait_for_worker
+        self.oms.router.wait_for_worker = lambda order_id: waited.append(real(order_id))
+        plan2, maker2 = self.quote("op-2")
+        self.answer("BYBIT", "quote")
+        self.fill(maker2)                                                             # its hedge waits behind the first one: nothing is at a worker yet
+        self.assertEqual(waited, [None])
+        self.answer("BINANCE", "reserved")
+        self.answer("BINANCE", "reserved")
+        self.assertEqual((plan.state, plan2.state, len(self.at_record)), (PlanState.CLOSED, PlanState.CLOSED, 2))
+
+
 class OrderGateway(GatewayBase):
     def test_a_fill_while_a_quote_request_is_in_flight_on_the_hedges_own_venue_is_hedged_without_waiting(self):
         self.start()
