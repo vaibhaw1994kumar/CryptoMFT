@@ -941,6 +941,8 @@ async def burst_run(capture: Path, start_s: float, seconds: float, *, profile: s
         adapters = {}
         for v, cls in (("BYBIT", BybitV5LinearTestnetTransport), ("BINANCE", BinanceFuturesTestnetTransport)):
             real = cls(symbols=symbols, http=venues[v].http, clock_ms=lambda: clock_ns() // 1_000_000)
+            if v == "BINANCE":
+                real.skip_ioc_fee_read = bool(cfg.operations.get("skip_ioc_fee_read"))
             adapters[v] = TestnetVenueAdapter(v, lambda request, real=real: real(request, secret), clock_ns=clock_ns)
         streams = [BybitPrivateStream(credentials=lambda: b"stand-in:stand-in", connector=venues["BYBIT"].connector, clock_ns=clock_ns),
                    BinancePrivateStream(credentials=lambda: b"stand-in:stand-in", connector=venues["BINANCE"].connector, http=lambda *a: (200, '{"listenKey": "stand-in"}'), clock_ns=clock_ns)]

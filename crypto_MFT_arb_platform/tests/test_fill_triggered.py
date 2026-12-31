@@ -189,6 +189,46 @@ class FillTriggeredBasics(Base):
         self.assertEqual(self.binance.submits[0].idempotency_key, self.binance.submits[0].idempotency_key)
         self.assertIsNotNone(chain.residual_exposure_duration_s)
 
+    def test_a_hedge_through_the_binance_connection_books_the_same_without_the_fee_read_and_survives_a_read_that_would_fail(self):
+        """31 Dec (order F16b, step 1; operations.skip_ioc_fee_read, OFF): the whole way from the maker fill to the books, with a stand-in for the venue."""
+        import json
+        from urllib.parse import urlparse
+        from crypto_stat_arb.testnet import BinanceFuturesTestnetTransport, TestnetVenueAdapter
+
+        def run(skip, read="ok"):
+            self.build()
+            asked = []
+
+            def http(method, url, headers, body, timeout):
+                asked.append(urlparse(url).path.rsplit("/", 1)[-1])
+                if asked[-1] == "userTrades":
+                    if read == "timeout":
+                        raise ConnectionError("timed out")
+                    return (500, "") if read == "server error" else (200, json.dumps([{"maker": False, "commission": "0.3", "commissionAsset": "USDT", "qty": "0.01"}]))
+                return 200, json.dumps({"orderId": 9, "status": "FILLED", "executedQty": "0.01", "avgPrice": "60000", "timeInForce": "IOC", "updateTime": 20})
+
+            transport = BinanceFuturesTestnetTransport(symbols={self.maker.instrument_id: "BTCUSDT"}, http=http, clock_ms=lambda: 20)
+            transport.skip_ioc_fee_read = skip
+            self.oms.router.adapters["BINANCE"] = TestnetVenueAdapter("BINANCE", lambda request: transport(request, memoryview(b"k:s")), clock_ns=lambda: 20 * MS)
+            self.fill("0.01", ExecutionEventType.FILLED)
+            (hedge,) = self.hedge_children()
+            return asked, hedge
+
+        asked, hedge = run(False)
+        self.assertEqual((asked, hedge.state, self.plan.state), (["order", "userTrades"], OrderState.FILLED, PlanState.CLOSED))
+        books = lambda h: (h.filled_quantity, h.average_price, h.fee, h.fee_quantity, h.fee_asset, h.fee_rate_bps, h.liquidity, dict(self.ledger.positions), self.plan.net_pnl)
+        with_read, source = books(hedge), hedge.fee_source
+        self.assertEqual(hedge.liquidity, "TAKER")
+        for read in ("ok", "timeout", "server error"):                       # with the switch the read isn't sent: how it would end makes no difference
+            asked, hedge = run(True, read)
+            self.assertEqual((asked, hedge.state, self.plan.state), (["order"], OrderState.FILLED, PlanState.CLOSED))
+            self.assertEqual(books(hedge), with_read)
+            self.assertEqual(hedge.fee_source, source + "|LIQUIDITY_FROM_IOC")          # the one difference: where the taker side was taken from. Not counted as a fee fallback
+        for read in ("timeout", "server error"):                             # today: the venue has answered FILLED, and the failed read throws that answer away
+            asked, hedge = run(False, read)
+            self.assertEqual((asked, hedge.filled_quantity), (["order", "userTrades"], Decimal("0")))
+            self.assertNotEqual(self.plan.state, PlanState.CLOSED)
+
     def test_only_what_has_filled_is_hedged_each_fill_in_its_own_chain(self):
         self.build(hedge=[("fill", None), ("fill", None)])
         self.fill("0.004")

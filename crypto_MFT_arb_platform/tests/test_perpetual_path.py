@@ -171,6 +171,66 @@ class FuturesTestnetTransportTests(unittest.TestCase):
             perp_request(post_only=True, time_in_force="GTC"), SECRET)
         self.assertEqual(parse_qs(urlparse(post_only.calls[0][1]).query)["timeInForce"], ["GTX"])
 
+    def test_skip_ioc_fee_read_leaves_out_the_fee_read_of_an_ioc_and_only_of_an_ioc(self):
+        """31 Dec (order F16b, step 1; operations.skip_ioc_fee_read, OFF): one request instead of two for an IOC order; the same reports without the maker/taker word and the commission."""
+        filled = {"orderId": 9, "status": "FILLED", "executedQty": "0.010", "avgPrice": "60000", "updateTime": 1_700_000_000_003}
+        trades = [{"maker": False, "commission": "0.3", "commissionAsset": "USDT", "qty": "0.010"}]
+
+        def ask(skip, **overrides):
+            http = FakeHttp([(200, filled), (200, trades)])
+            transport = BinanceFuturesTestnetTransport(symbols={PERP: "BTCUSDT"}, http=http, clock_ms=lambda: 1_700_000_000_000)
+            if skip is not None:
+                transport.skip_ioc_fee_read = skip
+            return transport(perp_request(**overrides), SECRET), [urlparse(c[1]).path.rsplit("/", 1)[-1] for c in http.calls]
+
+        off, asked = ask(None)
+        self.assertEqual(asked, ["order", "userTrades"])                                          # absent = off
+        self.assertEqual(ask(False), (off, asked))
+        on, asked = ask(True)
+        self.assertEqual(asked, ["order"])
+        self.assertEqual(list(on), [{k: v for k, v in e.items() if k not in ("liquidity", "venue_commission")} for e in off])
+        for what in (dict(post_only=True, time_in_force="GTC"), dict(time_in_force="GTC"), dict(time_in_force="FOK"), dict(action="QUERY")):
+            self.assertEqual(ask(True, **what), ask(False, **what), what)                         # kept: an order that can rest, FOK, and a question to the venue
+            self.assertEqual(ask(True, **what)[1], ["order", "userTrades"], what)
+        # an IOC the venue filled in part and ended: the same reports again
+        filled = {**filled, "status": "EXPIRED", "executedQty": "0.004"}
+        off, on = ask(False)[0], ask(True)[0]
+        self.assertIn("0.004", [str(e.get("cumulative_filled_quantity")) for e in on])
+        self.assertEqual(list(on), [{k: v for k, v in e.items() if k not in ("liquidity", "venue_commission")} for e in off])
+        # one connection, one thread: a question that found a MAKER fill leaves nothing behind for the hedge sent after it
+        http = FakeHttp([(200, filled), (200, [{**trades[0], "maker": True}]), (200, filled)])
+        transport = BinanceFuturesTestnetTransport(symbols={PERP: "BTCUSDT"}, http=http, clock_ms=lambda: 1_700_000_000_000)
+        transport.skip_ioc_fee_read = True
+        self.assertEqual({e.get("liquidity") for e in transport(perp_request(action="QUERY"), SECRET)}, {"MAKER"})
+        for event in transport(perp_request(), SECRET):
+            self.assertFalse({"liquidity", "venue_commission"} & set(event))
+
+    def test_skip_ioc_fee_read_is_off_in_every_profile_and_goes_from_the_profile_to_the_binance_connection(self):
+        import inspect
+        from unittest import mock
+        import crypto_stat_arb.testnet as testnet
+        from crypto_stat_arb.config_schema import SCHEMA
+        for f in sorted((ROOT / "profiles").glob("*.yaml")):
+            self.assertNotIn("skip_ioc_fee_read", f.read_text(), f.name)
+        self.assertIn("skip_ioc_fee_read", SCHEMA["operations"])
+        self.assertIs(inspect.signature(testnet.build_testnet_adapters).parameters["skip_ioc_fee_read"].default, False)
+        from types import SimpleNamespace
+        def built(value):
+            return testnet.build_testnet_adapters(None, {"BINANCE": "b", "BYBIT": "y"}, {"BINANCE": {PERP: "BTCUSDT"}, "BYBIT": {PERP: "BTCUSDT"}}, markets={"BINANCE": "linear", "BYBIT": "linear"},
+                                                  verify_accounts=False, skip_ioc_fee_read=value)
+        for value in (False, True):
+            self.assertIs(built(value)["BINANCE"].transport.transport.skip_ioc_fee_read, value)
+        with self.assertRaisesRegex(ValueError, "operations.skip_ioc_fee_read"):
+            built("no")                                                                               # a word is not taken for true
+        seen = []
+        cfg, _ = load_config(PERP_CONFIG)
+        env = {name: "x" for pair in testnet.TESTNET_KEY_ENV.values() for name in pair}
+        for operations, want in (({}, False), ({"skip_ioc_fee_read": True}, True)):
+            stand_in = SimpleNamespace(venues=cfg.venues, instrument_id=cfg.instrument_id, instruments=cfg.instruments, operations=operations, sor={})
+            with mock.patch.object(testnet, "build_testnet_adapters", side_effect=lambda *a, **k: seen.append(k["skip_ioc_fee_read"])), tempfile.TemporaryDirectory() as d:
+                testnet.environment_testnet_adapters(stand_in, d, environ=env, verify_accounts=False)
+            self.assertIs(seen[-1], want)
+
     def test_an_ioc_the_venue_ended_unfilled_at_the_submit_is_the_retryable_ioc_unfilled_and_only_an_ioc(self):
         """Owner 24 Nov (stream drill finding 1): on testnet a hedge IOC SELL that found nothing came back REJECTED "expired without fill", UNCLASSIFIED, and went straight to the unwind. Now an IOC/FOK
         ended at the submit with no fill is `ioc_expired_unfilled` (label ioc_unfilled, retryable); a post-only or GTC order ended unfilled keeps the old, unclassified text (never retried blind)."""

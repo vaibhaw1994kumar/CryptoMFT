@@ -797,3 +797,60 @@ Fill report received to request leaves, ms. "3 in front" = median of the hedges 
 ## Added in this order (F16)
 
 - Files, classes, functions, switches, tests in the repository: none.
+
+---
+
+# F16b, step 1. No fee read after an IOC order (31 December 2026; built, OFF)
+
+**Reuse note (written before the code).**
+- **EXISTS:** `BinanceFuturesTestnetTransport._with_fills` (sends the fee read) and its two callers, `submit` and `query`; `OMS._price_fills` with the mark `LIQUIDITY_FROM_IOC` (8 December); the way `operations.fee_normaliser` goes from the profile to the connection (`environment_testnet_adapters`, `build_testnet_adapters`). Searched `src/`, `scripts/`, `tests/` for `_with_fills`, `_fill_details`, `userTrades`, `venue_commission`, `fee_normaliser`.
+- **CHANGE:** `submit` leaves the read out when the switch is on and the order is IOC and not post-only. The switch, `operations.skip_ioc_fee_read`, takes the same way as `fee_normaliser`. The stress test passes it on, so that it can be measured. Absent = off, in no profile.
+- **NEW:** none. No function, class or file; one switch.
+- Not touched: resting orders, FOK orders (the order manager derives the taker side for IOC only), questions to the venue, Bybit, OKX, the read of the account at a restart.
+
+| | |
+|---|---|
+| Core commit | the one named "Order F16b, step 1", on top of `d4b3807` |
+| Outer commit | the one that holds this section, on top of `49d96c8` |
+| Switch | `operations.skip_ioc_fee_read`: absent = off, in no profile. Must be true or false, anything else is refused at the start |
+| Profile, host, fill rate | v1_20 for the off and on runs, on the Mac, about 36 hedges a minute |
+
+**What it does.** With the switch on, a Binance USD-M order that is IOC and not post-only sends one request instead of two: the order, and no question for the fee afterwards. The hedge lane is free one round trip sooner.
+
+**What the tests show** (seen failing first, for want of the switch):
+- The reports of the order are the same but for the maker/taker word and the commission, for an order filled in full and in part.
+- From the maker's fill to the books: quantity, price, fee, fee rate, positions and profit are the same, on and off. One field differs: the fee's source ends with `LIQUIDITY_FROM_IOC`, which the economics gate does not count as a fallback.
+- **One fault less.** Today, when the venue has answered "filled" and the fee read then times out or cannot be read, that answer is lost and the hedge stays unanswered until it is asked for again. With the switch on there is no such read.
+- Kept as before: post-only, GTC and FOK orders, and questions to the venue. A maker fill found by a question leaves nothing behind for the next hedge on the same connection.
+
+**The same 110-second burst, off and on** (recorded data, stand-in venues, no order left the Mac):
+
+| | Off | On |
+|---|---|---|
+| Hedges, exact | 66 of 66 | 66 of 66 |
+| Binance orders sent | 66 | 66 |
+| Binance fee reads | 68 | 2 (not from an order: the account questions of the run) |
+| Our books against the venue's | no difference | no difference |
+| Repeated order updates ignored | 6 | 26 |
+
+The last row is the answer and the private message arriving in another order; both are booked once.
+
+**Not a speed result.** The gain is still F16's estimate, from a model: 95% level 76 to 57 ms at 25 fills a minute and 43 to 32 at 2 a minute. A timed Tokyo run has to wait for F15 to end and needs the owner's yes.
+
+**What is given up with the switch on.** The venue's own taker word and commission are no longer read for an IOC order as it is sent. The fee booked is the schedule's taker rate, as today. The true commission from the private message is step 2 (needs a testnet run).
+
+**Checks**
+
+| Check | Result |
+|---|---|
+| Eleven closest test files | 1,722 passed, 1 failed: the generated SDK documents were out of date. Made again (one new line, two changed lines and the row count); that file then passed, 19 |
+| Seven more files (profiles, schema, phase 3, session replay) | 637 passed, 1 skipped |
+| v1_18 3-hour identity | 26 of 26 files the same |
+| G0 | PASS, 32 passed, 0 failed |
+| Full suite, G1, G3 | not run |
+| A real venue | not tested |
+
+## Added in this order (F16b, step 1)
+- New files, classes, functions: none.
+- One switch: `operations.skip_ioc_fee_read`, off.
+- Three tests, in `test_perpetual_path.py` (2) and `test_fill_triggered.py` (1).
