@@ -636,9 +636,164 @@ Reading the waiting messages first would avoid the 1 to 2 s. That changes when a
 
 | | |
 |---|---|
-| Core / outer commit | `d4b3807` / `a750d22` plus the repaired stress test (uncommitted) |
+| Core / outer commit | `d4b3807` / `b08fae5` |
 | Profile | v1_20 with F10's trading settings and gateway arrangement, 8% of the prints through a quote fill it. No profile changed |
 | Host | Tokyo, files on the real disk, a separate copy of the code, one run at a time |
 | Day A | 2 December, 19:32 to 21:34 UTC: the two-hour recording (491,000 messages in the window, estimate) |
 | Day B | **Not chosen yet.** 3 December, 00:00 to 02:01 UTC was cut and tried, and is not usable: the recorder itself stalled there (the fault fixed on 4 December), and both venues fell silent together 254 times, for 0.5 to 0.9 s. Day A has no such silence. The 08:21 stretch of that day is twice as busy and would not fit the disk. Two other recordings on Tokyo are checked after day A, so that the reading doesn't disturb the timed runs |
 | Runs, in this order | A with both F10 switches off; A with `oms.hedge_lane_early`; then the same two on B, if a usable day exists |
+
+---
+
+# F16. Three reports, nothing built (31 December 2026)
+
+**By cost, which is the owner's rule, writing the records after the send (a) gains most: 2.6 ms off every hedge. The fee read behind every Binance hedge (b) is not needed: nothing in our books uses what it brings. Leaving it out is the smallest change and mainly shortens the slowest 5%. Moving the save off the loop (c) is a large change; not recommended now.**
+
+| | |
+|---|---|
+| Core / outer commit | `d4b3807` / `b08fae5`. No code changed |
+| Profile, switches | Traces of F10 (23 December): v1_20 with F10's trading settings and gateway arrangement. "Both on" = `oms.message_one_save` and `oms.hedge_lane_early` |
+| Host, venues | Tokyo, real disk. Recorded market data, **simulated venues** |
+| Fill rate | 24.7 to 26.4 fills a minute (589, 577 and 583 fills), and about 2 a minute (94 and 99 fills) |
+| Kind of number | **Every gain here is an estimate**: the same hedges at the same moments, with one part left out. Not a run |
+
+**Reuse note.** EXISTS: F10's traces, part timers and lane model (`show.py`, `whatif.py`, `direct50.py`, outside the repository); proposals 2 to 4 of `HEDGE_PATH_14DEC.md`. CHANGE: none. NEW: none in the repository. What each proposal would reuse is stated with it.
+
+## The three side by side (estimates)
+
+Fill report received to request leaves, ms. "3 in front" = median of the hedges with three or more other fills in front (15 hedges with both off, 19 with both on; none at 2 a minute).
+
+| | 25 a minute, both off: median / 95% / 3 in front | 25 a minute, both on | 2 a minute, both off: median / 95% | 2 a minute, both on |
+|---|---|---|---|---|
+| As it is | 11.4 / 118 / 186 | 11.3 / 76 / 112 | 10.2 / 58 | 10.4 / 43 |
+| **a.** Records after the send | 8.7 / 115 / 183 | 8.6 / 74 / 109 | 7.8 / 55 | 7.8 / 41 |
+| **b.** No fee read in the lane | 11.4 / 101 / 167 | 11.3 / 57 / 79 | 10.2 / 47 | 10.4 / 32 |
+| **a and b** | 8.7 / 97 / 164 | 8.6 / 55 / 76 | 7.8 / 45 | 7.8 / 29 |
+| **c.** Save off the loop, **at best** | 11.4 / 88 / 139 | 11.3 / 65 / 96 | 10.3 / 38 | 10.3 / 39 |
+
+**The delay cost, both estimates, bps (all trades / 50 SOL or more)**
+
+| | Cost table, 25 a minute, both off | Both on | Cost table, 2 a minute, both off | Both on | Direct move, 25 a minute, both off | Both on |
+|---|---|---|---|---|---|---|
+| As it is | 0.178 / 0.303 | 0.158 / 0.274 | 0.135 / 0.236 | 0.129 / 0.227 | 0.096 / 0.074 | 0.089 / 0.043 |
+| a | 0.157 / 0.267 | 0.137 / 0.237 | 0.113 / 0.197 | 0.107 / 0.188 | 0.089 / 0.074 | 0.072 / 0.043 |
+| b | 0.173 / 0.296 | 0.150 / 0.262 | 0.133 / 0.233 | 0.124 / 0.219 | 0.092 / 0.074 | 0.087 / 0.043 |
+| a and b | 0.152 / 0.259 | 0.128 / 0.224 | 0.111 / 0.194 | 0.101 / 0.179 | 0.085 / 0.074 | 0.070 / 0.043 |
+| c, at best | 0.165 / 0.284 | 0.154 / 0.267 | 0.130 / 0.229 | 0.127 / 0.224 | not worked out | not worked out |
+
+(Row c starts from the measured runs, the others from the lane model. Differences of 0.1 ms between them mean nothing.)
+
+- **The two estimates disagree.** The table says 50 SOL or more costs most and gains most. The direct move of Binance's last trade shows no change for those trades with any option, and its ranges (for example 0.053 to 0.154 for all trades) are wider than every difference here.
+- **By the table, a gains most of the single changes in all four setups**: it shortens every hedge, b and c only those that wait. For all trades the direct move leans the same way, inside its ranges.
+- By the table, 50 SOL or more comes under the owner's 0.20 bps at 2 fills a minute with **a**: narrowly, on 94 and 99 fills. At 25 a minute no option does.
+- The median is inside 20 ms already. The 95% level at 25 fills a minute stays over 50 ms, with 55 as the best estimate.
+
+## a. Records after the send
+
+**Which parts are records**, measured on 478 hedges with part timers:
+
+| Part | Median / 95% / 99% ms | Can it move? |
+|---|---|---|
+| The two cost records (full-book cost, cost estimate) | 1.09 / 1.67 / 2.09 | Yes. Includes the small step of opening the hedge chain, which stays, so slightly too high |
+| The shadow route and the venue state it reads | 0.80 / 1.43 / 2.57 | Yes |
+| Ledger and intent rows to their files | 0.61 / 0.89 / 7.44 | The write to the file, yes. The row in memory, no |
+| **Together** | **2.57 / 3.84 / 9.66** | |
+
+**Two corrections to the list of 14 December:**
+- **"Plan economics" (0.28 ms) can't move as a whole.** It also sets the plan's open quantity, which the risk checks before the send read. Only its profit figures are records.
+- **A ledger row stays where it is in memory.** The circuit breaker counts failed hedges from those rows, in order. Only the write to the file can wait. The function that writes the file also starts the incident capture, which has to stay where it is.
+
+**Can the inputs be kept before the send and the record written after it, in the same message?** Yes.
+- **With the gateway:** the hand-over returns at once and no market message is handled in between, so the books are still the same. To be kept before: the room left in the rate limit, the state of the hedge chain, and the count of earlier results.
+- **Without the gateway (v1_20 today):** the hand-over includes the venue's answer. By then our fill is booked, the position has changed and our own take is out of the book. Both books' levels, the positions and the counts must be copied first. That copy is not timed; it comes off the gain.
+- **Not possible** with `plan_choice: enforce`: the cost record then sets the hedge's price limit and is a decision. With `oms.hedge_lag_cap` the book can change inside the message, so the books must be copied there too. Both are off in every profile.
+- The rows get a later place and number in the ledger. The route records stay chained in the same order. No decision reads either.
+
+**What is lost if the process stops in between:** that hedge's cost record, and the rows not yet written to the files. The order itself is safe: its journal rows are on the disk before the send, and a restart rebuilds money and positions from the journal, not from these files. The route records are kept in memory until the end of the session today, so a stop loses them already.
+
+**The gain:** 2.6 ms at the median, and about the same, 2 to 3 ms, for a fill behind three others. The loop does the same work in total, so nobody behind is taken up sooner. **One more reason for it:** an error inside the cost record stops the hedge today (from the code; not tested). After the send it could not.
+
+**If built:** EXISTS `_hedge_open_chain`, `_shadow_route`, `route_inputs`, `_ledger_row`, `_intent_row`. CHANGE: split each into "keep the inputs" and "write", and write after the hand-over, also when the hand-over raises. NEW: no file or class; one switch. No check, reservation or journal row moves.
+
+## b. The fee read
+
+**Why it is there.** Binance's answer to an order carries no commission and does not say maker or taker (documentation below). So the transport sends the order, reads the account's trades (`/fapi/v1/userTrades`), and only then hands the answer back. The hedge lane is held for both trips.
+
+**What becomes of it, from the code:**
+- **Maker or taker:** used to choose the fee rate. A hedge is an IOC order, which can only be a taker. Since 8 December the order manager derives that by itself (`LIQUIDITY_FROM_IOC`).
+- **The commission and its asset:** stored in the answer's raw text. **Nothing reads them**, except one test. The fee in our books comes from our own fee table.
+- **It can also do harm:** if the read times out or gets a server error, the whole call counts as unanswered, although the order's answer was already here. The hedge then waits for the stream or for a question to the venue (from the code; not tested).
+
+**Does the private stream carry it?**
+
+| Venue | Documentation | Read on 31 December |
+|---|---|---|
+| Binance, `ORDER_TRADE_UPDATE` | Yes: `n` commission, `N` its asset, `t` trade id, `l` last filled, `z` filled in total, `m` maker. Page last changed 30 December 2026 | Official page, opened in a browser |
+| Binance, `TRADE_LITE` | No commission field. Described as faster, with fewer fields | The same page |
+| Binance, answer to a new order | No commission field in the listed answer | Official page |
+| Binance, `userTrades` | `commission`, `commissionAsset`; costs 5 request weight per call | Official page |
+| Bybit, private order topic | `cumFeeDetail`, the order's total fee per currency; `cumExecFee` is deprecated for linear contracts | Official page |
+| OKX | **Not read:** the site did not answer, four tries | |
+
+- **Per trade or in total?** The Binance page lists `n` beside the last fill and does not say. Our code takes it as per trade: assumed, to be confirmed on testnet.
+- To use it, the amounts are added up per trade id, so that a repeated message counts once, and taken only when the trades add up to the filled total. Our parser reads this message today and leaves `n` and `N` out.
+- With fees paid in BNB the asset is not USDT; `normalise_venue_fee` already keeps such a fee apart.
+
+**What the lane gains:** one of its two trips. In the traces the order takes 8.5 ms and the fee read 6.0 ms at the median (6.9 at 2 fills a minute). The venues are simulated, so Binance's real time will differ. A hedge that waits for nobody gains nothing. The 95% level falls by 17 to 19 ms at 25 fills a minute.
+
+**If built, two separate steps:**
+1. **No fee read for IOC orders** in the Binance futures transport. EXISTS `_with_fills`, `LIQUIDITY_FROM_IOC`. CHANGE: one condition, behind a switch. NEW: none. Resting orders and questions keep the read. The fee in the books stays the same; only the note on its source changes.
+2. **The real commission from the stream**, to compare with our fee table. EXISTS `parse_binance`, `normalise_venue_fee`. This adds a check we don't have today, and needs a testnet run to confirm the field.
+
+## c. The save off the loop
+
+**What it takes.** Today the loop writes the journal itself: about 1.5 ms a step, 1.7 ms with both switches on. In the proposal a single writer thread does it:
+
+1. The loop makes the rows **and their text** (0.27 ms, stays on the loop: a plan can change while the writer works), numbers them and gives them to the writer.
+2. The writer writes everything that waits in one step, in order, and reports "on the disk up to number N".
+3. A request is handed over only when N has reached the last row made before it. Requests leave in their order. A cancel would not wait: that is **new**. Today a cancel writes the waiting rows first, and leaves without them only when the write fails or the journal is already down.
+
+**One writer, rows in order:** holds if everything that uses the journal's connection goes through the writer. That includes the financing journal, which shares the connection, the saved stops (kill switch, breaker), and every read, which first waits for the writer to be empty. The database connection belongs to one thread, so it moves there as a whole.
+
+**What the loop may do meanwhile**
+
+| Allowed | Not allowed |
+|---|---|
+| Read market data and fill reports, book fills, make the next decisions and rows | Hand over any order or amend whose rows are not confirmed |
+| Send cancels, and act on a kill switch or breaker stop at once: a failed or late save never holds the stop itself, as today | Send new risk after such a stop |
+| Prepare the next hedge | Take new risk after a failed save: the repair of 18 December, now started by the writer's message |
+
+- **A new state is needed:** an order that is decided, reserved and waiting for its save. A cancel-all must be able to take it back, the reservation has to hold it, and it should be checked against the book again before it leaves. Today decision, save and hand-over can't be interrupted.
+
+**What a stop in between leaves**
+
+| The process stops | On the disk | At the restart |
+|---|---|---|
+| Before the save is done | Neither the fill nor the hedge. The hedge was not sent | As today: the venue is asked about the quote, the fill is found and hedged once |
+| After the save, before the hand-over | The hedge, never sent | As today: the venue is asked and does not know it. This window grows by the way back to the loop |
+| While other messages were handled meanwhile | Their rows are missing too | Nothing of them had left, except cancels. The ledger file can be ahead of the journal, as it can today for a moment, but for longer and by more messages |
+
+**What it would gain.** The hedge itself does not get faster: it waits for its own save either way (1.8 ms at the median) and for two hand-overs between threads. Only those behind it gain. The table's row **c** takes away every save that stood in front of a hedge, so it is an upper limit. Saves are 12% of the loop's busy time at 25 fills a minute, and 4% with `message_one_save`, which already takes most of the save time (F10 did not show that this shortens the hedge delay).
+
+**If built:** EXISTS `ParentPlanStore.together`, `flush`, `_save_held`, `_journal_failed`, and the gateway's way of reporting back to the loop. CHANGE: the store, every hand-over, every read, the financing journal. NEW: a writer and the waiting state, probably a class, which needs the owner's yes. All tests with stops and failed saves would have to run again in both ways.
+
+## Recommendation
+
+1. **a** gains most by cost, and an error in a record can no longer hold a hedge. It is a medium-sized change.
+2. **b, step 1** gains less by cost and more at the 95% level (76 to 57 ms at 25 fills a minute with both F10 switches on). It is one condition, so it can be built first for that reason alone.
+3. **c** not now: the largest change, in the part that protects us at a restart, for less than **a** by cost even at best.
+
+**Suggested: b step 1, then a, each behind its own switch and measured alone.** F15's longer runs show how often hedges wait for each other at a normal rate.
+
+## Not covered
+
+- No run, no code, no tests. Gains don't simply add up, and **c** together with a and b was not estimated.
+- "3 in front" rests on only 15 and 19 hedges.
+- The direct move was not worked out for the runs at 2 fills a minute.
+- The part sizes come from one run with timers and are drawn at random for the others.
+- The time to copy the books for **a** without the gateway.
+- Setups without the gateway: the estimates are all with it, and v1_20 today has none. There the fee read holds the whole loop, not only the lane.
+
+## Added in this order (F16)
+
+- Files, classes, functions, switches, tests in the repository: none.
