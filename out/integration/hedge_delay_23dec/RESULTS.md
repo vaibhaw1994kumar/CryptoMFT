@@ -426,3 +426,162 @@ Many of these are on purpose (the test is about that value). **The rows that are
 
 - Files, classes, functions, switches, tests: none.
 - One line of the F10 section corrected (marked there).
+
+---
+
+# F14. Memory clean-up pauses (29 to 31 December; measured, nothing built)
+
+**Python's memory clean-up stops the whole program, and the pause grows with the session: 0.07 s at the start, 1.7 s after 53 minutes, 4.4 s after 109 minutes (about 1 s of that last figure is our own test's).** One list causes it: every market message is kept in memory until the session ends. A switch that stops this already exists. It cuts the pause after an hour from about 1.6 s to 0.2 s. It is on in v1_21 and v1_22 and **off in v1_20**.
+
+| | |
+|---|---|
+| Core / outer commit | `d4b3807` / `13de3b0` |
+| Profile | the stress test's own set-up, gateway arrangement, both F10 switches off. No profile changed |
+| Host | Tokyo, three runs side by side on separate processor cores, files **in memory** (the disk has no room for two hours) |
+| Recording | the two-hour one, 7,300 s each, 8% of the prints fill a quote: 299 fills in the first run (2.5 a minute) |
+| Runs | **keep**: as every run before. **drop**: the test's own records thrown away. **switch**: drop, plus `operations.paper_events_from_recording` |
+
+**Reuse note.** EXISTS: `LivePaperSession._events_from_recording` (`paper_live.py`), the switch above, and the stress test. CHANGE: none. NEW: none in the repository; the measuring script stays outside it.
+
+## A fault in our own test, found here
+
+**From about 52 minutes on, the test itself disturbs the run.** When a book connection is rebuilt, the test re-reads the recording from its beginning, on the session's own loop. That blocks the loop for 0.35 s at 20 minutes and 1.3 s at 110. Beyond 0.5 s the other venue's book counts as stale, so it reconnects too, and the two take turns.
+
+| | keep | drop | switch |
+|---|---|---|---|
+| Times a book was dropped | 503 | 579 | 807 |
+| of these, caused by the turn before | 479 | 560 | 793 |
+| **right after a clean-up** | **11** | **7** | **5** |
+| after a real silence of Bybit, or a cause not traced | 13 | 12 | 9 |
+
+- The test also keeps the unread messages of every old connection. Late in a run that adds about 1 s to each pause.
+- **What it touches:** the later part of the two-hour runs of F9. "Pauses of 4 to 6 s after two hours" is too high by roughly a quarter, and their hundreds of reconnections are mostly the test's.
+- **What it does not change:** F10's gateway runs of 23 and 45 minutes had 5 to 10 connections per venue, so no such chain. Each reconnection there still blocked the loop, by up to about 0.9 s near 45 minutes. The runs in today's arrangement had more (17 to 20 Binance, 49 to 60 Bybit in 23 minutes); why isn't traced.
+- Real venues send a fresh book and don't re-read anything, so this can't happen in a live session.
+
+## a. The full clean-ups
+
+| Minutes into the run | keep | drop | switch |
+|---|---|---|---|
+| 0 to 5 | 67 to 184 ms | 65 to 156 ms | 67 ms |
+| about 18 | 547 ms | 471 ms | 103 ms |
+| about 35 | 1,080 ms | 969 ms | 153 ms |
+| **about 53** | **1,659 ms** | **1,487 ms** | **196 ms** |
+| about 109 (test's share about 1 s) | 4,438 ms | 4,155 ms (103 min) | 1,173 ms (nearly all the test's) |
+| Objects walked at about 53 minutes | 3.1 million | 2.9 million | 0.11 million |
+| Number, and total, in the first hour | 16, 8.5 s | 15, 7.4 s | 7, 0.9 s |
+
+**Every full clean-up** (minute: length in ms, objects alive afterwards in millions; **\*** = a fill report was waiting; no answer and no hedge ever was):
+- **keep:** 0: 67 (0.06) · 1: 89**\*** (0.12) · 2: 123 (0.19) · 3: 152 (0.26) · 5: 184 (0.32) · 6: 217 (0.39) · 7: 255 (0.49) · 9: 307 (0.60) · 12: 415 (0.74) · 15: 451 (0.91) · 18: 547 (1.12) · 23: 735 (1.38) · 29: 850 (1.69) · 35: 1,080 (2.08) · 43: 1,342 (2.56) · 53: 1,659 (3.15) · 64: 2,161 (3.86) · 77: 2,881 (4.75) · 89: 3,578 (5.83) · 109: 4,438**\*** (7.16)
+- **drop** (fills not recorded): 0: 65 (0.06) · 1: 94 (0.13) · 3: 123 (0.21) · 4: 156 (0.28) · 5: 192 (0.35) · 7: 233 (0.44) · 9: 272 (0.55) · 11: 351 (0.68) · 14: 400 (0.84) · 18: 471 (1.03) · 23: 641 (1.28) · 28: 729 (1.57) · 34: 969 (1.93) · 42: 1,186 (2.38) · 52: 1,487 (2.93) · 63: 1,896 (3.60) · 73: 2,818 (4.44) · 87: 3,615 (5.46) · 103: 4,155 (6.71)
+- **switch** (fills not recorded; from about 65 minutes nearly all the test's): 3: 67 (0.05) · 11: 85 (0.06) · 20: 103 (0.07) · 29: 133 (0.08) · 37: 153 (0.09) · 46: 163 (0.10) · 55: 196 (0.11) · 61: 209 (0.12) · 67: 263 (0.13) · 71: 388 (0.13) · 73: 452 (0.13) · 74: 525 (0.13) · 76: 595 (0.14) · 77: 689 (0.13) · 78: 851 (0.13) · 80: 807 (0.14) · 81: 842 (0.13) · 82: 1,094 (0.14) · 88: 964 (0.15) · 89: 1,226 (0.15) · 94: 1,069 (0.16) · 95: 1,006 (0.16) · 96: 1,001 (0.16) · 99: 1,150 (0.16) · 100: 1,093 (0.16) · 102: 1,172 (0.16) · 104: 1,157 (0.17) · 105: 1,119 (0.17) · 108: 1,213 (0.17) · 109: 1,173 (0.17) · 110: 1,291 (0.17) · 119: 1,276 (0.19)
+
+About 0.44 ms for every 1,000 objects. The clean-ups **found almost nothing to free**: 5,300 to 7,000 objects per run in two hours.
+
+**Was anything waiting?**
+
+| | Pauses over 50 ms | With a fill report waiting | With an answer waiting | With a hedge asked but not sent |
+|---|---|---|---|---|
+| F10's runs | 133 | 16 (19 fills) | 5 | 0 |
+| of these, the two at a realistic rate | 30 | 0 | 0 | 0 |
+| **keep**, two hours | 20 | **2** (2 fills) | 0 | 0 |
+
+- **The one bad case:** a fill at 109 minutes, and its hedge left after 6.07 s. **Our test's fault makes this figure too high:** 2.8 s was the rest of the clean-up (of whose 4.4 s about 1 s is the test's), 1.0 s the session's fixed wait before reconnecting, and **2.2 s the test re-reading its recording**. Without the test's part it would be roughly 3 s. The next largest wait in the run was 142 ms.
+- Of the 15 hedges over 50 ms in this run, this is the only one a clean-up caused. **At a realistic rate the pauses set the worst case, not the 95% level.**
+- The simulated exchanges stand still during a pause too, so live waits may be somewhat worse.
+
+## b. What grows
+
+**Objects by type, every 10 minutes, in thousands (keep / drop):**
+
+| Minute | All | Lists | Price levels | Tuples | Dictionaries | Market messages |
+|---|---|---|---|---|---|---|
+| start | 60 / 60 | 6 / 6 | 4 / 4 | 7 / 7 | 6 / 6 | 0 / 0 |
+| 10 | 636 / 612 | 253 / 253 | 197 / 197 | 70 / 45 | 53 / 53 | 24 / 24 |
+| 20 | 1,202 / 1,142 | 495 / 489 | 389 / 384 | 130 / 83 | 100 / 98 | 47 / 47 |
+| 30 | 1,792 / 1,706 | 750 / 743 | 594 / 588 | 191 / 120 | 145 / 143 | 70 / 70 |
+| 40 | 2,379 / 2,270 | 1,003 / 996 | 795 / 790 | 252 / 159 | 191 / 189 | 93 / 93 |
+| 50 | 2,944 / 2,813 | 1,245 / 1,238 | 989 / 983 | 313 / 196 | 235 / 233 | 117 / 117 |
+| 60 | 3,592 / 3,435 | 1,526 / 1,518 | 1,217 / 1,210 | 378 / 237 | 284 / 282 | 141 / 141 |
+| 70 | 4,274 / 4,223 | 1,831 / 1,891 | 1,477 / 1,544 | 432 / 265 | 324 / 315 | 162 / 159 |
+| 80 | 5,034 / 5,041 | 2,179 / 2,278 | 1,787 / 1,894 | 480 / 293 | 358 / 348 | 180 / 177 |
+| 90 | 5,884 / 5,837 | 2,564 / 2,652 | 2,119 / 2,224 | 540 / 327 | 405 / 386 | 202 / 197 |
+| 100 | 6,565 / 6,498 | 2,859 / 2,949 | 2,358 / 2,463 | 608 / 369 | 457 / 440 | 228 / 222 |
+| 110 | 7,272 / 7,109 | 3,180 / 3,228 | 2,636 / 2,695 | 658 / 405 | 494 / 483 | 247 / 243 |
+| 120 | 7,907 / 7,699 | 3,455 / 3,491 | 2,859 / 2,904 | 719 / 443 | 544 / 535 | 269 / 267 |
+
+Every other type stays below 12,000 objects.
+
+**What holds them:**
+
+| Kept in memory (**keep** run) | After 1 hour | After 2 hours | Objects after 2 hours | Bounded? |
+|---|---|---|---|---|
+| **Market messages** (`paper.events`) | 141,014 | 269,311 | **7,436,000, 94% of all** | only at 2,000,000 messages |
+| The test's own list of messages | 141,002 | 269,060 | 273,000 | test only |
+| Ledger events | 21,911 | 49,612 | 44,400 | no |
+| Route records | 457 | 975 | 19,100 | at 200,000 records |
+| Router's trace and results | 4,136 and 931 | 8,660 and 1,941 | 24,600 | no |
+| Markouts waiting (price after a fill) | 1,708 | 3,850 | 7,700 | **meant to empty after 30 s, never did: see below** |
+| Plans, signals, money ledger postings | 335, 415, 368 | 700, 954, 827 | 16,300 | no |
+| Order journal's copies | 2,086 | 4,436 | 2,000 | the layer's limit is 200,000 |
+| All other tables, named below | up to 1,000 each | up to 2,000 each | about 20,000 | only grew |
+| Timing samples | up to 141,014 | 200,000 | 0: plain numbers, not walked | yes, at 100,000 or 200,000 |
+
+**Every other list or table of the session that only grew:**
+- **Order manager** (`oms`): `_pair_used`, `_chain_of_child`, `dispatch_measurements`, `_residual_event_last`, `hedge_records`, `_close_alloc`, `_hedge_specs`, `_chain_children`, `hedge_chains`, `_plan_of_order`, `_lineage_of`, `_live_seq`, `_pair_seq`, `_carried_places`, `_amend_seq`, `_fee_priced`, `_requery_orders`, `_close_pair_plans`, `_close_released`, `_order_liquidity`, `_chain_seq`, `_chain_first_result`, `risk.reservations`
+- **Router and venue adapters:** `_requests_by_idempotency`, `_last_delivery_ts`, `_risk_reducing_requests`, and per venue `timings`, `_submits`, `requests`
+- **Execution layer:** `_by_signal`, `_live`, `_child_cap`, `_child_intent`, `intent_of_origin`, `_serial`, `intents`, `fills`; its observer's `_by_order`, `_by_chain`, `_closed`, `_first_child`, `_admitted`, `_signal`, `_filled`, `_spec_price`
+- **Ledger:** `_audit` (`id_counts` 49,572, `orders`, `fill_totals`, `fill_ids`), the four cumulative fill and fee tables, `economics._by_key`, `close_pair_ids`
+- **Session:** `_reprice_states`, `_breaker_parents`, `_breaker_chains`, `private_stream._index`, `private_stream.first_fill_seen_ns`, `book_gate.suspension_intervals` (1,491, mostly the test's reconnections), `feed_health.transitions` (stops at 2,000). With the switch on also `_delivered_rows`: plain numbers, not walked
+
+"Only grew" means it never shrank in 13 counts, one every 10 minutes. The limits in the table are read from the code; I did not read every table's code for a limit. Tables of 150 entries or fewer are not listed.
+
+- **Does a long session bound it? In practice, no.** The limit of 2,000,000 messages is reached after about 15 hours. By then the list would hold about 14 GB and a pause would last about 24 s (estimate).
+- **The test's own records are not the cause:** dropping them shortens the pause at 53 minutes by about 10%.
+- **With the switch on,** everything else grows by about 66,000 objects an hour at this fill rate. The pause would pass 0.4 s after about 13 hours (estimate).
+
+**A separate fault, seen here: in a paper session the markouts are never worked out.** v1_20 sets `markout_resolve: exact`, and only the replay carries that out (`session_replay.py`); `paper_live.py` has no such call. All 3,850 were still waiting after two hours. It touches records only, no order. Not repaired.
+
+## c. Why a hedge is held after a long pause
+
+1. The pause is longer than the 500 ms a book may be silent. **Before the test's own fault set in, every clean-up over about 500 ms in the keep and drop runs lost at least one book, and so did two shorter ones (415 and 451 ms).** With the switch on, none did.
+2. The session drops the connection, waits a fixed 1 s, reconnects and asks for a new book. Each book was out for 1.2 to 2.0 s. **That is the pause, the fixed 1 s, and the test's own rebuild (0.35 s or more).** A live session has a real connection and snapshot instead of the rebuild.
+3. A hedge that falls into this time is held. Seen for 18 hedges in ten earlier runs, usually sent after 1.0 to 1.8 s, and once here. The test's rebuild is inside those times too.
+
+| Question | Answer |
+|---|---|
+| Were the messages still in the connection? | **Yes: 4 to 62 of them,** each time |
+| Was the new book needed? | **Not to be correct.** The waiting messages were complete and in order. The session judges silence by the clock before it reads what has arrived |
+| What does `oms.hedge_lag_cap` do? | **Nothing here.** It is in no profile, and it only acts when the book still counts as valid. It can't free a hedge held for a stale book |
+
+Reading the waiting messages first would avoid the 1 to 2 s. That changes when a book counts as stale, so it is a separate decision and not part of this order.
+
+## d. Proposals (none built)
+
+| | What it would do | Memory | What can go wrong |
+|---|---|---|---|
+| **1. Stop keeping the messages** | **Pause at 53 minutes 1.6 s to 0.2 s; first hour's total 8.5 s to 0.9 s.** No book lost to a clean-up in the first hour | at two hours 2.9 GB to 1.0 GB | Needs the recorder's files. If recording fails, the end-of-session files miss those messages, and the session counts them. At the end everything is read back: **the peak was the same 3.4 GB**, and pauses of up to 3.4 s came then, after trading had stopped |
+| 2. Set the start-up objects aside | 20 to 30 ms per pause, the same at any time | none | The end of the session already uses the same mechanism and would undo it |
+| **3. A full clean-up only when nothing waits** | Removes the remaining 0.1 to 0.2 s from the path of a hedge | slightly more: only 5,000 to 7,000 objects in two hours needed it | A session that is never idle must still clean up at a limit. A fill can arrive just after it starts. **Without proposal 1 it only delays a pause of several seconds** |
+| 4. Fewer short-lived objects on the fill path | about 0.2 ms per hedge on average, 2.8 ms at most | none | Many small changes in the most delicate code, for almost nothing |
+
+**Recommendation: 1, then 3. Not 2 or 4.**
+- Proposal 1 needs no code. In v1_20 it needs the owner's exception and a new pin.
+- For sessions of more than about half a day, the ledger events and route records would also have to leave memory. That is later work.
+
+## Before F15 can run
+
+| Obstacle | What it needs |
+|---|---|
+| **The test's fault above** would spoil everything after 52 minutes | A small repair in `scripts/stress_feed.py` (test code only): prepare the recorded books before the start, and let go of old connections |
+| **Disk:** a two-hour run needs about 2.9 GB and stops below 2 GB free; 4.1 GB is free | About 1.5 GB more on Tokyo, for one run at a time |
+
+## Not covered
+
+- One run per arrangement, on one recording. The runs shared the machine, and their files were in memory, so their hedge times are not a disk result.
+- The switch's pauses after about 60 minutes can't be read directly, because the test's share hides them.
+- No live venue. No tests, identity run or gate: no code changed.
+
+## Added in this order (F14)
+
+- Files, classes, functions, switches, tests in the repository: none.
