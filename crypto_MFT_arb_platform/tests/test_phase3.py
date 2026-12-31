@@ -1577,6 +1577,53 @@ class ConcurrencyC1(unittest.TestCase):
         self.assertFalse(run(extra=("ghost",))["pass"])                                               # an order at the exchange that the platform does not know
         self.assertFalse(run(checkpoints=[])["pass"])                                                 # nothing compared is not a pass
 
+    def _recorded_books(self):
+        """Ten minutes of made-up frames, one a second on each venue, with a level that comes and goes and a control frame: enough to fold."""
+        rows = {"BINANCE": [], "BYBIT": []}
+        for i in range(1, 601):
+            side = {"b": [[str(100 - i % 7), str(i % 5)]], "a": [[str(101 + i % 7), str(i % 3)]], "u": i}
+            rows["BINANCE"].append((i * 1_000_000_000, json.dumps({"U": i, **side})))
+            rows["BYBIT"].append((i * 1_000_000_000, json.dumps({"op": "pong"} if i % 50 == 0 else {"type": "delta", "data": side})))
+        start = {"b": {"90": "1"}, "a": {"110": "1"}, "u": 0}
+        return {"books": {"BINANCE": {**start, "last": "before"}, "BYBIT": dict(start)}, "streams": {(v, "book"): r for v, r in rows.items()}}
+
+    def test_a_rebuilt_book_is_the_same_from_a_prepared_mark_and_reads_at_most_a_minute(self):
+        """F15 (owner 31 Dec): a reconnection of the stress test folded the recording from its beginning, on the session's own loop."""
+        import copy
+        import unittest.mock as mock
+        sf, window, second = self._harness(), self._recorded_books(), 1_000_000_000
+        untouched = copy.deepcopy(window)
+        for venue in ("BINANCE", "BYBIT"):
+            marks = sf.book_marks(window, venue)
+            self.assertEqual(len(marks), 11)                                    # 0 to 10 minutes
+            for at in (0, 1, second, 59 * second, 60 * second, 60 * second + 1, 121 * second, 333 * second + 5, 599 * second, 600 * second, 9_999 * second):
+                self.assertEqual(sf.book_at(window, venue, at, marks), sf.book_at(window, venue, at), (venue, at))
+            book, first = sf.book_at(window, venue, 333 * second, marks)
+            self.assertEqual((first, book["u"]), (333, 333))                    # the next frame to hand over is the first one after that time
+            self.assertEqual(sf.book_at(window, venue, 9_999 * second, marks)[1], 600)          # at the end nothing is handed over twice
+            with mock.patch.object(sf.json, "loads", side_effect=json.loads) as reads:
+                sf.book_at(window, venue, 599 * second, marks)
+            self.assertLessEqual(reads.call_count, 60)
+            book["b"]["1"] = "1"                                                # a caller's book is its own: the mark is not changed
+            self.assertEqual(sf.book_at(window, venue, 333 * second, marks), sf.book_at(window, venue, 333 * second))
+        self.assertEqual(window, untouched)
+
+    def test_an_old_connection_keeps_only_what_it_handed_over_and_the_checks_read_the_same(self):
+        """F15: every old connection kept the rest of its stream until the end of the run."""
+        import asyncio
+        sf, ms = self._harness(), 1_000_000
+        texts, times = [f"f{i}" for i in range(6)], [i * ms for i in range(1, 7)]
+        sock = sf.PacedSocket(["snapshot"] + texts, 0.0, [0], [], prefix=1, times=list(times))
+
+        async def take(n):
+            return [await sock.recv() for _ in range(n)]
+        self.assertEqual(asyncio.run(take(4)), ["snapshot", "f0", "f1", "f2"])
+        sock.let_go()
+        self.assertEqual((sock.frames, sock.times, sock.i), (["snapshot", "f0", "f1", "f2"], times[:3], 4))
+        fresh = sf.PacedSocket(["snapshot"] + texts, 0.0, [0], [], prefix=1, times=list(times))
+        fresh.let_go()                                                          # replaced before it handed anything over
+        self.assertEqual((fresh.frames, fresh.times), ([], []))
+
     def test_prints_mode_fills_a_quote_only_when_a_recorded_print_goes_through_it(self):
         import time
         from crypto_stat_arb.testnet import BybitV5LinearTestnetTransport

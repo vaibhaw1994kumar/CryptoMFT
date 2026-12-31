@@ -235,6 +235,12 @@ class PacedSocket:
         self.handed.append(handed_ts)
         return frame
 
+    def let_go(self) -> None:
+        """A replaced connection keeps only what it handed over (the checks at the end of a burst read that); the rest of its stream belongs to the next one."""
+        del self.frames[self.i:]
+        if self.times is not None:
+            del self.times[max(0, self.i - self.prefix):]
+
 
 class BybitSocket:
     """Bybit serves the book and the ticker streams on one URL: the connection is the book's only if it subscribes to an orderbook topic. `make_book(k0)` builds the paced socket then, at the schedule's current position."""
@@ -647,6 +653,32 @@ def recorded_window(capture: Path, start_s: float, seconds: float) -> dict:
     raise SystemExit("the recording ends before the window does")
 
 
+MARK_NS = 60_000_000_000                                                   # one prepared book a minute: a reconnection folds at most a minute of frames
+
+
+def book_at(window: dict, venue: str, offset: int, marks=()) -> tuple[dict, int]:
+    """The recorded book at `offset` ns into the window and the index of the first frame after it, folded from the nearest of the `marks` (without them: from the window's start)."""
+    rows = window["streams"][(venue, "book")]
+    book, k = marks[min(offset // MARK_NS, len(marks) - 1)] if marks else (window["books"][venue], 0)
+    book = {"b": dict(book["b"]), "a": dict(book["a"]), "u": book["u"], "last": book.get("last")}
+    while offset and k < len(rows) and rows[k][0] <= offset:
+        msg = json.loads(rows[k][1])
+        data = msg.get("data") if venue == "BYBIT" else msg
+        if data and "b" in data:                                           # else a control frame (subscription answer, pong)
+            _fold(book["b"], data["b"]), _fold(book["a"], data["a"])
+            book["u"], book["last"] = data["u"], rows[k][1]
+        k += 1
+    return book, k
+
+
+def book_marks(window: dict, venue: str) -> list[tuple[dict, int]]:
+    """F15 (31 Dec): the recorded books of a window, one a minute, prepared before the session starts. Folding from the beginning at a reconnection blocked the session's loop for over a second late in a long run."""
+    marks: list[tuple[dict, int]] = []
+    for at in range(0, window["streams"][(venue, "book")][-1][0] + 1, MARK_NS):
+        marks.append(book_at(window, venue, at, marks))
+    return marks
+
+
 # The stand-in's own rule for a quote with --burst-fills prints (filled in full by the first recorded print at or through its price), as settings of the simulator: for the REPLAY half of C5 only (owner
 # 14 Dec), so both halves fill by one rule and the check compares times, not fill models. Nothing ahead in the queue, no fill from the book alone, any print that reaches the price fills in full. Given
 # with --set on a run; in no profile, and never for a profit figure: the number of fills is an upper bound.
@@ -884,6 +916,8 @@ async def burst_run(capture: Path, start_s: float, seconds: float, *, profile: s
     from new_backtest.session_replay import SessionReplay, live_paper_setup
 
     window = recorded_window(capture, start_s, seconds)
+    marks = {v: book_marks(window, v) for v in window["books"]}            # before the session and its clock: on a two-hour window this takes seconds
+    columns = {key: ([x for _, x in stream], [at for at, _ in stream]) for key, stream in window["streams"].items()}        # split once: a new connection copies two plain lists
     doc = apply_overrides(load_profile(profile), list(overrides), "concurrency_12dec")
     day = time.strftime("%Y-%m-%d", time.gmtime(window["t0_ns"] / 1e9))
     bt_cfg = apply_profile(doc, pair="SOLUSDT", start_date=day, end_date=day, data_root="", output_dir="")
@@ -915,34 +949,21 @@ async def burst_run(capture: Path, start_s: float, seconds: float, *, profile: s
         def position() -> int:
             return max(0, time.perf_counter_ns() - t0[0])
 
-        def book_at(venue: str, offset: int) -> tuple[dict, int]:
-            """The recorded book at `offset` into the window and the index of the first frame after it."""
-            book = {"b": dict(window["books"][venue]["b"]), "a": dict(window["books"][venue]["a"]), "u": window["books"][venue]["u"], "last": window["books"][venue].get("last")}
-            k = 0
-            for k, (at, text) in enumerate(window["streams"][(venue, "book")]):
-                if at > offset or offset == 0:
-                    break
-                msg = json.loads(text)
-                data = msg.get("data") if venue == "BYBIT" else msg
-                if not data or "b" not in data:
-                    continue                                                     # a control frame (subscription answer, pong)
-                _fold(book["b"], data["b"]), _fold(book["a"], data["a"])
-                book["u"], book["last"] = data["u"], text
-            return book, k
-
         snapshots: dict[str, dict] = {}
         done = {"BINANCE": 0, "BYBIT": 0}
 
         def paced(venue: str, kind: str, prefix: list[str], first: int) -> PacedSocket:
-            rows = window["streams"].get((venue, kind), [])[first:]
-            sock = PacedSocket(prefix + [x for _, x in rows], 0.0, t0, [], prefix=len(prefix), times=[at for at, _ in rows])
+            texts, times = columns.get((venue, kind), ([], []))
+            if (venue, kind) in sockets:
+                sockets[(venue, kind)][-1].let_go()
+            sock = PacedSocket(prefix + texts[first:], 0.0, t0, [], prefix=len(prefix), times=times[first:])
             if kind == "book":
                 done[venue] = 0                                                  # frames processed from THIS connection
             sockets.setdefault((venue, kind), []).append(sock)
             return sock
 
         def build_book(venue: str) -> PacedSocket:
-            book, first = book_at(venue, position() if (venue, "book") in sockets else 0)
+            book, first = book_at(window, venue, position() if (venue, "book") in sockets else 0, marks[venue])
             if venue == "BINANCE":
                 snapshots[venue] = book
                 return paced(venue, "book", [book["last"]], first)                  # the last recorded update before the snapshot: the venue's own continuity rule needs it
@@ -951,8 +972,8 @@ async def burst_run(capture: Path, start_s: float, seconds: float, *, profile: s
             return paced(venue, "book", [json.dumps(snap)], first)
 
         def build(venue: str, kind: str, prefix=()) -> PacedSocket:
-            rows, at = window["streams"].get((venue, kind), []), position() if (venue, kind) in sockets else 0
-            return paced(venue, kind, list(prefix), bisect.bisect_left([x for x, _ in rows], at))
+            at = position() if (venue, kind) in sockets else 0
+            return paced(venue, kind, list(prefix), bisect.bisect_left(columns.get((venue, kind), ([], []))[1], at))
 
         async def http_getter(url, timeout):
             await asyncio.sleep(0.01)
@@ -995,7 +1016,7 @@ async def burst_run(capture: Path, start_s: float, seconds: float, *, profile: s
                 return real_frame(venue, *a, **k)
             finally:
                 done[venue] += 1
-                finished.append((venue, sockets[(venue, "book")][-1], time.perf_counter_ns()))
+                finished.append((venue, len(sockets[(venue, "book")]) - 1, time.perf_counter_ns()))        # the connection by its number: plain values, which a memory clean-up does not walk
                 book = paper.service.books[venue]
                 sock = sockets[(venue, "book")][-1]
                 if done[venue] % 250 == 0 and book.state.value == "VALID":      # burst_checks: the platform's book after exactly this many frames of this connection
@@ -1068,7 +1089,7 @@ async def burst_run(capture: Path, start_s: float, seconds: float, *, profile: s
                                        for name, x in (("a frame of the same book waits", [d for d, same, _ in decisions if same]), ("a frame of any book waits", [d for d, _, anyb in decisions if anyb]))}}
         report["arrival"] = {"book": {v: dict(x) for v, x in paper.service.arrival_stats.items()}, "trade": {v: dict(x) for v, x in paper.service.trade_arrival_stats.items()}}
         report["hedge_lag_cap"] = summary.get("hedge_lag_cap")
-        report["own_lag"] = own_lag_table(paper, venues[plan["venue"]].orders, venues[plan["venue"]].fills, lags, flags, [(sock, at) for v, sock, at in finished if v == hedge], t0[0], hedge)
+        report["own_lag"] = own_lag_table(paper, venues[plan["venue"]].orders, venues[plan["venue"]].fills, lags, flags, [(sockets[(v, "book")][n], at) for v, n, at in finished if v == hedge], t0[0], hedge)
         report["quote_withdrawals"] = dict(Counter(str(e.get("reason")) for e in paper.session.ledger.events if e["event_type"] in ("QUOTE_WITHDRAWN", "QUOTE_URGENT_CANCEL")))
         report["cpu_share_of_one_core"] = round(((cpu1.ru_utime - cpu0.ru_utime) + (cpu1.ru_stime - cpu0.ru_stime)) / ((time.perf_counter_ns() - wall_start) / 1e9), 3)
         report["run"] = {"profile": profile, "overrides": list(overrides), "seed": seed, "capture": str(capture), "start_s": start_s, "seconds": seconds, "in_flight_share": in_flight_share,

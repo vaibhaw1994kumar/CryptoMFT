@@ -585,3 +585,60 @@ Reading the waiting messages first would avoid the 1 to 2 s. That changes when a
 ## Added in this order (F14)
 
 - Files, classes, functions, switches, tests in the repository: none.
+
+---
+
+# F15, preparation. The stress test repaired (31 December; test code only)
+
+**Reuse note (written before the code).**
+- **EXISTS:** `burst_run` in `scripts/stress_feed.py`: its inner `book_at` (folds the recording from its beginning at every reconnection) and `paced` (copies the rest of the stream for every connection); `_fold`; `recorded_window`. Searched `scripts/`, `tests/` and `src/` for `book_at`, `PacedSocket`, `burst_run`: no other user of them.
+- **CHANGE:** `book_at` starts from the nearest book prepared before the run, not from the beginning. `paced` cuts a connection's lists down to what it handed over, once the next connection of that stream opens. The test's list of finished frames holds the connection's number, not the connection.
+- **NEW:** one function, `book_marks`, in the same file: the recorded books, one a minute, prepared before the start. Nothing existing keeps a book at more than one time. `book_at` moves out of `burst_run`, so that it can be tested. No new file, class or switch; nothing in `src/` changes.
+- Added while writing the tests: `PacedSocket.let_go`, a method on the existing class, which does the cutting down.
+
+**The stress test no longer disturbs a long run through its reconnections. Rebuilding a book takes 3 to 8 ms at any point of the recording; before, it took longer the later it came (0.15 s at 22 minutes on the Mac, 1.3 s at 110 on Tokyo).**
+
+| | |
+|---|---|
+| Core / outer commit | `d4b3807` / `a750d22` plus this change |
+| Profile, switches | v1_20 with F14's trading settings and gateway arrangement, both F10 switches off. No profile changed |
+| Host, recording | Mac, `run2` (8 November), 22 minutes for the books, 110 s for the two runs |
+| Fill rate | every print through a quote fills it: 66 and 64 fills in 110 s. Mechanics only, not a hedge-time result |
+
+| Check | Before | After |
+|---|---|---|
+| Same book and same next message, at 30 times on each venue | | **60 of 60** |
+| Time to rebuild a book, Binance / Bybit, longest of the 30 | 128 / 152 ms | **7.7 / 8.1 ms** |
+| Four forced cuts of both book connections: connections | 5 / 5 | 5 / 5 |
+| Books right at the check points | 17 of 17 | 17 of 17 |
+| Fills hedged exactly | 64 of 64 | 66 of 66 |
+| Messages the test still holds for its connections | 51,045 | 22,795 |
+
+- **Preparing** the books takes about 0.3 s for 22 minutes, before the session starts. It holds one book a minute.
+- **One more difference:** at the very end of a recording the old code handed the last message over a second time. The new code doesn't.
+- **Tests:** two new ones, both failed on the old code. `tests/test_phase3.py` passes in full.
+
+**Tokyo disk, 31 December (owner: "Go for Tokyo disk clean up").** 17 unpacked `code/` folders in old run folders deleted, each compared with the `code.tgz` beside it just before: same files, none extra. The archives, results and recordings stay. Free space 4.1 to **5.6 GB**; a two-hour run needs about 2.9 GB and stops below 2.
+
+**Not covered:** no two-hour run with the repaired test yet, so its remaining share of the clean-up pauses isn't measured. F15's first run shows it. No identity run, G1 or G3: nothing in `src/` changed.
+
+## Added in this order (F15, preparation)
+
+- **Functions:** `book_marks` (books prepared before the start) and `PacedSocket.let_go` (a replaced connection keeps only what it handed over). `book_at` moved out of `burst_run`.
+- **Tests:** `test_a_rebuilt_book_is_the_same_from_a_prepared_mark_and_reads_at_most_a_minute`, `test_an_old_connection_keeps_only_what_it_handed_over_and_the_checks_read_the_same`.
+- **Files, classes, switches:** none.
+
+---
+
+# F15. Longer runs at a realistic fill rate (started 31 December; RUNNING, no results yet)
+
+**Reuse note.** EXISTS: the repaired stress test; F10's outside timers and tables (`f10.py`, `show.py`, `ci.py`, outside the repository). CHANGE: none. NEW: none in the repository.
+
+| | |
+|---|---|
+| Core / outer commit | `d4b3807` / `a750d22` plus the repaired stress test (uncommitted) |
+| Profile | v1_20 with F10's trading settings and gateway arrangement, 8% of the prints through a quote fill it. No profile changed |
+| Host | Tokyo, files on the real disk, a separate copy of the code, one run at a time |
+| Day A | 2 December, 19:32 to 21:34 UTC: the two-hour recording (491,000 messages in the window, estimate) |
+| Day B | **Not chosen yet.** 3 December, 00:00 to 02:01 UTC was cut and tried, and is not usable: the recorder itself stalled there (the fault fixed on 4 December), and both venues fell silent together 254 times, for 0.5 to 0.9 s. Day A has no such silence. The 08:21 stretch of that day is twice as busy and would not fit the disk. Two other recordings on Tokyo are checked after day A, so that the reading doesn't disturb the timed runs |
+| Runs, in this order | A with both F10 switches off; A with `oms.hedge_lane_early`; then the same two on B, if a usable day exists |
