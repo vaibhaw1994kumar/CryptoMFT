@@ -1110,6 +1110,7 @@ class BinanceFuturesTestnetTransport(BinanceSpotTestnetTransport):
     """Binance USDⓈ-M futures testnet (one-way position mode only)."""
 
     ORDER_PATH = "/fapi/v1/order"
+    skip_ioc_fee_read = False       # 31 Dec (order F16b, step 1): operations.skip_ioc_fee_read, OFF (set by build_testnet_adapters)
 
     def __init__(self, *, base_url: str = BINANCE_FUTURES_TESTNET_URL, **kwargs: Any) -> None:
         super().__init__(base_url=base_url, **kwargs)
@@ -1181,6 +1182,8 @@ class BinanceFuturesTestnetTransport(BinanceSpotTestnetTransport):
         if status != 200:
             return ({"event_type": "REJECTED",
                      "reason": f"binance {payload.get('code')}: {payload.get('msg')}"},)
+        if self.skip_ioc_fee_read and request["time_in_force"] == "IOC" and not request.get("post_only"):
+            return self._events(payload, submit=True)        # no second request: an IOC can only be a taker (the OMS says so itself, LIQUIDITY_FROM_IOC) and nothing reads the commission
         return self._with_fills(payload, symbol, key, secret, submit=True)
 
     def amend(self, request, symbol, key, secret):
@@ -2078,6 +2081,7 @@ def build_testnet_adapters(
     okx_account_tiers: bool = False,
     fee_normaliser: bool = False,
     stp_by_purpose: dict | None = None,
+    skip_ioc_fee_read: bool = False,
 ) -> dict[str, TestnetVenueAdapter]:
     """One credentialed testnet adapter per venue (fails closed on gaps).
 
@@ -2085,6 +2089,8 @@ def build_testnet_adapters(
     from the instruments' product types with ``markets_for``. A futures
     account is verified (one-way mode; Bybit margin mode) before any order.
     """
+    if not isinstance(skip_ioc_fee_read, bool):
+        raise ValueError(f"operations.skip_ioc_fee_read must be true or false, got {skip_ioc_fee_read!r}")
     adapters = {}
     for venue, credential_id in sorted(credential_ids.items()):
         market = (markets or {}).get(venue, "spot")
@@ -2102,6 +2108,8 @@ def build_testnet_adapters(
                 kwargs["account_tiers_in_rules"] = True                   # owner 3 Dec (coordinator decision 2, OFF)
         transport = transport_cls(**kwargs)
         transport.fee_normaliser = bool(fee_normaliser)               # close-out order (owner 3 Dec): operations.fee_normaliser, OFF
+        if transport_cls is BinanceFuturesTestnetTransport:
+            transport.skip_ioc_fee_read = skip_ioc_fee_read             # 31 Dec: OFF
         if stp_by_purpose is not None:
             transport.stp_by_purpose = dict(stp_by_purpose)            # SOR part 5: sor.stp, OFF when absent
         credentialed = CredentialedTestnetTransport(broker, credential_id, venue, transport)
@@ -2276,4 +2284,5 @@ def environment_testnet_adapters(cfg, run_dir, *, environ: dict[str, str] | None
                                   verify_accounts=verify_accounts, **testnet_adapter_options(venues, symbols, margin_mode, http=http,
                                                                                                    okx_account_tiers=bool((getattr(cfg, "operations", {}) or {}).get("okx_account_tiers"))),
                                   fee_normaliser=bool((getattr(cfg, "operations", {}) or {}).get("fee_normaliser")),
+                                  skip_ioc_fee_read=(getattr(cfg, "operations", {}) or {}).get("skip_ioc_fee_read", False),
                                   stp_by_purpose=(None if "stp" not in (getattr(cfg, "sor", None) or {}) else dict(cfg.sor["stp"] or {})))       # SOR part 5 (OFF when absent)     # step 6: without OKX exactly today's margin_modes
