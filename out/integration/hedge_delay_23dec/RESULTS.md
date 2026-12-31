@@ -630,7 +630,9 @@ Reading the waiting messages first would avoid the 1 to 2 s. That changes when a
 
 ---
 
-# F15. Longer runs at a realistic fill rate (31 December; day A done, day B RUNNING)
+# F15. Longer runs at a realistic fill rate (31 December 2026)
+
+**At 3 to 4 fills a minute on Tokyo the median hedge leaves in 11 ms, within the 20 ms check. "95% within 50 ms" is NOT DECIDED over both days: 60 ms with the switches off (560 fills, range 49 to 67) and 47 ms with `oms.hedge_lane_early` (531 fills, range 36 to 57). On day A alone, with the switches off, it is NOT MET.**
 
 **Reuse note.** EXISTS: the repaired stress test; F10's outside timers and tables (`f10.py`, `show.py`, `ci.py`, outside the repository). CHANGE: none. NEW: none in the repository.
 
@@ -686,7 +688,54 @@ They get rarer and longer. Together they take 0.27% of the time and hit 2 of the
 
 **Verdict, day A: the median is within 20 ms. "95% within 50 ms" is NOT MET with the switches off (353 fills; the whole range is above 50 ms) and NOT DECIDED with `oms.hedge_lane_early` (333 fills; the range runs from 39 to 87 ms).**
 
-**Limits.** Simulated venues: no order left the host. One run per cell. The runs share the market but not the fills (131 hedges fall at the same moment). In the first four minutes of the first run I read recording files on the same host. F16b step 1 and F16a are not in these runs.
+## Day B: 50 minutes, 3 December, about twice as busy
+
+Every hedge sent once and exact, every check passed, our books the same as the venue's.
+
+| | Both switches off | `oms.hedge_lane_early` on |
+|---|---|---|
+| Fills, all hedged | 207 (4.1 a minute) | 198 (4.0 a minute) |
+| Median | 11.6 ms | 11.5 ms |
+| 95% level (range) | 49.4 ms (31 to 78) | 32.3 ms (27 to 57) |
+| 99% level / largest | 118 / 153 ms | 153 / 167 ms |
+| Over 50 ms (range) | 10 = 4.8% (2.3 to 8.7%) | 4 = 2.0% (0.6 to 5.1%) |
+| Cost table, all / 50 SOL or more | 0.144 / 0.252 bps | 0.141 / 0.247 bps |
+| Direct move, all (range) | 0.241 bps (0.144 to 0.341) | 0.148 bps (0.062 to 0.225) |
+| Direct move, 50 SOL or more (range) | 0.210 bps (0.074 to 0.344), 91 fills | 0.174 bps (0.079 to 0.273), 76 fills |
+
+- **Slowest 5%, by largest wait** (11 and 10 hedges). Off: 9 waited for another hedge, 2 were found by asking the venue. On: 4 waited for another hedge, 4 for the loop, 2 for a clean-up pause.
+- Fills on their own (181 and 171): 95% level 26 ms in both.
+- **Clean-ups over 50 ms, by quarter** (number, longest). Off: 14, 0.86 s · 3, 1.51 s · 2, 2.26 s · 1, 2.82 s. On: 14, 0.86 s · 3, 1.52 s · 2, 2.23 s · 1, 2.71 s. The pause reaches 2.8 s in 50 minutes here, against two hours on day A: **it grows with the number of messages, not with time.** Together 0.52% of the time; they hit 2 of 405 hedges, by 138 ms.
+- A book was dropped 20 and 21 times.
+
+## Both days together
+
+| | Both switches off | `oms.hedge_lane_early` on |
+|---|---|---|
+| Fills | 560 | 531 |
+| Median | 11.4 ms | 11.1 ms |
+| 95% level (range) | 60.0 ms (49.4 to 67.2) | 47.4 ms (36.0 to 57.0) |
+| Over 50 ms (range) | 40 = 7.1% (4.7 to 9.7%) | 23 = 4.3% (2.1 to 6.8%) |
+| 99% level / largest | 119 / 207 ms | 132 / 1,637 ms |
+| Cost table, all / 50 SOL or more | 0.149 / 0.260 bps | 0.144 / 0.252 bps |
+
+**Paired by market minute, `oms.hedge_lane_early` changes** the 95% level by -25 to +0.2 ms, the share over 50 ms by -5.9 to +0.3 points and the cost by -0.014 to +0.003 bps. All three point the right way and all three still contain zero: a gain is likely, not shown.
+
+**Verdict**
+
+| 95% within 50 ms | Day A | Day B | Together |
+|---|---|---|---|
+| Both switches off | **NOT MET** (353 fills) | NOT DECIDED (207) | **NOT DECIDED**, more likely not met (560) |
+| `oms.hedge_lane_early` | NOT DECIDED (333) | NOT DECIDED (198) | **NOT DECIDED**, more likely met (531) |
+
+- The median is within 20 ms in every run.
+- **By cost, the owner's rule (0.20 bps):** by the table, kept for all trades and not for 50 SOL or more, on both days. **The two estimates disagree, and not in the same direction:** the direct move is below the table on day A. On day B it is above it for all trades with the switches off (0.24 against 0.14) and below it for 50 SOL or more.
+- **What would shorten the tail:** hedges waiting for each other are still the largest part of it. F16b step 1 (no fee read) shortens that wait; its timed run on Tokyo is queued.
+
+**Limits.** Simulated venues: no order left the host. One run per cell. The runs of a day share the market but not the fills (131 hedges of day A fall at the same moment). Day B is 50 minutes, not two hours, and at 4 fills a minute, not 2. In the first four minutes of the first run I read recording files on the same host. F16b step 1 and F16a are not in these runs.
+
+## Added in this order (F15)
+- Files, classes, functions, switches, tests in the repository: none.
 
 ---
 
