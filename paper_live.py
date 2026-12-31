@@ -23,6 +23,7 @@ from __future__ import annotations
 
 from array import array
 import asyncio
+from collections import deque
 from contextlib import suppress
 import hashlib
 from dataclasses import asdict, replace as _dc_replace
@@ -417,10 +418,12 @@ class LivePaperSession:
         self._journal_counts = {"ledger_events": 0, "intent_records": 0}
         self.journal_max_lag_ns = 0
         self._ledger_stream = self._intent_stream = None
+        self._waiting_rows: deque[tuple[str, dict[str, Any]]] = deque()      # empty but for a moment, or while a report with a fill is handled (_hold_rows)
+        self._rows_held = False
         self.journal_stream = enabled
         incidents = getattr(self.service, "incidents", None)
         if incidents is not None:                             # W2b: a ledger event can raise an incident, and the window's journal rows are cut with the recording
-            incidents.extra_flush = self._timestamps.flush
+            incidents.extra_flush = self._flush_for_incident
             incidents.extra_files = lambda: {name: self.output_dir / name for name in ("paper_timestamps.jsonl", "ledger_stream.jsonl", "session_intent_journal.jsonl")}
             if incidents.policy.get("risk_state"):            # user 7 Dec (incident_capture.risk_state, OFF by default): the ring also keeps the session's risk state at each mark and trigger
                 incidents.risk_state = self.session.incident_risk_state
@@ -435,27 +438,51 @@ class LivePaperSession:
         if self.session.intent_observer is not None:
             self._intent_stream = (self.output_dir / "session_intent_journal.jsonl").open("w", encoding="utf-8")
             self.session.intent_observer.layer.journal.sink = self._intent_row
+        if self.session.oms.residual_policy.hedge_records_after_send:
+            self.session.oms.hold_rows = self._hold_rows
         self._write_journal_manifest(sealed=False)
 
     def _ledger_row(self, row: dict[str, Any]) -> None:
-        self._ledger_stream.write(json.dumps(row, sort_keys=True, default=json_default) + "\n")
-        self._ledger_stream.flush()
-        self._journal_counts["ledger_events"] += 1
+        self._row_to_file("ledger_events", row)
         if self.service.incidents is not None:
             self.service.incidents.on_ledger_event(row)
-        ts = row.get("ts_ns")
-        if isinstance(ts, int) and ts > 10 ** 18:                 # a wall-clock stamp: how long after the event the row reached the file
-            self.journal_max_lag_ns = max(self.journal_max_lag_ns, self.clock_ns() - ts)
         self._journal_sync()
 
     def _intent_row(self, row: dict[str, Any]) -> None:
-        self._intent_stream.write(json.dumps(row, sort_keys=True, default=str) + "\n")
-        self._intent_stream.flush()
-        self._journal_counts["intent_records"] += 1
+        self._row_to_file("intent_records", row)
         self._journal_sync()
 
+    def _row_to_file(self, kind: str, row: dict[str, Any]) -> None:
+        self._waiting_rows.append((kind, row))
+        if not self._rows_held:
+            self._write_waiting_rows()
+
+    def _write_waiting_rows(self) -> None:
+        """Append and flush, row by row, in the order they were made. More than one only after a hold (31 Dec, oms.hedge_records_after_send)."""
+        while self._waiting_rows:
+            kind, row = self._waiting_rows.popleft()
+            stream, plain = (self._ledger_stream, json_default) if kind == "ledger_events" else (self._intent_stream, str)
+            stream.write(json.dumps(row, sort_keys=True, default=plain) + "\n")
+            stream.flush()
+            self._journal_counts[kind] += 1
+            ts = row.get("ts_ns") if kind == "ledger_events" else None
+            if isinstance(ts, int) and ts > 10 ** 18:             # a wall-clock stamp: how long after the event the row reached the file
+                self.journal_max_lag_ns = max(self.journal_max_lag_ns, self.clock_ns() - ts)
+
+    def _hold_rows(self, on: bool) -> None:
+        """31 Dec (oms.hedge_records_after_send, OFF): the order manager's hook. True = a report with a fill begins: its rows wait, so that the hedge leaves first; False = it is done: they are written."""
+        self._rows_held = on
+        if not on:
+            self._write_waiting_rows()
+            self._journal_sync()
+
+    def _flush_for_incident(self) -> None:
+        """What an incident's mark cuts must be in the files: also rows that wait."""
+        self._write_waiting_rows()
+        self._timestamps.flush()
+
     def _journal_sync(self) -> None:
-        if not self.settings.durable:
+        if not self.settings.durable or self._rows_held:
             return
         now = time.monotonic_ns()
         if now - self._journal_fsync_mono_ns < self._journal_interval_ns:
@@ -926,7 +953,8 @@ class LivePaperSession:
         self.session.finalize_funding()
         self._timestamps.close()
         if self.journal_stream:
-            self.session.ledger.event_sink = None
+            self.session.ledger.event_sink = self.session.oms.hold_rows = None
+            self._write_waiting_rows()                            # only what a failed write left behind
             for handle in (self._ledger_stream, self._intent_stream):
                 if handle is not None:
                     handle.close()

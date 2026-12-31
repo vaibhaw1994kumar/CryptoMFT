@@ -19,6 +19,7 @@ from __future__ import annotations
 from collections import Counter
 from contextlib import contextmanager
 from decimal import Decimal
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Callable, NamedTuple
@@ -412,6 +413,8 @@ class ExecutionLayer:
         # route record (B1 eligibility and B2 cost of every (rest, hedge) pair, B3 hash chain); the decision itself is unchanged (the fixed route trades). Off: nothing is built or called.
         self.route_records: list[dict] = []
         self._route_inputs_fn: Callable[..., dict] | None = None
+        self.after_send: Callable[[str, int, Callable[[], None]], None] | None = None      # 31 Dec (oms.hedge_records_after_send, OFF): takes the write of a hedge's route record, for after the hand-over
+        self._route_rooms_fn: Callable[[int], dict[str, bool]] | None = None              # the inputs the hand-over itself changes: {venue: room for a quote in the rate limit}
         self._route_prev = ROUTE_CHAIN_GENESIS
         self.route_record_errors = 0
         self.route_record_first_error: str | None = None
@@ -463,7 +466,8 @@ class ExecutionLayer:
         execution.routing.mode is shadow."""
         self._route_inputs_fn = fn
 
-    def _shadow_route(self, *, role, passive: bool, side: str | None, qty: float | None, now_ns: int | None, order_id, decision: "RouteDecision", fixed: tuple[str, str] | None = None) -> None:
+    def _shadow_route(self, *, role, passive: bool, side: str | None, qty: float | None, now_ns: int | None, order_id, decision: "RouteDecision", fixed: tuple[str, str] | None = None,
+                      rooms: dict[str, bool] | None = None) -> None:
         """Phase 3 B4: one route record for this decision (observe-only). A provider error is counted, never raised into the dispatch. `fixed` (three or more venues, the step 5 map): this
         decision's own fixed pair (rest = the maker venue, hedge = map[maker]); with two venues the one fixed pair (`_routing`)."""
         fixed = fixed if fixed is not None else self._routing
@@ -472,13 +476,22 @@ class ExecutionLayer:
         if not ((role == Role.PRIMARY and passive) or role == Role.HEDGE):
             self.counts["route_shadow_skipped_own_venue"] += 1             # a taker primary, an unwind or a flatten keeps its venue (a reduce-only order belongs to the venue holding the position)
             return
+        if self.after_send is not None and role == Role.HEDGE and rooms is None:
+            now = int(now_ns or 0)
+            try:
+                rooms = self._route_rooms_fn(now)
+            except Exception as exc:                                  # as below: counted, never raised into the dispatch
+                self._note_route_record_error(exc)
+                return
+            self.after_send("route", now, partial(self._shadow_route, role=role, passive=passive, side=side, qty=qty, now_ns=now_ns, order_id=order_id, decision=decision, fixed=fixed, rooms=rooms))
+            return
         if len(self.route_records) >= ROUTE_RECORDS_MAX:
             self.route_records_dropped += 1                                    # counted, and the file ends with a TRUNCATED marker (owner decision 3)
             return
         try:
             import dataclasses
             leg = "rest" if role == Role.PRIMARY else "hedge"
-            got = self._route_inputs_fn(role=leg, side=side, qty=qty, now_ns=now_ns)
+            got = self._route_inputs_fn(role=leg, side=side, qty=qty, now_ns=now_ns, **({"rooms": rooms} if rooms is not None else {}))
             passes = tuple(got.get("not_evaluable_passes", ()))
             ranked = rank_routes(got["states"], got["costs"], fixed=fixed, not_evaluable_passes=passes)
             inputs = {"states": [_state_row(s) for s in got["states"]], "costs": [dataclasses.asdict(c) for c in got["costs"]], "fixed": list(fixed),      # batch 6: health fields only when evaluated
@@ -496,9 +509,12 @@ class ExecutionLayer:
             if ranked.get("best") is not None and (ranked["best"]["rest"], ranked["best"]["hedge"]) != tuple(fixed):
                 self.route_best_differs += 1
         except Exception as exc:
-            self.route_record_errors += 1
-            if self.route_record_first_error is None:
-                self.route_record_first_error = f"{type(exc).__name__}: {exc}"
+            self._note_route_record_error(exc)
+
+    def _note_route_record_error(self, exc: Exception) -> None:
+        self.route_record_errors += 1
+        if self.route_record_first_error is None:
+            self.route_record_first_error = f"{type(exc).__name__}: {exc}"
 
     def decide_route(self, *, role: str, passive: bool, order_venue: str) -> "RouteDecision":
         """The ONE place a child's venue is decided; the router (StrategyDirectedRouter) only executes it. Fixed mode: a passive primary leg goes to the resting venue, a hedge to the hedge venue; a taker primary leg

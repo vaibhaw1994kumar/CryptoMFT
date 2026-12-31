@@ -632,6 +632,9 @@ class TradingSession:
                 self.intent_observer.layer.set_routing(self.maker_venues[0], next(v for v in cfg.venues if v != self.maker_venues[0]))
                 if layer_cfg.routing_mode == "shadow":
                     self.intent_observer.layer.set_route_inputs_provider(self.route_inputs)      # Phase 3 B4: shadow route records read this session's own state (one rule for replay, paper and live)
+            if self.oms.residual_policy.hedge_records_after_send:       # 31 Dec (OFF): a hedge's route record is written after its hand-over
+                self.intent_observer.layer.after_send = lambda name, ts_ns, write: self.oms._after_send.append((name, ts_ns, write))
+                self.intent_observer.layer._route_rooms_fn = lambda now_ns: {v: bool(self.oms.router.quote_has_room(v, cfg.instrument_id, now_ns)) for v in cfg.venues}
             self.intent_observer.layer.set_risk(self._layer_limits, self._base_by_venue)       # E0 step (c): the layer's reservation gate reads the session's own limits and positions (one rule, not a second mapping)
         # Build instructions of 7 Dec, Step 7 (execution.hedge.plan_choice, execution.hedge.ioc_policy; both off in every profile). enforce is for TEST profiles only (they may never send
         # orders): any other profile is refused here, at start. With the plan chooser on, the OMS reads this session's hedge-role checks of each venue (7c: the risk checks decide which
@@ -2458,9 +2461,10 @@ class TradingSession:
     # when it is listed in `not_evaluable_passes`, which the record carries. Cost terms with no reader here are None and are listed as not evaluable by the score.
     ROUTE_NOT_EVALUABLE_PASSES = ("account_confirmed", "position_mode_ok", "margin_reserved")
 
-    def route_inputs(self, *, role: str, side: str | None, qty: float | None, now_ns: int | None) -> dict:
+    def route_inputs(self, *, role: str, side: str | None, qty: float | None, now_ns: int | None, rooms: dict[str, bool] | None = None) -> dict:
         """B1/B2 inputs for every venue in both roles and every ordered (rest, hedge) pair, from this session's books, fee schedule, rate limiter, feed health and positions. `role`, `side`: the leg
-        being decided (`rest` = the passive primary, whose side is `side`; `hedge` = the hedge, whose side is `side`, so the resting side is the opposite). Read-only."""
+        being decided (`rest` = the passive primary, whose side is `side`; `hedge` = the hedge, whose side is `side`, so the resting side is the opposite). Read-only.
+        `rooms` (31 Dec, oms.hedge_records_after_send): each venue's room for a quote as it was before the hedge was handed over; None = asked now."""
         from .ems.venue_selector import RouteCost, VenueRoleState
         from .fees import Liquidity
         inst = self.cfg.instrument_id
@@ -2504,7 +2508,7 @@ class TradingSession:
             signed = float(q) if s == "buy" else -float(q)
             out["inventory_ok"] = abs(base.get(v, 0.0) + signed) <= cap + 1e-12
             src.append(("inventory_ok", "position on the venue plus this leg against the gate's venue cap"))
-            out["message_budget_ok"] = bool(self.oms.router.quote_has_room(v, inst, now_ns)) if r == "rest" else True
+            out["message_budget_ok"] = (bool(self.oms.router.quote_has_room(v, inst, now_ns)) if rooms is None else rooms[v]) if r == "rest" else True
             src.append(("message_budget_ok", "router quote share of the rate-limit window (read-only)" if r == "rest" else "a hedge keeps the whole rate-limit window"))
             out["pair_owner_ok"] = True
             src.append(("pair_owner_ok", "only opening primaries and hedges are recorded; a reducing order keeps its venue"))

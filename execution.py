@@ -9,6 +9,7 @@ from functools import partial
 import time
 import json
 from pathlib import Path
+import threading
 from typing import Any, Callable, Protocol
 
 from .instruments import InstrumentMaster
@@ -115,6 +116,9 @@ class ResidualPolicy:
     # 23 Dec (F10C step one; read only with oms.order_gateway): when a reply reaches the loop, the oldest hedge of ANOTHER plan waiting for that lane leaves before the reply is handled. A hedge of the same plan
     # waits for the reply, as today. False (default) = the reply is handled first.
     hedge_lane_early: bool = False
+    # 31 Dec (order F16a; owner: "Build it"): the records of a hedge (its cost estimate, its shadow route, the rows to the session's files) are written after it was handed over, with the inputs of the decision.
+    # False (default) = before.
+    hedge_records_after_send: bool = False
     # 16 Dec (owner: "Yes, build it next"; one refused opening quote stopped a session): an arbitrage plan refused before anything was sent ends with its orders REJECTED ("not sent: ..."), also when such a closed
     # plan is loaded from the journal after a restart. False (default) = they stay CREATED, and the strategy counts them as live quotes for the rest of the session.
     unsent_orders_final: bool = False
@@ -1871,12 +1875,22 @@ class StrategyDirectedRouter:
                     call = partial(adapter.query_order, item["order_id"])
                 else:
                     call = partial(adapter.call, adapter.prepare(request))
-                lane["busy"], item["sent_perf_ns"], item["sent_ts_ns"] = item, time.perf_counter_ns(), now_ns
+                lane["busy"], item["sent_perf_ns"], item["sent_ts_ns"], item["started"] = item, time.perf_counter_ns(), now_ns, threading.Event()
                 lane["pool"].submit(self._gateway_work, g, item, call)
+
+    WORKER_START_S = 0.002                      # ASSUMED bound; a worker starts in 0.1 to 0.2 ms when the loop lets it
+
+    def wait_for_worker(self, order_id: str) -> None:
+        """31 Dec (oms.hedge_records_after_send): let the worker take this order's request before the loop goes on with work of its own. Python runs one thread at a time, and a busy loop gives its turn away
+        only every 5 ms. A request that still waits for its lane is not waited for."""
+        for it in (self.gateway["items"] if self.gateway is not None else ()):
+            if it["kind"] == "SUBMIT" and it["request"].order_id == order_id and it["sent_perf_ns"] is not None:
+                it["started"].wait(self.WORKER_START_S)
 
     def _gateway_work(self, g: dict[str, Any], item: dict[str, Any], call: Callable[[], Any]) -> None:
         """On the lane's thread: the network call, its two times, and the hand-over to the loop. It reads and changes nothing else."""
         start = time.perf_counter_ns()
+        item["started"].set()
         try:
             out, error = call(), None
         except Exception as exc:
