@@ -2,13 +2,14 @@
 
 ## Where the order stands
 
-| Step | State on 1 January 2027 |
+| Step | State on 2 January 2027 |
 |---|---|
 | **F17** Ledger file | **a (report) and b to e (repair, tests): done, below. Committed on 2 January 2027 on the owner's yes** |
 | F18 Stress test repair | Done before this order (outer `b08fae5`). In F15's two 2-hour runs a book was dropped 35 and 32 times; before the repair 503 times in the same recording (F14). The chains are gone |
 | F19 Tokyo disk | Done before this order: reported, and 17 folders deleted on 31 December with the owner's yes |
 | F21 (= F15) | Done, both days: "95% within 50 ms" NOT DECIDED (outer `3c7def9`). See `../hedge_delay_23dec/RESULTS.md` |
-| F20, F22 | Not started |
+| **F20** Evidence for `paper_events_from_recording` | **Done (2 January 2027), last section.** Same files. Not ready for v1_20: a half-written last line in the recording loses the end-of-session files |
+| F22 | Not started |
 | F16 | Reports a, b, c done. Built and OFF: b step 1 (fee read), a (records after the send). The fee read switch timed on Tokyo: shorter reply, no measurable change of the 95% level |
 
 ---
@@ -163,6 +164,7 @@ On 22 December the full case ended at Bybit 2, Binance -1 with no alarm.
 8. In an outage longer than 50,000 market rows, further market rows of `paper_timestamps.jsonl` are dropped and counted. Ledger rows never are.
 9. With the order journal away for 5 s the hedge can't leave, so the circuit breaker trips and no entry follows after the recovery either. That is why the journal case has 2 fills. The old code does the same.
 10. Simulated venues, on the Mac. Not run on Tokyo; no order left the host.
+11. **Found on 2 January (F20):** on a full disk, a session longer than about 11 minutes still loses its summary and other end-of-session files: they need more than the 50 MB reserve. Orders and fills are safe in the ledger stream. Not repaired; see F20.
 
 ## Gates
 
@@ -186,3 +188,119 @@ On core `d2ba23c` and outer `3c7def9` plus the uncommitted changes of F17, from 
 - **Alarm names:** `LEDGER_FILE_FAILED`, `LEDGER_FILE_RECOVERED`, `FINANCING_JOURNAL_FAILED`, `FINANCING_JOURNAL_RECOVERED`, `DISK_RESERVE_USED`, `DISK_RESERVE_MISSING`, `RECORDING_FAILED`, `SAVE_BLOCKED`.
 - **ASSUMED values:** 50 MB, 1 s, 50,000 market rows.
 - **Tests:** in `test_private_stream.py`, `test_paper_queue_sim.py`, `test_feed_failures.py` and `test_financing_restart.py`, in the classes that were there.
+
+---
+# F20. Evidence for `operations.paper_events_from_recording` at v1_20's rules (2 January 2027)
+
+**Evidence only: no code, no profile changed.** The switch: a session keeps each market message's row number instead of the message, and reads the messages back from its own recording when it ends.
+
+## Reuse note and plan (written before any run)
+
+- **EXISTS:** the switch (`LivePaperSession._events_from_recording`, `paper_live.py`), its tests (`test_recorded_replay_order.py`: a feed of a few messages), the stress test's recorded market (`scripts/stress_feed.py --burst`), the kept two-hour runs of F14 on Tokyo. Searched by the switch's name in the source, tests, profiles, scripts and reports.
+- **CHANGE:** none.
+- **NEW:** none in the repository. The measuring scripts stay outside it (`~/cmft_conc/f20/`), as in F14 and F17.
+- **The TEST copy:** v1_20 loaded from its file, the switch set for this run only (`--burst-set`). Not v1_21, which lacks some of v1_20's rules.
+- **Code:** core `c8110d6`, outer `b84af3f`. All earlier evidence on this switch is older than F17's repair, after which a session can go on without its recording.
+
+| Question | How |
+|---|---|
+| 1. Same files? | One run that keeps both: the messages as today, and the row numbers. At the end the rebuilt file is compared with today's, byte by byte. Two separate runs can't be compared: they run on the clock |
+| 2. Recorder fails or lags? | Each case with the switch off and on: a half-written last line, a failure with a fill open, a failure before anything is written, a writer that hangs, a writer that is late and recovers |
+| 3. Memory and pauses at the end? | Memory before the end, and its peak in each step of the end; the clean-ups in those steps; the time from stop to finish |
+
+## Result
+
+**Don't put the switch in v1_20 yet.** It gives the same files and much shorter pauses while trading. But when the recording ends in a half-written line, as on a full disk, or when one of its files has been moved, the session loses its summary and nearly all its end-of-session files. With the switch off it keeps them. Two small repairs would remove that (below; not built).
+
+| Question | Answer |
+|---|---|
+| 1. Same files? | **Yes.** 42 files either way, in three sessions of 45 s, 17 min and 23 min |
+| 2. Recorder fails or lags? | **Trading is the same. The end of the session is not:** in two kinds of failure it breaks off |
+| 3. Memory and pauses at the end? | **Same peak of memory, about 3 s longer.** While trading: 318 MB instead of 822 MB, longest pause 68 ms instead of 284 ms (after 23 min) |
+
+All on the Mac, recorded Tokyo market at live speed, simulated venues, no network. 25 sessions. P&L was not looked at.
+
+## 1. The same files
+
+One session keeps both the messages and the row numbers. At its end the process is copied: one copy ends with the switch on, the other with the messages kept in memory.
+
+| Session | Messages | Fills | Files | Equal byte for byte |
+|---|---|---|---|---|
+| v1_20's rules, small clips and a low edge limit so that it trades | 2,345 | 62 | 42 and 42 | 38 |
+| The same, 23 min | 65,842 | 536 | 42 and 42 | 38 |
+| **v1_20's rules exactly**, 17 min | 50,223 | 4 | 42 and 42 | 38 |
+
+- **The other four files** (`data_quality_defects.jsonl`, `data_quality_report.json`, `time_integrity_report.json`, `paper_summary.json`) differ only in the time they were created, the checksums over that time, and the switch's own line in the summary.
+- `canonical_events.jsonl`, the file the switch rebuilds, is equal in all three.
+- **Why the switch was taken out of v1_20 on 10 December:** one test (GuardB) failed. It still fails with the switch on, but only because the test hands messages to the session without the recorder. A real session can't do that: every message reaches it through the recorder.
+
+## 2. The recorder fails or lags
+
+| Case | Off: files, summary | On: files, summary | On: messages missing in the end file |
+|---|---|---|---|
+| Half-written last line, just after a fill and its hedge (two cases) | 42, yes | **5, none** | all |
+| Half-written line in the very first write | 39, yes | **5, none** | all |
+| **A really full disk** (disk image of 80 MB) | 42, yes | **5, none** | all |
+| Write refused, no byte written | 42, yes | 42, yes | 14 of 744 |
+| Recorder hangs 3 s, then recovers | 42, yes | 42, yes | 0 |
+| Recorder hangs 34 s: the session stops at the 30 s limit | 42, yes | 42, yes | 0: it caught up before the end |
+| Recorder hangs 70 s: the same stop | 42, yes | 42, yes | **1,593 of 2,196** |
+| A recording file moved or renamed during the session | 42, yes | **5, none** | all |
+
+- **Cause of the first group:** `_events_from_recording` reads each line with `json.loads` and no guard. A full disk cuts the last line, the read fails, and the session's end breaks off there. It doesn't happen on every full disk: in the run with a small reserve below, no line was cut.
+- **Cause of the last case:** a missing row is an error by design, and the error comes before the summary is written. Nothing in the platform moves a live session's files; an outside job that compresses finished recording files would.
+- **What is left with five files:** the ledger stream (every order and fill), the intent journal, the time stamps, the alarms and the journal's manifest, plus the recording up to the failure. Rebuilding the rest from them was not tried.
+- **Trading:** in every case, off and on, the two venues' positions were equal and opposite at the end. A late recorder held new quotes the same way (3 s hang: 129 and 128 times).
+- A recording that fails loses its last messages from `canonical_events.jsonl` with the switch on, because they were written nowhere. With it off they are there. The summary states the number.
+
+### A gap in the F17 repair, with the switch off too
+
+**On a full disk, a longer session loses its summary either way.** At the end the 50 MB reserve is given back, but the end-of-session files need more: 105 MB for `canonical_events.jsonl` alone after 23 minutes. That file passes 50 MB after about 11 minutes at this recording's rate.
+
+Shown with a 3 MB reserve and a 48 s session: "No space left on device", no summary, off and on. Orders and fills are safe in the ledger stream. F17's own full-disk runs were all short, so they did not show it (now limit 11 there).
+
+## 3. Memory and pauses at the end
+
+Side by side, 23 minutes, 65,840 messages, 476 fills (off) and 524 (on):
+
+| | Off | On |
+|---|---|---|
+| Memory just before the end | 822 MB | **318 MB** |
+| **Peak of memory at the end** | **954 MB** | **993 MB** |
+| From stop to finished | 10.5 s | 13.1 s |
+| of this, reading the recording back | none | 2.4 s |
+| Full clean-ups at the end | 1: 373 ms | 12: eleven of 9 to 174 ms, then one of 335 ms |
+| Full clean-ups while trading | 14, longest **284 ms** | 10, longest **68 ms** |
+
+**Two hours** (the kept Tokyo runs of F14, both without the test's own records: 272,000 messages off, 262,000 on; older core `d4b3807`, the reading-back unchanged since):
+
+| | Off | On |
+|---|---|---|
+| Memory after 120 minutes | 2,917 MB | 1,009 MB |
+| Peak of the whole run, end included | 3.4 GB | 3.5 GB |
+| Full clean-ups at the end | 1: 4.7 s | 18: seventeen of 27 ms to 1.6 s (8 s together), then one of 3.4 s |
+| Last of them over, after the stop | about 42 s | about 61 s |
+
+- **The switch does not lower the memory a host needs.** At the end the whole list comes back. About 13 KB a message; at the limit of 2,000,000 messages (about 15 hours) that is more than 20 GB either way (estimate).
+- **The pauses at the end reach no order:** the feeds, the orders and the private streams are closed by then. They only delay the moment the session has finished and can be started again.
+- **What the switch is for is the time before:** in F14, after about 53 minutes, a pause of 1.5 s without it and 0.2 s with it.
+
+## Proposal (nothing built)
+
+1. **Half-written line:** when the recording has failed, stop reading at the first line that can't be read and count the rest as missing, as is done now for lines that are absent. A few lines in `_events_from_recording`, no switch value changes, a test with a cut line.
+2. **The end never loses the summary:** if the messages can't be read back, or the message file can't be written (moved file, full disk), record an alarm, go on without that file, and write the summary and the others, smallest first. This also closes the gap above for the switch off.
+3. Then the owner decides on the switch in v1_20 and the new pin.
+
+Not proposed: a larger reserve. The end-of-session files grow with the session, so no fixed size is enough.
+
+## Limits
+
+- Simulated venues, the Mac, recorded market. Longest run here 23 minutes: the recording has a reconnection after that, which the stress test can't cross.
+- Memory and pauses at two hours are from F14, which did not time each step of the end.
+- Off and on are separate sessions in parts 2 and 3, so their fills differ a little.
+- Moved files were tested by renaming the file just before the end.
+
+## Added in this order (F20)
+
+- Files, classes, functions, switches, tests in the repository: none.
+- Outside it: `~/cmft_conc/f20/` (`f20.py`, `cmp.py`, `run.sh`, `faults.sh`, `disk.sh`, `big.sh`, `out/`).
