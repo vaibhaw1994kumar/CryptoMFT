@@ -212,7 +212,7 @@ class ProfileBlock(unittest.TestCase):
         rec = {k for k in b if k.startswith(("impact.", "split."))}                  # owner 6 Dec ("Tier 2 curve (record), Split evidence (record)"): two record-only blocks, in v1_21 only
         self.assertTrue(rec and not any(k.startswith(("impact.", "split.")) for k in a))
         changed -= rec
-        self.assertEqual(changed, {"name", "description", "operations.paper_events_from_recording", "operations.persist_stops", "operations.operator_control", "maker.fill_lot_floor", "oms.unwind_leave_closable", "oms.residual_events_on_change", "oms.unsent_orders_final", "oms.fill_one_save",
+        self.assertEqual(changed, {"name", "description", "operations.persist_stops", "operations.operator_control", "maker.fill_lot_floor", "oms.unwind_leave_closable", "oms.residual_events_on_change", "oms.unsent_orders_final", "oms.fill_one_save",
                                    "timing.processing_ms.strategy", "timing.processing_ms.ioc", "timing.processing_source"})   # owner 6 Dec: v1_20 now sets the two recorder switches, the unwind rule, persist_stops and operator_control (the last two not set in v1_21)
         for key in ("operations.monitor_session_state", "operations.economics_open_basis", "incident_capture.risk_state", "incident_capture.rules.unwind_no_venue"):
             self.assertIs(a[key], True, key)                                        # owner 7 Dec ("Yes, all four", then "Yes, both"): the four observe-only switches, in v1_20 and in v1_21 (and v1_22)
@@ -232,6 +232,7 @@ class ProfileBlock(unittest.TestCase):
         self.assertIs(a["feed_health.recorder_close_worker"], True)
         self.assertIs(a["feed_health.recorder_io_thread"], True)
         self.assertIs(b["oms.unwind_maker_venue_first"], True)
+        self.assertIs(a["operations.paper_events_from_recording"], True)             # owner 2 Jan 2027 ("Yes, turn it on"): in v1_20 too
         self.assertIs(b["operations.paper_events_from_recording"], True)
         self.assertEqual(b["name"], "perp_perp_maker_taker_v1_21")             # the name the paper command and the lifecycle check read (a copy of v1_20 would run AS v1_20)
         cfg = feed_health_from_profile(load_profile("perp_perp_maker_taker_v1_21"))
@@ -241,6 +242,7 @@ class ProfileBlock(unittest.TestCase):
             old = feed_health_from_profile(load_profile(name))
             self.assertNotIn("recorder_close_worker", old, name)
             self.assertNotIn("recorder_io_thread", old, name)
+            self.assertFalse((load_profile(name).get("operations") or {}).get("paper_events_from_recording"), name)
         self.assertEqual(PROFILE_LIFECYCLE["perp_perp_maker_taker_v1_21"], TEST)
         good = {"delay_degraded_ms": 500, "delay_unsafe_ms": 2000, "silence_degraded_ms": 500, "silence_unsafe_ms": 5000, "own_lag_ms": 100, "recover_s": 2}
         for bad in ("yes", 1, None):
@@ -256,11 +258,11 @@ class ProfileBlock(unittest.TestCase):
                 self.assertEqual((paper.service.settings.recorder_close_worker, paper.service.settings.recorder_io_thread), want)
                 self.assertEqual((bool(rec.close_worker), bool(rec.io_thread)), want)
                 rec.close({})
-        # operations.paper_events_from_recording (v1_21): the core config built from the profile carries it, and the paper session turns the retention switch on from it
+        # operations.paper_events_from_recording (v1_21; v1_20 since 2 Jan 2027): the core config built from the profile carries it, and the paper session turns the retention switch on from it
         import json as _json
         from new_backtest.profiles import apply_profile
         from new_backtest.session_replay import SessionReplay
-        for name, want in (("perp_perp_maker_taker_v1_21", True), ("perp_perp_maker_taker_v1_20", False)):
+        for name, want in (("perp_perp_maker_taker_v1_21", True), ("perp_perp_maker_taker_v1_20", True)):
             prof = load_profile(name)
             bt = apply_profile(prof, dataset=None, data_root="", pair="SOLUSDT", start_date="2026-12-04", end_date="2026-12-04", output_dir="/tmp/v121_cfg")
             raw = SessionReplay(bt, prof).raw_config

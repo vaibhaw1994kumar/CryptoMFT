@@ -652,7 +652,8 @@ class LivePaperRunsTheProfileStrategy(unittest.TestCase):
         return paper, setup
 
     def close(self, paper):
-        paper.service.recorder.close({})
+        if not paper.service.recorder._closed:
+            paper.service.recorder.close({})
         paper.service.ohlc_writer.close()
         paper.service.ltp_writer.close()
 
@@ -1117,6 +1118,10 @@ with tempfile.TemporaryDirectory() as tmp:
             for venue, bid, ask in (("BYBIT", "100.000", "100.010"), ("BINANCE", "100.002", "100.012")):
                 ev = MarketEvent.from_dict({"event_type": "BOOK_SNAPSHOT", "venue": venue, "instrument_id": paper.cfg.instrument_id, "exchange_ts_ns": clock + k, "source_ts_ns": clock + k,
                                             "receive_ts_ns": clock + k * 1_000_000 + 1_000_000, "sequence": k + 1, "bids": [{"price": bid, "quantity": str(5 + k)}], "asks": [{"price": ask, "quantity": "5"}]})
+                if paper.events_from_recording:                                                          # v1_20 since 2 Jan: the session reads its messages back from the recording
+                    rec = paper.service.recorder
+                    wire = rec.capture_wire(venue=venue, channel="depth", host="h", transport="WEBSOCKET", receive_ts_ns=ev.receive_ts_ns, original_frame="{}")
+                    rec.record_event(wire, rec.append_payload(wire, payload={}, vendor=venue.lower(), adapter_version="t"), ev)
                 book = paper.service.books[venue]
                 book.apply(ev)
                 paper._on_event(ev, book, book.state, True)

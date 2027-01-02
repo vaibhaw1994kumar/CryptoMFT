@@ -8,7 +8,7 @@
 | F18 Stress test repair | Done before this order (outer `b08fae5`). In F15's two 2-hour runs a book was dropped 35 and 32 times; before the repair 503 times in the same recording (F14). The chains are gone |
 | F19 Tokyo disk | Done before this order: reported, and 17 folders deleted on 31 December with the owner's yes |
 | F21 (= F15) | Done, both days: "95% within 50 ms" NOT DECIDED (outer `3c7def9`). See `../hedge_delay_23dec/RESULTS.md` |
-| **F20** Evidence for `paper_events_from_recording` | **Done (2 January 2027), last section.** Same files. Not ready for v1_20 then: a half-written last line in the recording lost the end-of-session files. **Both repairs built and committed the same day (core `c16c16c`), last section** |
+| **F20** Evidence for `paper_events_from_recording` | **Done (2 January 2027), last section.** Same files. Not ready for v1_20 then: a half-written last line in the recording lost the end-of-session files. **Both repairs built and committed the same day (core `c16c16c`). On in v1_20 since 2 January on the owner's yes, pinned again at `4312eb20`, last section** |
 | F22 | Not started |
 | F16 | Reports a, b, c done. Built and OFF: b step 1 (fee read), a (records after the send). The fee read switch timed on Tokyo: shorter reply, no measurable change of the 95% level |
 
@@ -164,7 +164,7 @@ On 22 December the full case ended at Bybit 2, Binance -1 with no alarm.
 8. In an outage longer than 50,000 market rows, further market rows of `paper_timestamps.jsonl` are dropped and counted. Ledger rows never are.
 9. With the order journal away for 5 s the hedge can't leave, so the circuit breaker trips and no entry follows after the recovery either. That is why the journal case has 2 fills. The old code does the same.
 10. Simulated venues, on the Mac. Not run on Tokyo; no order left the host.
-11. **Found on 2 January (F20):** on a full disk, a session longer than about 11 minutes still loses its summary and other end-of-session files: they need more than the 50 MB reserve. Orders and fills are safe in the ledger stream. **Repaired on 2 January (core `c16c16c`), last section.**
+11. **Found on 2 January (F20):** on a full disk, a session longer than about 11 minutes still loses its summary and other end-of-session files: they need more than the 50 MB reserve. Orders and fills are safe in the ledger stream. **Repaired on 2 January (core `c16c16c`), section "F20 repairs".**
 
 ## Gates
 
@@ -376,3 +376,40 @@ On the 33 MB disk the files not written are the large ones: `canonical_events.js
 - **New functions, `paper_live.py`:** `_end_file` (one step of the end, survives a failure), `_end_problem` (the list and the alarm), `_write_summary` (the summary last, with the list).
 - **Changed:** `_events_from_recording` (stops and counts, no `strict`), `finalize`; `runner.write_session_artifacts` (options `large_file` and `period_ns`, used by paper sessions only); one alarm name; the command's error code; one check in the session audit.
 - **Tests:** in `test_recorded_replay_order.py` and `test_session_audit_inputs.py`.
+
+---
+# The recording switch on in v1_20 (2 January 2027)
+
+Owner, 2 January, in this session, to "Turn paper_events_from_recording on in v1_20 alone, and pin it again?": "Yes, turn it on". An approved exception to the pin.
+
+## Reuse note (written before the change)
+
+- **EXISTS:** the switch `operations.paper_events_from_recording` (built 4 December, in v1_21 and v1_22), its schema entry and its tests; the pin block in `GATES.md` and the G0 check.
+- **CHANGE:** one line in `profiles/perp_perp_maker_taker_v1_20.yaml`; the pin; the switch's note in `new_backtest/profiles.py`; the tests that say where the switch is on.
+- **NEW:** nothing. No core code changes.
+
+## Result
+
+**On in v1_20, pinned again: `1e91465e` -> `4312eb20`** (`4312eb204a73b457d22dca6877006bdb149ae34e7365dc7948a06ea9314c2665`). One setting was added; every other value of the profile is the same. No other profile and no core code changed.
+
+- **What it does:** F20, above. After 23 minutes on the Mac: 318 MB instead of 822 MB, longest pause 68 ms instead of 284 ms. No trading decision reads it. A replay never reads it, so v1_20's replay results stay valid.
+- **What stays:** after a recorder failure, the end files lack the messages that were not written. The session says so.
+
+## Checks
+
+- **A live-speed session from the profile file as it stands** (recorded market, simulated venues, the Mac): switch on, 61 s, 80 fills, 3,059 messages and all 3,059 read back at the end, 42 files, nothing missing, equal and opposite positions.
+- **G0:** before the commit it reports one row: the last commit still holds the old pin. Its own test: 15 of 15.
+- **v1_18, 3 hours:** 26 of 26 files identical.
+- **Targeted tests** (every test file that reads a profile, and the read-back tests): 3,604 passed, 0 failed.
+- **Not run:** G1 (all tests) and G3. The core code is the one that passed both the same day (`c16c16c`).
+
+**Changed tests:** where the switch is on (v1_20, v1_21, v1_22). One guard test fed its session without the recorder; with the switch on it would have passed with an incomplete end. It now records its messages and checks that the end is complete.
+
+## Limits
+
+1. Measured on the Mac with simulated venues, not on Tokyo.
+2. The VMs don't have this pin until the next sync. Until then v1_20 there is the one of `1e91465e`.
+
+## Added in this order (switch on)
+
+None: no new file, class or function.

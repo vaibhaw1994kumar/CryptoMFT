@@ -366,7 +366,7 @@ Known unwired capabilities to confirm (U11b): `resilience.py` (SDK05: imported o
 | `operations.economics_plan_tolerance` | config schema |  | v1_20, v1_21, v1_22 | crypto_stat_arb.config_schema, crypto_stat_arb.runner |  | backtest, config | in force in v1_20 |  |
 | `operations.venue_max_size_from` | config schema |  |  | crypto_stat_arb.config, crypto_stat_arb.config_schema |  | config | built, off in v1_20 (absent = default) |  |
 | `operations.testnet_three_venues` | config schema |  |  | crypto_stat_arb.config_schema, crypto_stat_arb.testnet | test_okx_demo_k3.py | config, forward | built, off in v1_20 (absent = default) |  |
-| `operations.paper_events_from_recording` | config schema |  | v1_21, v1_22 | crypto_stat_arb.config_schema, crypto_stat_arb.paper_live | test_feed_health.py | config, forward | built, off in v1_20 (absent = default) |  |
+| `operations.paper_events_from_recording` | config schema |  | v1_20, v1_21, v1_22 | crypto_stat_arb.config_schema, crypto_stat_arb.paper_live | test_feed_health.py | config, forward | in force in v1_20 |  |
 | `operations.session_states` | config schema |  | v1_20, v1_21, v1_22 | crypto_stat_arb.config_schema, crypto_stat_arb.session | test_phase3.py | backtest, config | in force in v1_20 |  |
 | `operations.order_verdict_record` | config schema |  | v1_20, v1_21, v1_22 | crypto_stat_arb.config_schema, crypto_stat_arb.session | test_phase3.py | backtest, config | in force in v1_20 |  |
 | `operations.hedge_path_timing` | config schema |  | v1_20, v1_21, v1_22 | crypto_stat_arb.config_schema, crypto_stat_arb.session | test_phase3.py | backtest, config | in force in v1_20 |  |

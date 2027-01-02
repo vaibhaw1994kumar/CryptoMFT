@@ -257,7 +257,11 @@ class GuardB(unittest.TestCase):
             helper, paper = self._paper(Path(tmp))
             try:
                 helper.feed(paper, 5)
+                paper.service.recorder.close({})                                                         # as in a real session: the recording is closed before the end reads it back
                 summary = paper.finalize({"venues": {}})
+                self.assertNotIn("end_of_session_incomplete", summary)
+                self.assertEqual(summary["events_from_recording"], {"missing_after_persistence_failure": 0})
+                self.assertEqual(summary["canonical_events_delivered"], 10)
                 self.assertNotEqual(summary.get("status"), "NO_MARKET_DATA")
                 self.assertEqual(sr.common_set_problems(paper.output_dir), [])
                 manifest = json.loads((paper.output_dir / "session_manifest.json").read_text())
