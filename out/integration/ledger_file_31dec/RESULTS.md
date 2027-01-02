@@ -8,8 +8,8 @@
 | F18 Stress test repair | Done before this order (outer `b08fae5`). In F15's two 2-hour runs a book was dropped 35 and 32 times; before the repair 503 times in the same recording (F14). The chains are gone |
 | F19 Tokyo disk | Done before this order: reported, and 17 folders deleted on 31 December with the owner's yes |
 | F21 (= F15) | Done, both days: "95% within 50 ms" NOT DECIDED (outer `3c7def9`). See `../hedge_delay_23dec/RESULTS.md` |
-| **F20** Evidence for `paper_events_from_recording` | **Done (2 January 2027), last section.** Same files. Not ready for v1_20 then: a half-written last line in the recording lost the end-of-session files. **Both repairs built and committed the same day (core `c16c16c`). On in v1_20 since 2 January on the owner's yes, pinned again at `4312eb20`, last section** |
-| F22 | Not started |
+| **F20** Evidence for `paper_events_from_recording` | **Done (2 January 2027), section "F20".** Same files. Not ready for v1_20 then: a half-written last line in the recording lost the end-of-session files. **Both repairs built and committed the same day (core `c16c16c`). On in v1_20 since 2 January on the owner's yes, pinned again at `4312eb20`, section "The recording switch on in v1_20"** |
+| **F22** Two reports | **Done (2 January 2027), section "F22".** Messages already received: keep the book, but the hedge must then wait. Price moves after fills: never worked out in a paper session; best done at its end. **Built the same day on the owner's yes, switch OFF, last section** |
 | F16 | Reports a, b, c done. Built and OFF: b step 1 (fee read), a (records after the send). The fee read switch timed on Tokyo: shorter reply, no measurable change of the 95% level |
 
 ---
@@ -413,3 +413,217 @@ Owner, 2 January, in this session, to "Turn paper_events_from_recording on in v1
 ## Added in this order (switch on)
 
 None: no new file, class or function.
+
+---
+
+# F22. Two reports, nothing built (2 January 2027)
+
+| | |
+|---|---|
+| Core / outer commit | `c16c16c` / `c41c3b8`. No code changed |
+| Profile, switches | v1_20 as pinned (`4312eb20`), with the trading settings of F20's tests so that it trades often: maximum size 0.2, minimum notional 6, minimum edge -4.5 bps, participation limit off. **Mechanics only: no profit or loss is read** |
+| Host, venues | The owner's Mac, recorded Tokyo market at live speed, **simulated venues**. No order left the host |
+| Kind of session | **An order session** (the kind used for testnet) against stand-in venues, not a session with the queue simulator. The two share the code examined here, except for a fill's time: see part 2 |
+| Test scripts | `~/cmft_conc/f22/`, outside the repository |
+
+## Part 1. Reading the messages already received before a book is judged stale
+
+**It works, but not alone. If the book is kept after a pause, the hedge leaves at once on the old book: up to 40 messages behind, 11.6 bps off in the worst case. If the hedge also waits until those messages are in the book, it leaves after 0.1 s instead of 1.1 s, at most 4 messages behind. One gap stays even then: when the venue itself goes quiet during the pause. In v1_20 such pauses should now come only after about 13 hours, so this is not urgent.**
+
+**Reuse note.** EXISTS: `_arrival_reader`, `_refuse_backlog`, `_book_ages`, `note_loop_block` and `book_feed_lag` in `live_feed.py`; `_hedge_dispatch_refusal` in `oms.py`; the clean-up timer `_gc_timer` in `paper_live.py` (F17); the stress test. CHANGE: none. NEW: none in the repository.
+
+### Where a book's age is judged today (limit 500 ms)
+
+| Place | What it does after a pause | Lasting? |
+|---|---|---|
+| 1. The reader's timer (`_arrival_reader`) | Calls the connection silent without looking at what waits: drops it, waits 1 s, reconnects, new book | **Yes, about 1.1 s** |
+| 2. The queue of received messages (`_refuse_backlog`) | If one message was already taken before the pause, it is now too old: the whole queue is thrown away, then as 1 | **Yes, about 1.1 s** |
+| 3. The gate (`_book_ages`) | The first message of one venue marks the other venue's book stale and cancels its orders | No, until that venue's next message |
+| 4. The strategy's two-book check and the risk check | No new quote on an old book | No, as 3 |
+| 5. The hedge (`_hedge_dispatch_refusal`) | Held while the book is marked stale. **It does not look at the age itself** | As long as the mark |
+
+F14 named only the first. Place 2 alone still loses books, and place 5 has a gap today: if the fill report is handled before anything marks the book, the hedge leaves on the old book.
+
+### Four rules compared
+
+Pauses of 0.3, 0.45, 0.6, 1, 2 and 4 s, twelve of each, in the same 11 minutes of market. The table counts the 60 pauses of 0.45 s and more; at 0.3 s no rule loses a book.
+
+| | Today | Look first (place 1 only) | The pause doesn't count (1, 2, 3) | **The same, and the hedge waits** |
+|---|---|---|---|---|
+| Pauses that lost a book | **57 of 60** | 5 | 0 | 1 (see below) |
+| Books lost | 100 of 120 | 6 | 0 | 1 |
+| Hedges due within 0.3 s after a pause | 20 | 18 | 19 | 15 |
+| of these, held: median, longest | 15: **1.08 s, 1.18 s** | 2: 0.02, 0.03 s | 0 | 14: **0.10 s, 0.18 s** |
+| **Sent two or more messages behind** | **5** (up to 39) | **18** (up to 40) | **19** (up to 40) | 4 (up to 4) |
+| of these, best price not the market's | 2, up to 3.5 bps | 11, up to 11.6 bps | 12, up to 11.6 bps | 1, 1.2 bps (and one with a single message behind: 3.5 bps) |
+| Resting orders cancelled by the gate | 20 | 3 | 0 | 0 |
+
+- **"The pause doesn't count"** means: a silence, a waiting message and a book's age count only the time in which the session could listen.
+- **"The hedge waits"** means: after a pause over the same 500 ms, until what the venue had already sent is in the book. The program can already read that (`book_feed_lag`).
+- **A hedge is never exactly up to date:** in the whole run under the last rule, 20 of 310 hedges left at a best price other than the market's, 15 of them not after a pause, 16 with just one message behind.
+- **The one loss in the last column** came 0.5 s after a 1 s pause, in a burst of the market: the burst and the pause's own backlog together. Under the third rule one book was lost 5 s after a pause, by the burst alone. In both the session itself was over half a second behind, and dropping the book is right there.
+- **Pauses a little under 500 ms already lose books** (10 of 24 at 0.45 s): the last message came up to 0.1 s before the pause.
+
+### What changes in the stale rule
+
+| | Today | With the last rule |
+|---|---|---|
+| A connection that is really silent, no pause (10 each) | dropped after 0.45 s | after 0.51 s |
+| Silent, and a 1 s pause begins 0.3 s later (10 each) | at the end of the pause | 0.16 s after it |
+| **Silent from 0.3 s after a 1 s pause began** (10 each) | at the end of the pause | **0.55 s after it** |
+| What "500 ms" means | no message for 500 ms of clock time | no message for 500 ms while the session could listen |
+| What is no longer seen | | After a pause the waiting messages are stamped with the time they are read, so the book looks new while it is still catching up. Only the venue's own time in the message shows its real age |
+| What still protects | | Quotes: withdrawn or blocked when a message is over 500 ms old by the venue's time (feed health), all decisions over 1,000 ms. **Hedges: nothing today, hence the waiting** |
+
+Every real silence was caught under every rule (30 of 30 each), except with "look first": there the gate closed in all 30 but 4 connections were kept. Without a pause the new rule does nothing different, so 0.45 against 0.51 s is the difference between runs.
+
+**The gap that stays: the venue goes quiet during the pause.** The few waiting messages are read, count as new, and nothing waits any more. So the hedge may leave until the connection is dropped. In the 20 silences with a pause, **8 hedges left on a book 0.8 to 1.4 s old, against 1 today.** The rule needs one more condition: after a pause, the hedge also waits for one message that arrived after it, or for the drop. **Not tested.**
+
+- **No message is lost.** With the session's own connection settings against a local server, 15 pauses of 0.3 to 4 s: nothing missing, and up to 190 waiting messages read in 1 to 10 ms.
+- **Two traps for whoever builds this.** Asking with a wait of zero returns nothing although messages wait. And the existing mark for a pause (`note_loop_block`) lasts 3 turns of the loop: on a real connection that was enough up to 1 s, but after 2 to 4 s the last message came in turn 3 to 5. It must last until the reader has caught up.
+- **The session must know that it was paused.** The timer of F17 already sees memory clean-ups. One can also run in the recorder's thread, where the mark can't be set directly. A pause with another cause, such as a host that stands still, would be judged as today, which is the safe side.
+
+### How often it matters now
+
+- The pauses came from the message list, which v1_20 no longer keeps. With the recording switch on: 68 ms after 23 minutes on the Mac (F20), 0.2 s after an hour on Tokyo (F14), over 0.4 s after about 13 hours (estimate).
+- The longest disk save in 262,405 was 30 ms.
+
+**Recommendation: build it as one switch, OFF, before the first session of more than about 12 hours or the first with real money; not now.** All of it or nothing, with the untested condition above: keeping the book without the hedge's wait is worse than today.
+
+## Part 2. The price move after each fill, in a paper session
+
+**A paper session of v1_20 never works it out: 1,750 of 1,750 values were still waiting at the end of a four-minute session. Nothing would write them either. The best repair is at the end of the session, from its own files: it costs the trading nothing and also gives the split into price captured and price lost.** Records only; no order is touched.
+
+**Reuse note.** EXISTS: `MarkoutTracker` (`simulation/latency_model.py`), with the split the replay uses; `session.resolve_markouts`; `paper_session_writer` (`session_replay.py`), which writes a paper session's files at its end. CHANGE: none. NEW: none in the repository.
+
+### Why nothing comes out
+
+1. `markout_resolve: exact` switches the session's own method off and leaves the work to the replay. The paper session has no such call. Its summary lists the setting as "not applied", but it is applied that far.
+2. **No paper file has a place for the result.** So a profile with the older setting, such as v1_18, would work the values out and lose them at the end (read in the code, not run).
+
+### Three ways to repair it, worked out side by side
+
+| | A. The older method | B. At each message, as the replay does | **C. At the end, from the files** |
+|---|---|---|---|
+| Work while trading | small | 1.4 µs per message in the middle, 0.14 ms at the 99% level; 0.04% of the time | **none** |
+| Exact at the chosen time | no: at the next price change | yes | **yes, the same values as B** at all 14 places in the session without a pause |
+| Captured and lost, separately | no | no | **yes** |
+| A book that is missing, as after a reconnection | 18 of 966 values dropped without a word | 14 dropped without a word | **left out and counted, or read from the last price** |
+| Values whose time had not come at the end | mixed in | mixed in | **marked** |
+| Time at the end | none | none | about 1 s for four minutes; for two hours 20 to 40 s (estimate) |
+| The messages can't be read back (full disk) | no effect | no effect | **no values: it must say so and never cost the summary** |
+
+### Which clock: it decides the short times
+
+The same 125 fills of each kind, average price move in bps (plus = in our favour). **Not a result to quote.**
+
+| After | Maker fill: our clock | venue's time for the fill, ours for the book | venue's time for both | Hedge: our clock | venue's time for both |
+|---|---|---|---|---|---|
+| 0.05 s | 0.14 | 0.32 | 0.05 | **-0.45** | **0.07** |
+| 0.1 s | -0.04 | 0.17 | 0.03 | -0.14 | 0.11 |
+| 0.25 s | -0.11 | -0.02 | -0.04 | 0.10 | 0.17 |
+| 1 s | -0.21 | -0.12 | -0.11 | 0.19 | 0.21 |
+| 30 s (109 fills) | -0.27 | -0.32 | -0.35 | 0.18 | 0.16 |
+
+- **The ledger's time is not the fill's time.** A maker fill is booked when its report arrives, 5.5 ms later in the middle. A hedge is booked with the time it was decided, 6.6 ms before the venue filled it.
+- **A fill found by asking the venue is booked late:** 10 of 125 and 8 of 69 maker fills in this test, by 0.06 to 11 s. On our clock its short times say nothing.
+- **So below 0.25 s the clock makes the number.** The fill and the book must be read on the same clock. Which one depends on the session:
+
+| Session | Time the fill carries | Use for both |
+|---|---|---|
+| Orders sent (testnet) | the venue's own | the venue's time: it is in both files, and needs no correction of our clock |
+| Queue simulator | **ours:** when the trade that filled it was received (`_deliver_resting_fills` in `execution.py`; read in the code) | our receive time |
+
+**Recommendation: build C.** In `paper_session_writer`, with the existing tracker and the replay's file name, on the clock named above for each kind of session, and with the clock written in the file. The session should then stop collecting values nobody works out. It needs the owner's yes, and a switch or a written exception.
+
+## Not covered (F22)
+
+- One run per rule, on one stretch of market. 15 to 20 hedges per rule fell just after a pause: the direction is clear, the sizes are not exact.
+- The pauses were made with a sleep, and the simulated venues stand still during one. In a live session more reports may be waiting.
+- No live venue. The local server sent 50 messages a second on one connection.
+- No session with the queue simulator was run for part 2. That nothing is worked out there either follows from the shared code.
+- The clocks of the recorded market and the simulated fills agree only to within a few milliseconds, so the values at 0.05 s are uncertain on any clock.
+- No tests, identity run or gate: no code changed.
+
+## Added in this order (F22)
+
+- Files, classes, functions, switches, tests in the repository: none.
+
+---
+
+# The price move after each fill, in a paper session: build (2 January 2027)
+
+The owner's yes ("Yes, build it") to option C of F22, part 2. Behind a switch, OFF: `operations.paper_markouts`, in no profile.
+
+**Reuse note (written before the code).** Searched: `MarkoutTracker`, `decomp`, `markout`, `session_writer` in `src/crypto_stat_arb` and `src/new_backtest`.
+
+- **EXISTS:**
+  - `MarkoutTracker(decompose=True)` (`simulation/latency_model.py`) works out the values, with captured and lost apart.
+  - `SessionReplay._decomp_after` and `_move_mid_pre` feed it in a replay. `result()` makes the section `markout_decomposed` and `write_result` the file `session_markouts_decomposed.jsonl`.
+  - `paper_session_writer` writes a paper session's files at its end, and `write_session_common` the files both kinds of session share.
+  - `LivePaperSession._events_from_recording` (F20) reads the messages back. `_end_file` protects the steps of the end from a full disk.
+- **CHANGE** (in `new_backtest/session_replay.py`; the switch is declared in `config_schema.py` and described in `profiles.py`, and the SDK documents are generated again):
+  - The part of `_decomp_after` that records one fill, the section and the file writer move to where both kinds of session use them. A replay's output stays the same byte for byte.
+  - `paper_session_writer` gets the section and the file.
+  - `live_paper_setup` reads the switch. With it on, the session's own tracker, which nobody reads in a paper session, isn't built, and `markout_resolve` leaves the list of settings that are not applied.
+- **NEW:** one function in `session_replay.py` that walks the messages and the fills. Nothing that exists fits: the replay's walk is its event loop, on our clock only. No new file, no new class. (In the end a second small one around it, which keeps a failure away from the rest: see "Added".)
+
+**A paper session now writes the price move after each of its fills, when the switch is on. In four trial sessions of both kinds all 4,494 values agree with a second, separate calculation. Trading isn't touched: the work is done after the session has stopped.**
+
+### What the switch does
+
+| | Off (every profile) | On |
+|---|---|---|
+| While trading | The session's own tracker collects values nobody works out | Not built: nothing is collected |
+| At the end | Nothing | `session_markouts_decomposed.jsonl`, one row per fill and time, as a replay writes it, and the section `markout_decomposed` in `session_manifest.json` |
+| The list of settings not applied | names `markout_resolve` | doesn't name it: it is applied |
+| A replay | writes its own, as before | the same, and lists the switch as not applied |
+
+### The rules
+
+- **The price at a fill** is the one before the message that caused it, and the price at a later time is the book as of that time: the replay's own rules, in the same code.
+- **The clock** is written in the section. Orders sent: the venue's matching time of both the fill and the book. Simulated venues: ours, as in a replay, with the fill at the time it was booked. (F22 said the time the trade was received. The replay uses the booking time, so that is what makes the two comparable.)
+- **F22's trial used the time at which the venue sent its book messages.** The matching time is a few milliseconds earlier and is the one a fill carries, so the values here differ a little from F22's table.
+- Each venue is walked alone and in its own order. In an order session each row also says how long after the fill it was booked.
+- **Left out and counted, never mixed in:** a price older than 2 seconds (v1_20's own limit, ASSUMED), a fill before the first book, a fill without a venue time, a time that had not come when the session ended.
+- **If messages are missing** (a broken recording, a full disk, or over 2,000,000 messages) the values go as far as the messages do, and the section says how many are missing. F22 had proposed no values at all.
+- **If it fails,** the section says so and why. The other files and the summary are written as usual.
+
+### Trials
+
+The same tests as in F22: the Mac, recorded Tokyo market at live speed, settings that make it trade often. **Mechanics only.**
+
+| Session | Fills | Rows | Different from the second calculation | Time at the end |
+|---|---|---|---|---|
+| Order session, 4 minutes | 252 | 1,764 | 0 | 0.57 s |
+| Order session, 2 minutes, with a 1 s pause | 138 | 966 | 0 | 0.27 s |
+| Queue simulator, 4 minutes | 186 | 1,302 | 0 | 0.57 s |
+| Queue simulator, 40 seconds | 66 | 462 | 0 | not measured |
+
+- **The second calculation found one fault, now repaired and tested.** One message can fill several simulated orders. The order manager books each at least a nanosecond after the last, so all but the first got the price after the message. The 40-second session was worked out again from its files after the repair.
+- In 8 of 4,494 values a book message and the time asked for fell on the same moment. Rounding then decides which of the two books counts, as in a replay. They are accepted either way.
+- The file was about 12% of the ledger's size. The room F20 keeps free at the end covers it.
+
+### Checks
+
+| Check | Result |
+|---|---|
+| The 36 test files that touch the changed code | 3,207 passed, 1 skipped, 3 expected failures |
+| v1_18, three hours, against its reference | 26 of 26 files equal |
+| G0 (frozen and pinned profiles) | PASS, 32 of 32 |
+| Full suite, G1, G3 | not run |
+
+- **The usual three-hour identity run has no fills,** so it says nothing about the code that was moved. For that, v1_20 was replayed over 20 minutes of 29 October with the trading settings above, with the old and the new code: 36 fills, 252 rows, **every result the same byte for byte.** Only the run's own records differ (folder names, code checksum, run time).
+
+### Not covered
+
+- No live venue and no testnet. The venue times of the fills came from stand-ins.
+- If a real venue left the time out of a report and our own were put in its place, the rows would not show it.
+- A session of hours: not run. The time grows with the messages: 12,000 took 0.57 s, so two hours (about 360,000 at this rate) would take about 17 s, before the summary is written (estimate).
+
+### Added in this order (price move after each fill)
+
+- Files, classes: none. Switch: `operations.paper_markouts`, OFF, in no profile.
+- Functions in `session_replay.py`, new: `walk_markouts` (the messages and the fills into the tracker), `_paper_markouts` (the section and the file; keeps a failure away from the rest).
+- Functions there, taken out of the replay's code so that both kinds of session use them: `_decomposed_tracker`, `_markout_age_kw`, `_record_markout_fill`, `_markout_section`, `_write_markout_rows`.
+- Tests: 10 in `test_session_replay.py` and `test_single_candidate.py`.

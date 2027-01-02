@@ -655,7 +655,8 @@ Profiles and switches, session replay of a recording, batch and walk-forward run
 | `write_route_records` | `(layer, out_dir: 'Path', ledger_events: 'list[dict] \| None' = None) -> 'dict \| None'` | `new_backtest.session_replay.write_route_records` | STABLE | replay, paper, testnet |
 | `write_restart_processes` | `(replay: "'SessionReplay'", out_dir: 'Path') -> 'None'` | `new_backtest.session_replay.write_restart_processes` | STABLE | replay, paper, testnet |
 | `write_session_common` | `(result: 'dict', out_dir: 'Path', *, write_intent: 'bool' = True, hedge_price_basis: 'str' = 'simulated fill price at hedge arrival (size-aware where the venue book has depth; with best bid/ask only, as Binance in March 2024, the touch is assumed to fit the size)') -> 'None'` | `new_backtest.session_replay.write_session_common` | STABLE | replay, paper, testnet |
-| `paper_session_writer` | `(paper) -> 'dict[str, Any]'` | `new_backtest.session_replay.paper_session_writer` | STABLE | replay, paper, testnet |
+| `walk_markouts` | `(tracker, events, ledger_events, *, venue_clock: 'bool') -> 'dict[str, int]'` | `new_backtest.session_replay.walk_markouts` | STABLE | replay, paper, testnet |
+| `paper_session_writer` | `(paper, markout_tracker=None) -> 'dict[str, Any]'` | `new_backtest.session_replay.paper_session_writer` | STABLE | replay, paper, testnet |
 | `write_result` | `(result: 'dict', out_dir: 'Path') -> 'None'` | `new_backtest.session_replay.write_result` | STABLE | replay, paper, testnet |
 | `old_fills` | `(run_dir: 'Path') -> 'list[dict]'` | `new_backtest.session_replay.old_fills` | STABLE | replay, paper, testnet |
 | `new_fills` | `(run_dir: 'Path') -> 'list[dict]'` | `new_backtest.session_replay.new_fills` | STABLE | replay, paper, testnet |
@@ -1443,7 +1444,7 @@ Fill-model fits, queue sensitivity, schedule and hedge studies, simulator valida
 | `synthetic_book_events` | `(count: 'int', *, venues: 'tuple[str, str]' = ('BINANCE', 'BYBIT'), instrument_id: 'str' = 'BTC-USDT-SPOT', seed: 'int' = 7, start_ns: 'int' = 1700000000000000000, interval_ns: 'int' = 50000000, dislocation_every: 'int' = 200, dislocation_bps: 'Decimal' = Decimal('14'), tick: 'Decimal' = Decimal('0.10')) -> 'list[dict[str, Any]]'` | `crypto_stat_arb.benchmark.synthetic_book_events` | RESEARCH | none (not on a session path) |
 | `run_benchmark` | `(config_path: 'Path', output_dir: 'Path', *, events_path: 'Path \| None' = None, synthetic_count: 'int' = 20000, seed: 'int' = 7) -> 'dict[str, Any]'` | `crypto_stat_arb.benchmark.run_benchmark` | RESEARCH | none (not on a session path) |
 
-Total public names: 1263.
+Total public names: 1264.
 
 ## Every source file of src/crypto_stat_arb and src/new_backtest (U4)
 

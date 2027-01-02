@@ -19,6 +19,7 @@ backtester's own margin step (the core margin engine replaces it). A book that e
 """
 from __future__ import annotations
 
+import functools
 import gzip
 import json
 import dataclasses
@@ -351,10 +352,7 @@ class SessionReplay:
         self.regime_boundaries = regime_boundaries
         self.decomp = None
         if decompose_markouts:
-            from crypto_stat_arb.simulation.latency_model import MarkoutTracker
-            self.decomp = MarkoutTracker(tuple(config.markout_horizons_s), decompose=True, **({"mid_max_age_s": float(config.markout_mid_max_age_s)}
-                                                                                                if getattr(config, "markout_mid_max_age_s", None) is not None else {}),   # W12 item 5 (OFF)
-                                         **({"fill_price_denominator": True} if getattr(config, "markout_fill_price_denominator", False) else {}))           # B6 (GAP02, OFF)
+            self.decomp = _decomposed_tracker(config)
         self._mid_pre: dict[str, float] = {}
         self._mid_pre_ts: dict[str, float] = {}                                 # W12 item 5: each venue's last book message (any kind), the age the rule reads
         self.markout_exact = getattr(config, "markout_resolve", "touch_change") == "exact"
@@ -654,7 +652,7 @@ class SessionReplay:
             self.config_notes["timing_host_queue"] = (f"ON: one message at a time on the host; requests {config.timing.host_queue['requests']}; order {config.timing.host_queue['order']}; ties {config.timing.host_queue['ties']}; times: "
                                                       f"{config.timing.host_queue['source']}; timing.processing_ms is not added. Each message is kept at its arrival time, its orders leave later")
         live_only = [name for name, on in (("oms.order_gateway", order_gateway_from_profile(profile)), ("session.private_first", private_first_from_profile(profile)),
-                                           ("oms.hedge_lag_cap", hedge_lag_cap_from_profile(profile)), ("oms.hedge_lane_early", (profile.get("oms") or {}).get("hedge_lane_early")), ("operations.skip_ioc_fee_read", (profile.get("operations") or {}).get("skip_ioc_fee_read")), ("oms.session_limits.arrival_buffer_frames", ((profile.get("oms") or {}).get("session_limits") or {}).get("arrival_buffer_frames"))) if on]
+                                           ("oms.hedge_lag_cap", hedge_lag_cap_from_profile(profile)), ("oms.hedge_lane_early", (profile.get("oms") or {}).get("hedge_lane_early")), ("operations.skip_ioc_fee_read", (profile.get("operations") or {}).get("skip_ioc_fee_read")), ("operations.paper_markouts", (profile.get("operations") or {}).get("paper_markouts")), ("oms.session_limits.arrival_buffer_frames", ((profile.get("oms") or {}).get("session_limits") or {}).get("arrival_buffer_frames"))) if on]
         if live_only:                                                     # 12 Dec C3 and C4: the live loop's own switches
             self.config_notes["live_loop_switches"] = f"not applied in a replay: {live_only} (timing.host_queue requests: gateway replays the order gateway's effect on timing)"
         self.decision_clock = None
@@ -1308,10 +1306,7 @@ class SessionReplay:
             self.session.resolve_markouts(event.receive_ts_ns)
 
     def _age_kw(self) -> dict:
-        """W12 item 5: the age rule's inputs, only when markout_mid_max_age_s is set (off: the calls are exactly as before)."""
-        if self.decomp is None or self.decomp.mid_max_age_s is None:
-            return {}
-        return {"mid_ts": dict(self._mid_pre_ts), "mid_ts_basis": "last_book_message"}
+        return {} if self.decomp is None else _markout_age_kw(self.decomp, self._mid_pre_ts)
 
     def _decomp_after(self, event) -> None:
         """Record the fills this event caused with the mid before it, then move that mid on to the state after it."""
@@ -1321,14 +1316,8 @@ class SessionReplay:
             self._decomp_pos += 1
             if e.get("event_type") != "FILL":
                 continue
-            venue = e["venue"]
-            m0 = self._mid_pre.get(venue)
-            if m0 is None or m0 <= 0:
+            if not _record_markout_fill(self.decomp, e, e["ts_ns"] / _NS, self._mid_pre, self._mid_pre_ts):
                 self.decomp_skipped_no_mid += 1
-                continue
-            role = "maker" if (e.get("order") or {}).get("post_only") else "taker"
-            age = {} if self.decomp.mid_max_age_s is None else {"mid_at_fill_ts": self._mid_pre_ts.get(venue), "mid_ts_basis": "last_book_message"}
-            self.decomp.record_fill(e["ts_ns"] / _NS, venue, str(e["side"]).lower(), float(e["fill_price"]), float(e["fill_quantity"]), role, mid_at_fill=m0, fee=float(e.get("fee_delta") or 0.0), **age)
         self._move_mid_pre(event)
 
     CC_LEVELS = 50
@@ -1927,10 +1916,7 @@ class SessionReplay:
                                   **({"pairs_skipped_off_map": dict(self.strategy.pairs_skipped_off_map)} if getattr(self.strategy, "pairs_skipped_off_map", None) else {})},     # 4 Dec respect_route_map: written only when something was left out
             "reject_trace": self.reject_trace,
             "execution_layer": self._layer_report(), "intent_journal": list(s.intent_observer.layer.journal) if s.intent_observer is not None else None, "_maker_observations": self._observation_rows() if self.obs is not None else None, "_decision_events": rec["_decision_events"], "intent_fills": list(s.intent_observer.layer.fills) if s.intent_observer is not None else None,
-            **({} if self.decomp is None else {"markout_decomposed": {
-                "label": "EXPLORATORY: decomposed markouts (captured C, adverse D, M = C + D, fee, net) per fill and horizon, bps of the mid at the fill, positive = good for us; mid at the fill = the mid before the event that caused it",
-                "by_venue_role": self.decomp.decomposed_summary(by=("venue", "role")), "excluded_counts": self.decomp.excluded_counts(), "fills_skipped_no_mid_before": self.decomp_skipped_no_mid,
-                "rows": len(self.decomp.rows), "age_rule": "off (no mid_max_age_s)" if self.decomp.mid_max_age_s is None else f"on: mid_max_age_s {self.decomp.mid_max_age_s} (last book message of any kind; W12 item 5)"}, "_markout_rows": list(self.decomp.rows)}),
+            **({} if self.decomp is None else {"markout_decomposed": _markout_section(self.decomp, self.decomp_skipped_no_mid), "_markout_rows": list(self.decomp.rows)}),
             **({} if self.quote_ends is None else self._quote_record(orders, fills)),
             **(self._funding_counterfactual(signals) if getattr(self.strategy.config, "funding_counterfactual", False) else {}),
             **(self._pair_ledger(fills) if getattr(self.config, "pair_ledger", False) else {}),
@@ -2457,9 +2443,113 @@ def write_session_common(result: dict, out_dir: Path, *, write_intent: bool = Tr
                                                                           **({"impact_level3": result["impact_level3"]} if "impact_level3" in result else {})}, indent=1, default=str))
 
 
-def paper_session_writer(paper) -> dict[str, Any]:
+# ---- the decomposed price moves after a fill: one place for the replay and the paper session (2 Jan 2027, order F22 part 2) ----------------------------------------------------------
+def _decomposed_tracker(config):
+    from crypto_stat_arb.simulation.latency_model import MarkoutTracker
+    return MarkoutTracker(tuple(config.markout_horizons_s), decompose=True, **({"mid_max_age_s": float(config.markout_mid_max_age_s)}
+                                                                                if getattr(config, "markout_mid_max_age_s", None) is not None else {}),   # W12 item 5 (OFF)
+                          **({"fill_price_denominator": True} if getattr(config, "markout_fill_price_denominator", False) else {}))           # B6 (GAP02, OFF)
+
+
+def _markout_age_kw(tracker, mid_ts: dict) -> dict:
+    """W12 item 5: the age rule's inputs, only when markout_mid_max_age_s is set (off: the calls are exactly as before)."""
+    return {} if tracker.mid_max_age_s is None else {"mid_ts": dict(mid_ts), "mid_ts_basis": "last_book_message"}
+
+
+def _record_markout_fill(tracker, e: dict, ts_s: float, mids: dict, mid_ts: dict, **more) -> bool:
+    """One FILL row of the ledger into the tracker, at `ts_s` on the clock of `mids`; False when its venue had no mid yet."""
+    venue = e["venue"]
+    m0 = mids.get(venue)
+    if m0 is None or m0 <= 0:
+        return False
+    role = "maker" if (e.get("order") or {}).get("post_only") else "taker"
+    age = {} if tracker.mid_max_age_s is None else {"mid_at_fill_ts": mid_ts.get(venue), "mid_ts_basis": "last_book_message"}
+    tracker.record_fill(ts_s, venue, str(e["side"]).lower(), float(e["fill_price"]), float(e["fill_quantity"]), role, mid_at_fill=m0, fee=float(e.get("fee_delta") or 0.0), **age, **more)
+    return True
+
+
+def _markout_section(tracker, skipped_no_mid: int) -> dict[str, Any]:
+    return {"label": "EXPLORATORY: decomposed markouts (captured C, adverse D, M = C + D, fee, net) per fill and horizon, bps of the mid at the fill, positive = good for us; mid at the fill = the mid before the event that caused it",
+            "by_venue_role": tracker.decomposed_summary(by=("venue", "role")), "excluded_counts": tracker.excluded_counts(), "fills_skipped_no_mid_before": skipped_no_mid,
+            "rows": len(tracker.rows), "age_rule": "off (no mid_max_age_s)" if tracker.mid_max_age_s is None else f"on: mid_max_age_s {tracker.mid_max_age_s} (last book message of any kind; W12 item 5)"}
+
+
+def _write_markout_rows(rows, out_dir: Path) -> None:
+    with (out_dir / "session_markouts_decomposed.jsonl").open("w") as fh:
+        for row in rows:
+            fh.write(json.dumps(row, default=str) + "\n")
+
+
+def walk_markouts(tracker, events, ledger_events, *, venue_clock: bool) -> dict[str, int]:
+    """A finished session's book messages (in the order it applied them) and its ledger's fills into `tracker`, by the replay's rules: the mid at a fill is the one before the event that caused it,
+    and a horizon reads the book as of its time. The clock is ours (received, booked), as in a replay; with `venue_clock` it is the venue's own matching time of both the message and the fill, and each
+    row says how long after the fill we booked it. Each venue is walked alone, in its own order: a venue's clock says nothing about another's, and one that goes back counts from the time before it."""
+    from crypto_stat_arb.orderbook import OrderBook as CoreBook
+    stamp = (lambda ev: ev.source_ts_ns or ev.exchange_ts_ns) if venue_clock else (lambda ev: ev.receive_ts_ns)
+    counts = {"fills_skipped_no_mid_before": 0, "fills_skipped_no_venue_time": 0}
+    fills: dict[str, list] = {}
+    for e in ledger_events:
+        if e.get("event_type") != "FILL":
+            continue
+        at = e["ts_ns"]
+        if venue_clock:                                                   # the first update that reported this much filled; a later one (a cancel) repeats the amount
+            at = next((u["event_ts_ns"] for u in e["order"]["state_updates"] if Decimal(str(u["cumulative_filled_quantity"])) == Decimal(str(e["cumulative_filled_quantity"])) and u["event_ts_ns"]), None)
+            if at is None:
+                counts["fills_skipped_no_venue_time"] += 1
+                continue
+        fills.setdefault(e["venue"], []).append((int(at), e))
+    same_event_ns = 0 if venue_clock else 1_000                           # the OMS stamps each fill at least 1 ns after the last: a message's second fill is booked a few ns after it, and is still its fill
+    end_ns = max((stamp(ev) for ev in events), default=0)
+    for venue, rows in sorted(fills.items()):
+        rows.sort(key=lambda row: row[0])
+        books, mids, mid_ts, now, done = {}, {}, {}, 0, 0
+
+        def record(upto: int | None) -> None:
+            nonlocal done
+            while done < len(rows) and (upto is None or rows[done][0] <= upto):
+                at, e = rows[done]
+                done += 1
+                if not _record_markout_fill(tracker, e, at / _NS, mids, mid_ts, **({"tags": {"booked_after_ms": (e["ts_ns"] - at) / 1e6}} if venue_clock else {})):
+                    counts["fills_skipped_no_mid_before"] += 1
+        for ev in events:
+            if ev.venue != venue:
+                continue
+            now = max(now, stamp(ev))
+            record(now + same_event_ns)
+            if tracker.due(now / _NS):
+                tracker.resolve_asof(now / _NS, mids, **_markout_age_kw(tracker, mid_ts))
+            book = books.setdefault(ev.instrument_id, CoreBook(venue, ev.instrument_id))
+            book.apply(ev)
+            mid_ts[venue] = now / _NS
+            if book.bids and book.asks:
+                mids[venue] = float((book.best_bid + book.best_ask) / 2)
+        record(None)
+        for finalize in (False, True):
+            tracker.resolve_asof(end_ns / _NS + 1e-9, mids, finalize=finalize, **_markout_age_kw(tracker, mid_ts))
+    return counts
+
+
+def _paper_markouts(paper, markout_tracker) -> dict[str, Any]:
+    """operations.paper_markouts (2 Jan 2027, OFF): the section for the manifest; the rows go to the replay's file. Records only, so whatever fails here is named in the section and costs nothing else."""
+    venue_clock = paper.session.execution_mode == ExecutionMode.VENUE_TESTNET
+    try:
+        tracker = markout_tracker()
+        counts = walk_markouts(tracker, paper.events, paper.session.ledger.events, venue_clock=venue_clock)
+        section = _markout_section(tracker, counts["fills_skipped_no_mid_before"])
+        if tracker.rows:
+            _write_markout_rows(tracker.rows, paper.output_dir)
+        return {**section, "fills_skipped_no_venue_time": counts["fills_skipped_no_venue_time"],
+                "clock": "the venue's matching time of the fill and of each book message" if venue_clock else "our clock: the fill when booked, each book message when received (as in a replay)",
+                "messages": len(paper.events), "messages_missing": paper.events_missing_from_recording + paper.dropped_from_memory}
+    except Exception as exc:                                               # noqa: BLE001
+        (paper.output_dir / "session_markouts_decomposed.jsonl").unlink(missing_ok=True)
+        return {"status": "NOT_WORKED_OUT", "reason": f"{type(exc).__name__}: {exc}"}
+
+
+def paper_session_writer(paper, markout_tracker=None) -> dict[str, Any]:
     """Owner 21 Nov (item 6 b): what a paper session (simulated or with sends) writes at its end through the shared writer: session_orders, session_fills, session_signals, session_decision_events (only
-    when any), session_pair_economics and a PAPER session_manifest.json (no replay-only sections). Handed to the core's LivePaperSession by live_paper_setup, so the core imports no backtester."""
+    when any), session_pair_economics and a PAPER session_manifest.json (no replay-only sections). Handed to the core's LivePaperSession by live_paper_setup, so the core imports no backtester.
+    `markout_tracker` (operations.paper_markouts, OFF): makes the tracker for the price moves after each fill."""
     s = paper.session
     shim = next(x for x in s.strategies if isinstance(x, ArbSessionStrategy))
     rec = session_records(s, shim)
@@ -2483,8 +2573,12 @@ def paper_session_writer(paper) -> dict[str, Any]:
     route = write_route_records(s.intent_observer.layer if s.intent_observer is not None else None, paper.output_dir, getattr(s.ledger, "events", None))     # Phase 3 Part 4: the same writer as the replay
     if route is not None:
         manifest["route_records"] = route
+    if markout_tracker is not None:
+        manifest["markout_decomposed"] = _paper_markouts(paper, markout_tracker)
+        manifest["not_in_a_paper_manifest"] = manifest["not_in_a_paper_manifest"].replace("markout decomposition, ", "")
     (paper.output_dir / "session_manifest.json").write_text(json.dumps(manifest, indent=1, default=str))
-    return {"files": sorted(p.name for p in paper.output_dir.iterdir() if p.name.startswith("session_")), **manifest["counts"]}
+    return {"files": sorted(p.name for p in paper.output_dir.iterdir() if p.name.startswith("session_")), **manifest["counts"],
+            **({} if markout_tracker is None else {"markout_rows": manifest["markout_decomposed"].get("rows", 0)})}
 
 
 def write_result(result: dict, out_dir: Path) -> None:
@@ -2530,9 +2624,7 @@ def write_result(result: dict, out_dir: Path) -> None:
             for row in result["_quote_record"]:
                 fh.write(json.dumps(row, sort_keys=True, default=str) + "\n")
     if result.get("_markout_rows"):
-        with (out_dir / "session_markouts_decomposed.jsonl").open("w") as fh:
-            for row in result["_markout_rows"]:
-                fh.write(json.dumps(row, default=str) + "\n")
+        _write_markout_rows(result["_markout_rows"], out_dir)
     (out_dir / "session_manifest.json").write_text(json.dumps({k: v for k, v in result.items() if k not in ("signals", "orders", "fills", "reject_trace", "intent_journal", "intent_fills", "_markout_rows", "_maker_observations", "_decision_events", "_lifecycle", "_ems_coverage", "_dislocation_episodes", "_quote_record", "_opportunity_report", "_funding_counterfactual", "_pair_ledger", "_cost_chain")}, indent=1, default=str))
 
 
@@ -2688,8 +2780,11 @@ def live_paper_setup(profile_name: str, overrides=None, case_label: str | None =
     # Sprint 2b (owner 4 Dec, option A): the replay-fidelity rules (W12 items 2 and 5: truth books from the recording, the cancel time basis, the equal-time policy, the exact markout resolution)
     # describe how a REPLAY reproduces the venue; a paper session has the live venue's books and clock and applies none of them. It ACCEPTS a profile that sets them (so the candidate can carry them)
     # and lists them in its setup summary as not applied (as for the Phase 4 outputs, 3 Dec). Until 4 Dec each was refused here.
+    paper_markouts = (profile.get("operations") or {}).get("paper_markouts", False)          # 2 Jan 2027 (order F22 part 2), OFF: the price moves after each fill, worked out at the session's end
+    if not isinstance(paper_markouts, bool):
+        raise ValueError(f"operations.paper_markouts must be true or false, got {paper_markouts!r}")
     replay_only_settings = sorted([n for n in ("recorded_truth_books", "session_cancel_time_basis", "session_equal_time_policy", "session_monotonic_clock", "session_paper_processing_clock") if getattr(cfg, n, False)]
-                                  + (["markout_resolve"] if getattr(cfg, "markout_resolve", "touch_change") != "touch_change" else []))
+                                  + (["markout_resolve"] if getattr(cfg, "markout_resolve", "touch_change") != "touch_change" and not paper_markouts else []))
     if cfg.timing is not None and cfg.timing.processing_ms:              # owner 9 Dec (v1_20 sets it): a paper session runs on the wall clock, so its own processing time is real already;
         replay_only_settings.append("timing.processing_ms")              # the replay's constant would count it twice. Accepted, not applied, listed.
         cfg.timing = dataclasses.replace(cfg.timing, processing_ms={}, processing_source="")
@@ -2732,6 +2827,9 @@ def live_paper_setup(profile_name: str, overrides=None, case_label: str | None =
     # `profile_safety_default`), and every paper session its execution config, the intent journal and the markout horizons: before this it ran none of them (audit A2 12.2 finding 4).
     session_kwargs = profile_session_rules(cfg, profile, names, hedge_policy=hedge_policy, latency_model=TimelinesLatencyModel(timelines) if timelines is not None else None,
                                            layer_risk_mode=layer_risk_mode, breaker_config=breaker_config)
+    if paper_markouts:                                                # no paper file ever read the session's own tracker: not built, so it collects nothing while trading
+        for name in ("markout_horizons_s", "markout_resolve"):
+            session_kwargs.pop(name, None)
 
     def build(paper) -> list:
         session = paper.session
@@ -2770,7 +2868,7 @@ def live_paper_setup(profile_name: str, overrides=None, case_label: str | None =
             "order_gateway": order_gateway_from_profile(profile),             # 12 Dec C3: False for every profile without oms.order_gateway (OFF)
             "private_first": private_first_from_profile(profile), "hedge_lag_cap": hedge_lag_cap_from_profile(profile),      # 12 Dec C4: False and None for every profile without the keys (OFF)
             "persistent_http": persistent_http_from_profile(profile),         # 15 Oct item 2: False for every profile without oms.persistent_http (OFF)
-            "session_writer": paper_session_writer,                           # owner 21 Nov (item 6 b): the paper session writes guard B's common set through the shared writer
+            "session_writer": functools.partial(paper_session_writer, markout_tracker=lambda: _decomposed_tracker(cfg)) if paper_markouts else paper_session_writer,                           # owner 21 Nov (item 6 b): the paper session writes guard B's common set through the shared writer
             # owner 21 Nov (single-candidate item 3): paper without sends may run any profile; its summary says which lifecycle, and only the CANDIDATE's paper output is candidate evidence.
             # Paper WITH sends is refused for a non-CANDIDATE profile by the core session itself (TradingSession, VENUE_TESTNET).
             "profile_lifecycle": {"profile": profile.get("name"), "lifecycle": profile_lifecycle(profile.get("name")),

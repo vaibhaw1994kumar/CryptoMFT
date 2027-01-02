@@ -367,6 +367,25 @@ class RecordedReplayAndDecomposedMarkouts(unittest.TestCase):
         self.assertEqual({r["role"] for r in rows}, {"maker", "taker"})
         self.assertIn("BYBIT|maker", md["by_venue_role"])
 
+    def test_the_walk_over_a_finished_sessions_messages_gives_the_replays_own_values(self):
+        """2 Jan 2027 (operations.paper_markouts): a paper session works its price moves out at its end, from its messages and its fills. On a replay's messages and fills, and the replay's clock, the
+        walk gives the replay's own rows."""
+        from crypto_stat_arb.models import TradeEvent
+        from new_backtest import session_replay as sr
+        events = self._core_events()
+        rep = self._replay(decompose_markouts=True)
+        rep.run_recorded(iter(events))
+        books = [e for e in events if not isinstance(e, TradeEvent)]
+        tracker = sr._decomposed_tracker(rep.config)
+        counts = sr.walk_markouts(tracker, books, rep.session.ledger.events, venue_clock=False)
+        key = lambda r: (r["venue"], r["ts"], r["horizon_s"])
+        end = max(e.receive_ts_ns for e in books) / 1e9
+        mine, theirs = ({key(r): r for r in t.rows if r["ts"] + r["horizon_s"] < end} for t in (tracker, rep.decomp))       # after the last book message only the replay has trades to read on
+        self.assertGreater(len(mine), 0)
+        self.assertEqual(mine, theirs)
+        self.assertEqual({key(r) for r in tracker.rows}, {key(r) for r in rep.decomp.rows})
+        self.assertEqual(counts, {"fills_skipped_no_mid_before": 0, "fills_skipped_no_venue_time": 0})
+
     def test_mark_from_mid_is_labelled_off_by_default_and_an_exchange_mark_wins_for_its_venue(self):
         from crypto_stat_arb.derivatives import DerivativeTicker
         plain = self._replay().run_recorded(iter(self._core_events()))
@@ -412,6 +431,104 @@ class RecordedReplayAndDecomposedMarkouts(unittest.TestCase):
         cfg = apply_profile(profile, dataset="mar2024", data_root=str(SLICES), pair="SOLUSDT", start_date="2024-03-11", end_date="2024-03-11", output_dir="/tmp/x_d5_rec")
         with self.assertRaises(ValueError):
             SessionReplay(cfg, profile).run_recorded(iter(()))
+
+
+class PriceMovesOfAPaperSession(unittest.TestCase):
+    """2 Jan 2027 (order F22, part 2, operations.paper_markouts): the walk over a finished session's messages and fills, worked out by hand."""
+
+    MS = 1_000_000
+    T0 = 1_700_000_000_000 * 1_000_000
+
+    def book(self, venue, at_ms, mid, *, seen_ms=None, pushed_ms=None, snapshot=True):
+        """One book message: matched at `at_ms`, pushed at `pushed_ms`, received at `seen_ms`."""
+        from crypto_stat_arb.models import MarketEvent
+        t = lambda ms: self.T0 + int(ms * self.MS)
+        self.n = getattr(self, "n", 0) + 1
+        return MarketEvent.from_dict({"event_type": "BOOK_SNAPSHOT", "venue": venue, "instrument_id": "SOL-USDT-PERP", "source_ts_ns": t(at_ms), "exchange_ts_ns": t(at_ms + 3 if pushed_ms is None else pushed_ms),
+                                      "receive_ts_ns": t(at_ms + 10 if seen_ms is None else seen_ms), "sequence": self.n, "bids": [{"price": str(Decimal(str(mid)) - Decimal("0.01")), "quantity": "5"}],
+                                      "asks": [{"price": str(Decimal(str(mid)) + Decimal("0.01")), "quantity": "5"}], "event_id": f"b{self.n}"})
+
+    def fill(self, venue, at_ms, price, *, booked_ms=None, side="BUY", updates=None, filled="1", post_only=True):
+        t = lambda ms: self.T0 + int(ms * self.MS)
+        updates = [("1", at_ms)] if updates is None else updates
+        return {"event_type": "FILL", "ts_ns": t(at_ms + 5 if booked_ms is None else booked_ms), "venue": venue, "side": side, "fill_price": price, "fill_quantity": "1", "fee_delta": "0",
+                "cumulative_filled_quantity": Decimal(filled), "order": {"post_only": post_only, "state_updates": [{"cumulative_filled_quantity": q, "event_ts_ns": t(ms)} for q, ms in updates]}}
+
+    def walk(self, events, fills, *, venue_clock=True, horizons=(0.1,), age=2.0):
+        from crypto_stat_arb.simulation.latency_model import MarkoutTracker
+        from new_backtest.session_replay import walk_markouts
+        tracker = MarkoutTracker(horizons, decompose=True, **({} if age is None else {"mid_max_age_s": age}))
+        return tracker, walk_markouts(tracker, events, fills, venue_clock=venue_clock)
+
+    def test_the_mid_is_the_one_before_the_fill_also_when_a_message_has_the_same_time(self):
+        events = [self.book("BYBIT", 0, 100), self.book("BYBIT", 50, 101), self.book("BYBIT", 140, 102), self.book("BYBIT", 149, 103), self.book("BYBIT", 151, 104)]
+        tracker, _ = self.walk(events, [self.fill("BYBIT", 50, 100)])
+        row, = tracker.rows
+        self.assertEqual((row["mid_at_fill"], row["mid_at_h"], row["at_end"]), (100.0, 103.0, False))      # at 50 ms: before that message; at 150 ms: the book as of that time
+        self.assertAlmostEqual(row["captured_bps"], 0.0)
+        self.assertAlmostEqual(row["adverse_bps"], 300.0)
+        self.assertEqual(row["booked_after_ms"], 5.0)
+
+    def test_an_order_sessions_clock_is_the_matching_time_of_fill_and_book_and_a_simulated_ones_is_ours(self):
+        events = [self.book("BYBIT", 0, 100), self.book("BYBIT", 52, 101, pushed_ms=70, seen_ms=80), self.book("BYBIT", 400, 102)]
+        fills = [self.fill("BYBIT", 60, 100, booked_ms=75)]
+        self.assertEqual(self.walk(events, fills)[0].rows[0]["mid_at_fill"], 101.0)                        # the venue matched the book message (52) before the fill (60), and sent it (70) after
+        row = self.walk(events, fills, venue_clock=False)[0].rows[0]
+        self.assertEqual(row["mid_at_fill"], 100.0)                                                        # we booked the fill (75) before we received the message (80)
+        self.assertNotIn("booked_after_ms", row)
+
+    def test_several_fills_from_one_message_all_get_the_mid_before_it_on_our_clock(self):
+        """Simulated venues: a message fills several orders, and the OMS stamps each at least 1 ns after the last (`max(candidate, last + 1)`). The replay gives all of them the mid before that message."""
+        events = [self.book("BYBIT", 0, 100), self.book("BYBIT", 40, 101), self.book("BYBIT", 400, 102)]                 # received at 10, 50 and 410 ms
+        fills = [self.fill("BYBIT", 50, 100, booked_ms=50), self.fill("BYBIT", 50, 100, booked_ms=50), self.fill("BYBIT", 50, 100, booked_ms=50.5)]
+        fills[1]["ts_ns"] += 20
+        self.assertEqual([r["mid_at_fill"] for r in self.walk(events, fills, venue_clock=False)[0].rows], [100.0, 100.0, 101.0])      # half a millisecond later is another moment
+
+    def test_two_fills_of_one_order_keep_their_own_times(self):
+        events = [self.book("BYBIT", 0, 100), self.book("BYBIT", 50, 101), self.book("BYBIT", 400, 102)]
+        fills = [self.fill("BYBIT", 0, 100, booked_ms=20, updates=[("0", 1), ("1", 20)], filled="1"),
+                 self.fill("BYBIT", 0, 100, booked_ms=90, updates=[("0", 1), ("1", 20), ("3", 60), ("3", 95)], filled="3")]      # the last update is the cancel that came after
+        self.assertEqual([r["mid_at_fill"] for r in self.walk(events, fills)[0].rows], [100.0, 101.0])
+
+    def test_one_venue_going_quiet_or_its_clock_going_back_does_not_touch_the_other(self):
+        events = [self.book("BYBIT", 0, 100), self.book("BINANCE", 1_000, 200), self.book("BYBIT", 1_000, 101), self.book("BINANCE", 990, 201), self.book("BINANCE", 1_200, 202)]
+        events += [self.book("BINANCE", ms, 202) for ms in range(2_000, 9_000, 1_000)]
+        tracker, _ = self.walk(events, [self.fill("BYBIT", 1_050, 101), self.fill("BINANCE", 1_050, 201, side="SELL", post_only=False)], horizons=(0.1, 5.0))
+        rows = {(r["venue"], r["role"], r["horizon_s"]): r for r in tracker.rows}
+        self.assertEqual(rows[("BINANCE", "taker", 0.1)]["mid_at_h"], 201.0)                                # the message that went back in time counts from the time before it, in its own order
+        self.assertEqual(set(rows), {("BYBIT", "maker", 0.1), ("BINANCE", "taker", 0.1), ("BINANCE", "taker", 5.0)})
+        self.assertEqual(tracker.excluded_counts()["5s"], {"stale_mid": 1})                                # Bybit's last message is 5 s old by then: left out and counted, not "at the end"
+
+    def test_fills_after_the_last_message_or_before_the_first_one_are_counted(self):
+        events = [self.book("BYBIT", 100, 100), self.book("BYBIT", 200, 101)]
+        late = self.fill("BYBIT", 250, 100)
+        no_time = self.fill("BYBIT", 150, 100, updates=[("7", 150)])
+        tracker, counts = self.walk(events, [self.fill("BYBIT", 50, 100), late, no_time, {"event_type": "ORDER_STATE"}])
+        self.assertEqual(counts, {"fills_skipped_no_mid_before": 1, "fills_skipped_no_venue_time": 1})
+        row, = tracker.rows
+        self.assertEqual((row["mid_at_fill"], row["at_end"]), (101.0, True))
+        self.assertEqual(self.walk([], [late])[1], {"fills_skipped_no_mid_before": 1, "fills_skipped_no_venue_time": 0})
+
+    def test_the_switch_is_off_in_every_profile_and_takes_only_true_or_false(self):
+        import functools
+        from crypto_stat_arb.config_schema import SCHEMA
+        from new_backtest import session_replay as sr
+        name = "perp_perp_maker_taker_v1_20"
+        for f in (Path(__file__).resolve().parents[1] / "profiles").glob("*.yaml"):
+            self.assertNotIn("paper_markouts", f.read_text(), f.name)
+        self.assertIn("paper_markouts", SCHEMA["operations"])
+        off = sr.live_paper_setup(name)
+        self.assertIs(off["session_writer"], sr.paper_session_writer)
+        self.assertEqual(off["session_kwargs"]["markout_resolve"], "exact")
+        self.assertIn("markout_resolve", off["profile_lifecycle"]["replay_only_settings_not_applied_in_paper"])
+        on = sr.live_paper_setup(name, overrides=["operations.paper_markouts=true"], case_label="paper_markouts")
+        self.assertIsInstance(on["session_writer"], functools.partial)
+        self.assertEqual(set(off["session_kwargs"]) - set(on["session_kwargs"]), {"markout_horizons_s", "markout_resolve"})          # the session's own tracker, which nobody reads in a paper session
+        self.assertNotIn("markout_resolve", on["profile_lifecycle"]["replay_only_settings_not_applied_in_paper"])
+        tracker = on["session_writer"].keywords["markout_tracker"]()
+        self.assertEqual((tracker.horizons_s, tracker.mid_max_age_s), ((0.05, 0.1, 0.25, 0.5, 1.0, 5.0, 30.0), 2.0))
+        with self.assertRaisesRegex(ValueError, "operations.paper_markouts"):
+            sr.live_paper_setup(name, overrides=["operations.paper_markouts=1"], case_label="paper_markouts")
 
 
 class FundingRateFilesInTheReplay(unittest.TestCase):

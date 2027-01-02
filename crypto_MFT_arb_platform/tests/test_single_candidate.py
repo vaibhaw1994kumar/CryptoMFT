@@ -206,7 +206,7 @@ class GuardB(unittest.TestCase):
         from test_phase3 import _replay_run
         return _replay_run(out, **switches)
 
-    def _paper(self, tmp: Path):
+    def _paper(self, tmp: Path, **setup_kw):
         sys.path.insert(0, str(Path(__file__).resolve().parent))
         from test_paper_queue_sim import LivePaperRunsTheProfileStrategy as L
         from crypto_stat_arb.live_feed import LiveFeedSettings
@@ -214,7 +214,7 @@ class GuardB(unittest.TestCase):
         helper = L()
         (tmp / "cfg").mkdir(parents=True)
         cfg_file = helper.build_config(tmp / "cfg", CANDIDATE)
-        setup = sr.live_paper_setup(CANDIDATE)
+        setup = sr.live_paper_setup(CANDIDATE, **setup_kw)
         paper = LivePaperSession(cfg_file, tmp / "paper", "guard-b", LiveFeedSettings(udp_enabled=False, binance_market="linear", bybit_market="linear", durable=False),
                                  queue_simulation=setup["queue_simulation"], session_kwargs=setup["session_kwargs"], strategy_builder=setup["strategy_builder"], tick_seconds=3600,
                                  profile_lifecycle=setup["profile_lifecycle"], session_writer=setup["session_writer"])
@@ -271,6 +271,73 @@ class GuardB(unittest.TestCase):
                 self.assertIn("session_orders.jsonl", summary["session_common_set"]["files"])
             finally:
                 helper.close(paper)
+
+    ROWS = "session_markouts_decomposed.jsonl"
+
+    def _price_moves(self, tmp, on=True, patch=None, missing=0):
+        """A paper session of twenty messages, 1 ms apart, and one fill after the fifth; (its manifest, its files, its summary)."""
+        from unittest import mock
+        helper, paper = self._paper(Path(tmp), **({"overrides": ["operations.paper_markouts=true", "markout_horizons_s=[0.002, 30.0]"], "case_label": "paper_markouts"} if on else {}))
+        try:
+            self.assertEqual(paper.session.markouts is None, on)
+            helper.feed(paper, 10)
+            at = 1_700_000_000_005_500_000
+            paper.session.ledger.record("FILL", at, fill_id="f1", venue="BYBIT", instrument_id=paper.cfg.instrument_id, parent_id="p", opportunity_id="o", fee="0", fill_notional="100", average_price="100", side="BUY", fill_price="100.000", fill_quantity="1", fee_delta="0", cumulative_filled_quantity="1", order_id="x",
+                                        order={"post_only": True, "state_updates": [{"cumulative_filled_quantity": "1", "event_ts_ns": at - 4_000_000}]})
+            paper.service.recorder.close({})
+            if missing:
+                path = sorted(paper.service.recorder.session_dir.glob("part-*/canonical.jsonl"))[0]
+                path.write_text("".join(path.read_text().splitlines(True)[:-missing]))
+            with (patch or mock.patch.object(sr, "REPLAY_HEDGE_PRICE_BASIS", sr.REPLAY_HEDGE_PRICE_BASIS)):
+                summary = paper.finalize({"venues": {}})
+            return json.loads((paper.output_dir / "session_manifest.json").read_text()), {p.name: p.read_text(errors="replace") for p in paper.output_dir.iterdir() if p.is_file()}, summary
+        finally:
+            helper.close(paper)
+
+    def test_a_paper_session_writes_the_price_moves_only_with_the_switch(self):
+        """2 Jan 2027 (operations.paper_markouts, OFF)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            off, files_off, summary_off = self._price_moves(Path(tmp) / "off", on=False)
+            on, files, summary = self._price_moves(Path(tmp) / "on")
+        self.assertNotIn(self.ROWS, files_off)
+        self.assertNotIn("markout_decomposed", off)
+        self.assertIn("markout decomposition", off["not_in_a_paper_manifest"])
+        self.assertNotIn("markout decomposition", on["not_in_a_paper_manifest"])
+        self.assertEqual(set(files) - set(files_off), {self.ROWS})
+        rows = [json.loads(x) for x in files[self.ROWS].splitlines()]
+        self.assertEqual([(r["horizon_s"], r["at_end"], r["role"]) for r in rows], [(0.002, False, "maker"), (30.0, True, "maker")])
+        section = on["markout_decomposed"]
+        self.assertEqual(section["by_venue_role"]["BYBIT|maker"]["0.002s"]["n"], 1)
+        self.assertEqual((section["messages"], section["messages_missing"], section["fills_skipped_no_mid_before"]), (20, 0, 0))
+        self.assertIn("our clock", section["clock"])                                                         # simulated venues: the same clock as the replay
+        self.assertEqual(summary["session_common_set"]["markout_rows"], 2)
+        self.assertNotIn("markout_rows", summary_off["session_common_set"])
+
+    def test_price_moves_that_fail_or_miss_messages_say_so_and_cost_nothing_else(self):
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as tmp:
+            good, files, _ = self._price_moves(Path(tmp) / "good")
+            bad, files_bad, summary = self._price_moves(Path(tmp) / "bad", patch=mock.patch.object(sr, "walk_markouts", side_effect=KeyError("x")))
+            self.assertEqual(bad["markout_decomposed"], {"status": "NOT_WORKED_OUT", "reason": "KeyError: 'x'"})
+            self.assertEqual(set(files) - set(files_bad), {self.ROWS})
+            self.assertEqual(summary["session_common_set"]["markout_rows"], 0)
+            self.assertNotIn("end_of_session_incomplete", summary)
+
+            dump, real = [], json.dumps
+
+            def second_row_fails(row, *a, **k):
+                if isinstance(row, dict) and "horizon_s" in row:
+                    dump.append(1)
+                    if len(dump) == 2:
+                        raise OSError(28, "No space left on device")
+                return real(row, *a, **k)
+            torn, files_torn, _ = self._price_moves(Path(tmp) / "torn", patch=mock.patch.object(json, "dumps", second_row_fails))
+            self.assertIn("No space left", torn["markout_decomposed"]["reason"])
+            self.assertNotIn(self.ROWS, files_torn)                                                          # half a file would look whole
+
+            cut, files_cut, summary = self._price_moves(Path(tmp) / "cut", missing=4)
+            self.assertEqual((cut["markout_decomposed"]["messages"], cut["markout_decomposed"]["messages_missing"]), (16, 4))      # up to where they can be read, and the gap is named
+            self.assertIn(self.ROWS, files_cut)
 
     def test_both_runtimes_build_their_rows_with_one_function(self):
         import inspect
