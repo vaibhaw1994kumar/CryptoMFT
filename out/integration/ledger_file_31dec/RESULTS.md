@@ -8,7 +8,7 @@
 | F18 Stress test repair | Done before this order (outer `b08fae5`). In F15's two 2-hour runs a book was dropped 35 and 32 times; before the repair 503 times in the same recording (F14). The chains are gone |
 | F19 Tokyo disk | Done before this order: reported, and 17 folders deleted on 31 December with the owner's yes |
 | F21 (= F15) | Done, both days: "95% within 50 ms" NOT DECIDED (outer `3c7def9`). See `../hedge_delay_23dec/RESULTS.md` |
-| **F20** Evidence for `paper_events_from_recording` | **Done (2 January 2027), last section.** Same files. Not ready for v1_20: a half-written last line in the recording loses the end-of-session files |
+| **F20** Evidence for `paper_events_from_recording` | **Done (2 January 2027), last section.** Same files. Not ready for v1_20 then: a half-written last line in the recording lost the end-of-session files. **Both repairs built and committed the same day (core `c16c16c`), last section** |
 | F22 | Not started |
 | F16 | Reports a, b, c done. Built and OFF: b step 1 (fee read), a (records after the send). The fee read switch timed on Tokyo: shorter reply, no measurable change of the 95% level |
 
@@ -164,7 +164,7 @@ On 22 December the full case ended at Bybit 2, Binance -1 with no alarm.
 8. In an outage longer than 50,000 market rows, further market rows of `paper_timestamps.jsonl` are dropped and counted. Ledger rows never are.
 9. With the order journal away for 5 s the hedge can't leave, so the circuit breaker trips and no entry follows after the recovery either. That is why the journal case has 2 fills. The old code does the same.
 10. Simulated venues, on the Mac. Not run on Tokyo; no order left the host.
-11. **Found on 2 January (F20):** on a full disk, a session longer than about 11 minutes still loses its summary and other end-of-session files: they need more than the 50 MB reserve. Orders and fills are safe in the ledger stream. Not repaired; see F20.
+11. **Found on 2 January (F20):** on a full disk, a session longer than about 11 minutes still loses its summary and other end-of-session files: they need more than the 50 MB reserve. Orders and fills are safe in the ledger stream. **Repaired on 2 January (core `c16c16c`), last section.**
 
 ## Gates
 
@@ -255,6 +255,8 @@ One session keeps both the messages and the row numbers. At its end the process 
 
 ### A gap in the F17 repair, with the switch off too
 
+*(Repaired on 2 January, see the last section. This is how it was.)*
+
 **On a full disk, a longer session loses its summary either way.** At the end the 50 MB reserve is given back, but the end-of-session files need more: 105 MB for `canonical_events.jsonl` alone after 23 minutes. That file passes 50 MB after about 11 minutes at this recording's rate.
 
 Shown with a 3 MB reserve and a 48 s session: "No space left on device", no summary, off and on. Orders and fills are safe in the ledger stream. F17's own full-disk runs were all short, so they did not show it (now limit 11 there).
@@ -285,7 +287,7 @@ Side by side, 23 minutes, 65,840 messages, 476 fills (off) and 524 (on):
 - **The pauses at the end reach no order:** the feeds, the orders and the private streams are closed by then. They only delay the moment the session has finished and can be started again.
 - **What the switch is for is the time before:** in F14, after about 53 minutes, a pause of 1.5 s without it and 0.2 s with it.
 
-## Proposal (nothing built)
+## Proposal (built the same day, see the last section)
 
 1. **Half-written line:** when the recording has failed, stop reading at the first line that can't be read and count the rest as missing, as is done now for lines that are absent. A few lines in `_events_from_recording`, no switch value changes, a test with a cut line.
 2. **The end never loses the summary:** if the messages can't be read back, or the message file can't be written (moved file, full disk), record an alarm, go on without that file, and write the summary and the others, smallest first. This also closes the gap above for the switch off.
@@ -304,3 +306,73 @@ Not proposed: a larger reserve. The end-of-session files grow with the session, 
 
 - Files, classes, functions, switches, tests in the repository: none.
 - Outside it: `~/cmft_conc/f20/` (`f20.py`, `cmp.py`, `run.sh`, `faults.sh`, `disk.sh`, `big.sh`, `out/`).
+
+---
+# F20 repairs: the end of a session keeps its summary (2 January 2027, committed on the owner's yes, core `c16c16c`)
+
+Owner, 2 January: "Build the repairs" (the two of F20's proposal).
+
+## Reuse note (written before any code)
+
+- **EXISTS:** `LivePaperSession._events_from_recording` and `finalize` (`paper_live.py`), `write_session_artifacts` (`runner.py`, one writer for replay and paper), F17's reserve and alarms (`alerting.py`). Searched: every writer and reader of the end-of-session files in the core, `new_backtest`, the tests and the scripts.
+- **CHANGE:**
+  - `_events_from_recording`: reading stops at the first line, file or folder that can't be read; the rest is counted. Its option `strict` goes: what was an error that ended the session's end is now an alarm.
+  - `finalize`: the large files are written through one guard; the summary follows in every case.
+  - `write_session_artifacts`: takes that guard as an option. Without it (every replay) nothing changes.
+  - `alerting.py`: one alarm name more. `cli.py`: a session with an incomplete end leaves with an error code, as it did when it broke off.
+- **NEW:** three small methods in `LivePaperSession`. `_end_file` writes one end-of-session file or step and survives a failure; `_end_problem` records what is missing; `_write_summary` writes the summary last, with that list in it. Nothing existing fits: F17's `_file_failed` keeps rows and tries again, which is no use for a file written once at the end.
+- **The order of the files stays.** "Smallest first" would change the normal path and the replays. Instead a large file that fails, or that leaves almost no space, is removed, so the small files and the summary have room.
+- **No new file, no new class, no switch.** F17's repair has the owner's written exception ("Yes, no switch"), and the second repair is its gap. It acts only when a file can't be read or written, or when almost no space is left.
+
+## Result
+
+**Every one of the 22 failure sessions now keeps its summary, and every session still ended with equal and opposite positions.** A normal session's end files are the same as before.
+
+| Case | Switch off: before, now | Switch on: before, now | On: messages missing in the end file |
+|---|---|---|---|
+| Half-written last line (two cases) | 42 files, 42 | **5 and no summary, 42** | 3 of 740; 1 of 1,843 |
+| Half-written line in the very first write | 39, 39 | **5 and no summary, 39** | 3 of 5 |
+| A recording file moved away | 42, 42 | **5 and no summary, 42** | all 1,595 |
+| Write refused, no byte written | 42, 42 | 42, 42 | 14 of 746 |
+| Recorder hangs 3 s or 34 s | 42, 42 | 42, 42 | none |
+| Recorder hangs 70 s | 42, 42 | 42, 42 | 1,593 of 2,196 |
+| **A really full disk, 80 MB** | 42, 42 | **5 and no summary, 42** | 3 of 2,517 |
+| **A really full disk, 33 MB**, reserve 3 MB: a long session's end at a short session's size | **no summary, 37** | **no summary, 37** | not written |
+
+On the 33 MB disk the files not written are the large ones: `canonical_events.jsonl`, `ledger.jsonl` and the three files of the structured logs. `ledger_stream.jsonl` holds the same rows as `ledger.jsonl`.
+
+## What changed
+
+1. **The recording is read back as far as it can be.** At the first line, file or part that is missing or can't be read, reading stops and the rest is counted. It also checks that the parts are numbered without a gap and hold as many rows as were recorded. Otherwise a part missing in the middle would shift the count, and the session would take other messages for its own without a word.
+2. **A large file never costs the summary.** If one can't be written, it is removed and the end goes on. It is also removed when it leaves too little room for the files after it: less than 1 MB and twice the ledger's size.
+3. **If the reports themselves can't be written,** the large files go, and the summary is written with what the session knows: orders, profit and loss, fees, positions, cash and the kill switch. Its status is then `REPORTS_NOT_WRITTEN`.
+4. **It is never silent.** One alarm (`END_OF_SESSION_INCOMPLETE`) for each thing missing, a list in the summary, error code 2 from the command, and FAIL in the session audit.
+
+**Without a switch.** The owner's "Yes, no switch" was given for F17; this extends it. Nothing here runs while the session trades. In one case it acts although no write failed: point 2, on an almost full disk.
+
+## Checks
+
+- **Normal end, the code of `c8110d6` against this one:** the same deterministic session four times, switch off and on, 152 files: 128 equal byte for byte, 24 differ only in clock times.
+- **Tests:** 7 new, in existing classes, each seen to fail before the code that it checks. Two more runs in the existing off and on comparison, with a new recording part after every message.
+- **Changed expectation:** a message that the recording doesn't hold was an error that broke off the end (`RuntimeError`). It is an alarm and error code 2 now.
+- **Gates, all on the committed code:** G0 PASS (32 checks); v1_18, 3 hours: 26 of 26 files identical; G1 (all tests): 5,885 passed, 0 failed; G3 (v1_9, 29 October): 14 of 14 files identical.
+
+## Limits
+
+1. **"1 MB" is ASSUMED.** In 18 sessions of 0.5 s to 23 minutes the small files took at most the ledger's size and 0.25 MB. If it is too little, point 3 still saves the summary.
+2. **After a lost recording, `canonical_events.jsonl` may be the only copy of the last market messages** (switch off). On a full disk it still goes, for the summary. Orders and fills are in the ledger stream.
+3. Large files that fit and are then removed, and the status `REPORTS_NOT_WRITTEN`, are shown by tests only. In the runs on a full disk the largest file never fitted.
+4. A disk that refuses even the summary after the large files are gone still ends the session with an error.
+5. If the reports fail, the one being written may be left cut off. The summary names the step, not the file.
+6. Runs on the owner's Mac, recorded market, simulated venues. No order left it. Not synced to the VMs.
+
+## Proposal
+
+`paper_events_from_recording` in v1_20: what F20 found against it is repaired. It would save about 500 MB and shorten the longest pause from 284 to 68 ms after 23 minutes. What stays: after a recorder failure, the end files lack the messages that were not written. It needs the owner's yes, as an exception to the pin, and a new pin.
+
+## Added in this order (repairs)
+
+- **New files, new classes:** none.
+- **New functions, `paper_live.py`:** `_end_file` (one step of the end, survives a failure), `_end_problem` (the list and the alarm), `_write_summary` (the summary last, with the list).
+- **Changed:** `_events_from_recording` (stops and counts, no `strict`), `finalize`; `runner.write_session_artifacts` (options `large_file` and `period_ns`, used by paper sessions only); one alarm name; the command's error code; one check in the session audit.
+- **Tests:** in `test_recorded_replay_order.py` and `test_session_audit_inputs.py`.

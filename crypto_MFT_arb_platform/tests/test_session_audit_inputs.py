@@ -111,6 +111,19 @@ class MissingInputAuditTests(unittest.IsolatedAsyncioTestCase):
             # Only a genuine defect elsewhere may outrank missing inputs.
             self.assertTrue(any(issue["status"] == "FAIL" for issue in damaged["issues"]))
 
+    async def test_a_session_with_an_incomplete_end_is_not_reported_as_free_of_errors(self):
+        """2 Jan (F20 repairs): a full disk may cost the structured logs; without them the audit counted no error."""
+        import errno
+        from unittest import mock
+        from crypto_stat_arb.structured_logging import StructuredLogStore
+        with tempfile.TemporaryDirectory() as directory:
+            with mock.patch.object(StructuredLogStore, "replace", side_effect=OSError(errno.ENOSPC, "No space left on device")):
+                session = await record_session(Path(directory))
+            errors = audit_session(WATCH_CONFIG, session, Path(directory) / "audit", min_opportunities=30)["components"]["errors"]
+        self.assertFalse((session / "paper" / "structured_logs.jsonl").exists())
+        self.assertEqual([c["status"] for c in errors["checks"] if c["check"] == "end_of_session_complete"], ["FAIL"])
+        self.assertEqual(errors["status"], "FAIL")
+
 
 if __name__ == "__main__":
     unittest.main()
