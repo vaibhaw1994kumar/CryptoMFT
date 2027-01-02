@@ -90,6 +90,49 @@ class PersistenceFailureTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(PersistenceFailure):                             # stays failed
                 recorder.record_control(None, None)
 
+    async def test_a_recording_failure_with_something_open_goes_on_until_it_is_closed(self):
+        """31 Dec, F17: a full disk stopped the session at once and left a fill without its hedge (22 Dec: Bybit 2, Binance -1). Now market data goes on, unrecorded, and the stop comes when nothing is open."""
+        for source in ("recorder", "log"):
+            for io_thread in (False, True):
+                with self.subTest(source=source, io_thread=io_thread), tempfile.TemporaryDirectory() as directory:
+                    deltas = [DELTA.replace('"u": 11', f'"u": {n}').replace('"u":11', f'"u":{n}') for n in range(11, 60)]
+                    service, cancels = service_for(directory, [FakeWebSocket([SNAPSHOT, *deltas])], recorder_io_thread=io_thread)
+                    heard, state = [], {"open": True, "books": 0}
+                    service.something_open, service.on_recording_lost = lambda: state["open"], heard.append
+                    service.event_listener = lambda *a: state.update(books=state["books"] + 1)
+                    if source == "log":
+                        store, real = service.structured_logs, service.structured_logs.append
+
+                        def append(record):
+                            if record.event_type == "BOOK_STATE":
+                                raise __import__("sqlite3").OperationalError("database or disk is full")
+                            return real(record)
+                        store.append = append
+                    else:
+                        n, real_flush = {"n": 0}, service.recorder._flush
+
+                        def flush(handle):
+                            n["n"] += 1
+                            if n["n"] == 7:
+                                raise OSError(errno.ENOSPC, "No space left on device")
+                            real_flush(handle)
+                        service.recorder._flush = flush
+                    task = asyncio.create_task(service.run())
+                    await asyncio.sleep(0.3)
+                    book = service.books["BYBIT"]
+                    self.assertFalse(task.done())
+                    self.assertEqual((len(heard), book.state.value, service.stats["BYBIT"].reconnects), (1, "VALID", 0))
+                    self.assertGreater(state["books"], 20)                                           # the book is still kept up to date
+                    service.stop_when_closed()
+                    await asyncio.sleep(0.05)
+                    self.assertFalse(task.done())
+                    state["open"] = False
+                    service.stop_when_closed()
+                    result = await asyncio.wait_for(task, timeout=5)
+                    self.assertEqual((book.invalid_reason, len(cancels)), ("persistence_failure", 1))
+                    self.assertTrue(result.get("persistence_failure") or result["service"]["persistence_failure"])
+                    self.assertIsNone(result.get("manifest_path"))                                   # nothing claims a whole recording
+
     async def test_structured_log_failure_is_a_persistence_failure(self):
         with tempfile.TemporaryDirectory() as directory:
             service, _ = service_for(directory, [FakeWebSocket([SNAPSHOT, DELTA])])

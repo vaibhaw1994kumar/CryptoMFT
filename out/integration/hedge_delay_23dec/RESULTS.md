@@ -944,6 +944,39 @@ The last row is the answer and the private message arriving in another order; bo
 | Full suite, G1, G3 | not run |
 | A real venue | not tested |
 
+## Timed on Tokyo (31 December; the owner: "time the fee read switch on Tokyo after F15")
+
+**The reply of a Binance hedge is back about 7 ms sooner, but the hedge delay itself doesn't measurably change: the 95% level can't be told apart.** Same market off and on, in turn (off, on, on, off), then two hours each. Recorded market, stand-in venues, v1_20's rules with F11's settings; no order left the host. Every hedge sent once and exact, every check passed, our books the same as the venue's.
+
+| | Busy, off | Busy, on | Two hours, off | Two hours, on |
+|---|---|---|---|---|
+| Fills, all hedged | 1,157 (25.4 a minute) | 1,191 (26.1) | 325 (2.7) | 347 (2.9) |
+| Hedge order at the venue, median | 15.6 ms | 8.9 ms | 16.7 ms | 9.1 ms |
+| Median delay | 11.4 ms | 11.3 ms | 11.2 ms | 11.2 ms |
+| **95% level (range)** | 117 ms (95 to 144) | 116 ms (92 to 151) | 66 ms (48 to 112) | 53 ms (38 to 87) |
+| 99% level | 226 ms | 228 ms | 183 ms | 126 ms |
+| Over 50 ms | 183 = 15.8% | 161 = 13.5% | 27 = 8.3% | 23 = 6.6% |
+| Hedges that waited for another one over 1 ms | 17.5% | 17.9% | 11.1% | 10.4% |
+| Their wait, mean | 58.7 ms | 58.0 ms | 56.1 ms | 37.5 ms |
+| Cost table, all / 50 SOL or more | 0.181 / 0.308 bps | 0.177 / 0.303 | 0.155 / 0.268 | 0.149 / 0.259 |
+| Direct move, all | 0.103 and 0.133 bps | 0.131 and 0.114 | 0.068 | 0.064 |
+| Direct move, 50 SOL or more | 0.067 and 0.079 bps | 0.100 and 0.066 | 0.014 | 0.071 |
+
+**Change, on minus off, paired by market minute (95% range)**
+
+| | Busy | Two hours |
+|---|---|---|
+| Median | -0.5 to +0.2 ms | -0.5 to +0.4 ms |
+| 95% level | -17 to +19 ms | -54 to +18 ms |
+| Share over 50 ms | **-4.1 to -0.5 points** | -6.6 to +3.3 points |
+| Cost by the table | -0.009 to +0.003 bps | -0.024 to +0.010 bps |
+
+- **Shown:** the shorter reply, and in the busy runs fewer hedges over 50 ms. That is one of four measures, so weak evidence. **Not shown:** any change of the 95% level, the median or the cost.
+- **F16's estimate was wrong:** it said 76 to 57 ms at 25 fills a minute. Waiting for another hedge got no shorter in the busy runs. What fills that wait is the handling of the reply on the loop (46 to 51% of it) and the reply waiting for the loop (24 to 35%). The time at the venue was 29% and is now 16 to 19%.
+- **"Median within 20 ms, 95% within 50 ms":** median met in all runs. 95%: NOT MET in the busy runs; NOT DECIDED in two hours, off and on.
+- **Cost (the owner's rule, 0.20 bps):** by the table kept for all trades and not for 50 SOL or more, off and on. By the direct move kept for both. The two estimates disagree: the direct move is lower, and for 50 SOL or more its ranges contain zero.
+- **Limits:** the two-hour runs are one each. Runs of a pair share the market, not the fills. Simulated venues.
+
 ## Added in this order (F16b, step 1)
 - New files, classes, functions: none.
 - One switch: `operations.skip_ioc_fee_read`, off.

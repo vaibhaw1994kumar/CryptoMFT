@@ -139,6 +139,79 @@ class FinancingRestartTests(unittest.TestCase):
         self.assertEqual(restarted, straight)
         self.assertEqual(crashed, straight)
 
+    def outage(self, directory, down_hours=(), stop_at=None):
+        """31 Dec, F17c: the financing journal cannot be written while funding is booked. Before: the error came out of the funding engine and the row was lost at the next restart."""
+        import sqlite3
+        directory.mkdir()
+        cfg = write_config(directory, "funding")
+        path = directory / "plans.sqlite"
+        store = ParentPlanStore(path)
+        session = TradingSession(load_config(cfg)[0], plan_store=store)
+        journal, state = session.financing_journal, {"down": False}
+        real = journal._write
+
+        def write(*a):
+            if state["down"]:
+                raise sqlite3.OperationalError("disk I/O error")
+            return real(*a)
+        journal._write = write
+        rows, failed = events("BTC-USDT-PERP"), 0
+        for n, event in enumerate(rows):
+            state["down"] = any(h * HOUR <= event.receive_ts_ns < h * HOUR + HOUR // 2 for h in down_hours)
+            if stop_at is not None and event.receive_ts_ns >= stop_at:
+                failed = sum(e["event_type"] == "FINANCING_JOURNAL_FAILED" for e in session.ledger.events)
+                held = session.oms.journal_hold(event.receive_ts_ns)
+                store.close()                                                                       # the process stops here
+                store = ParentPlanStore(path)
+                session = TradingSession(load_config(cfg)[0], plan_store=store)
+                for later in rows[n:]:
+                    session.on_event(later)
+                break
+            session.on_event(event)
+        else:
+            failed, held = sum(e["event_type"] == "FINANCING_JOURNAL_FAILED" for e in session.ledger.events), None
+        session.finalize_funding()
+        self.addCleanup(store.close)
+        return session, path, failed, held
+
+    def test_funding_booked_in_an_outage_is_not_lost_at_the_next_restart(self):
+        with tempfile.TemporaryDirectory() as d:
+            base = Path(d)
+            whole = outcome(self.outage(base / "whole")[0])
+            for name, down, stop, hold in (
+                    ("the disk came back, then a restart", (11,), 12 * HOUR + HOUR // 4, None),
+                    ("a stop in the outage, before the first checkpoint", (11,), 11 * HOUR + HOUR // 4, "financing_journal_failed"),
+                    ("a stop in the outage, after one", (12,), 12 * HOUR + HOUR // 4, "financing_journal_failed"),
+                    ("no restart", (11, 12), None, None)):
+                with self.subTest(name):
+                    session, path, failed, held = self.outage(base / name.replace(" ", "_").replace(",", ""), down, stop)
+                    self.assertEqual((failed > 0, held), (True, hold))
+                    self.assertEqual(outcome(session), whole)                                       # every settlement once, the same amounts
+
+    def test_a_checkpoint_never_reaches_the_disk_before_its_event(self):
+        import sqlite3
+        with tempfile.TemporaryDirectory() as d:
+            session, path, _, _ = self.outage(Path(d) / "x")
+            journal, told = session.financing_journal, []
+            journal.on_failure = told.append
+            event = next(e for e in session.ledger.economics.events if e.event_type == EconomicEventType.FUNDING)
+            from dataclasses import replace
+            real = journal._write
+            journal._write = lambda *a: (_ for _ in ()).throw(sqlite3.OperationalError("disk I/O error"))
+            journal.append_event(replace(event, idempotency_key="funding|new"))
+            journal._write = lambda *a: self.fail("the state went ahead of the event")
+            journal.trying = lambda: False                                                          # between two tries
+            journal.save_state("FundingEngine", {"start_ns": 1, "processed": ["the new one"]})
+            read = sqlite3.connect(path)
+            self.addCleanup(read.close)
+            self.assertEqual(read.execute("SELECT count(*) FROM financing_events WHERE event_key = 'funding|new'").fetchone()[0], 0)
+            self.assertNotIn("the new one", read.execute("SELECT state_json FROM financing_state WHERE engine = 'FundingEngine'").fetchone()[0])
+            journal._write = real
+            journal.flush()
+            self.assertEqual(read.execute("SELECT count(*) FROM financing_events WHERE event_key = 'funding|new'").fetchone()[0], 1)
+            self.assertIn("the new one", read.execute("SELECT state_json FROM financing_state WHERE engine = 'FundingEngine'").fetchone()[0])
+            self.assertEqual(len(told), 1)
+
 
 class SilentVenue:
     """A venue that accepts the order and never reports: the plan stays open."""

@@ -1964,6 +1964,167 @@ class OneSavePerFill(GatewayBase):
             self.assertGreater(first, self.QUOTE_STEPS)
             self.assertLess(first, 59)
 
+    def files(self):
+        """The paper session's own three files on this session: its real code, on real files. A handle put in front of the ledger file fails when told to: half of the row is written, then the disk is full."""
+        import errno
+        from types import SimpleNamespace
+        from crypto_stat_arb.paper_live import LivePaperSession
+        paper = LivePaperSession.__new__(LivePaperSession)
+        paper.output_dir, paper.clock_ns = self.path.parent, lambda: self.now
+        paper.settings = SimpleNamespace(recorder_flush_writes=1, recorder_flush_interval_seconds=1.0, durable=False)
+        paper.service = SimpleNamespace(incidents=None, _recorder_thread_failed=lambda reason: None)
+        paper.session = SimpleNamespace(ledger=self.oms.ledger, oms=self.oms, intent_observer=None)
+        paper._open_journals(True)
+        real, state = paper._ledger_stream, {"n": 0, "fail_at": None, "once": False, "down": False, "failed": 0}
+
+        def write(data):
+            state["n"] += 1
+            if state["n"] == state["fail_at"] or state["down"]:
+                state["down"], state["failed"] = not state["once"], state["failed"] + 1
+                real.write(data[:len(data) // 2])
+                raise OSError(errno.ENOSPC, "No space left on device")
+            return real.write(data)
+        paper._ledger_stream = SimpleNamespace(write=write, truncate=real.truncate, seek=real.seek, flush=real.flush, fileno=real.fileno, close=real.close)
+        self.addCleanup(real.close)
+        self.addCleanup(paper._timestamps.close)
+        return paper, state
+
+    def run_with_files(self, paper, ms):
+        for _ in range(ms // 100):
+            self.run_for(100)
+            paper._files_step(self.now)
+
+    def file_is_the_ledger(self, paper):
+        """Every row once, in order, none cut short."""
+        from crypto_stat_arb.models import json_default
+        written = [json.loads(line) for line in (paper.output_dir / "ledger_stream.jsonl").read_text().splitlines()]
+        self.assertEqual([r["ledger_event_id"] for r in written], [r["ledger_event_id"] for r in self.oms.ledger.events])
+        self.assertEqual(written, [json.loads(json.dumps(r, default=json_default)) for r in self.oms.ledger.events])
+
+    def test_a_ledger_file_that_fails_at_any_row_leaves_no_fill_without_a_hedge_or_an_alarm(self):
+        """31 Dec, F17. One fill and its hedge; the ledger file fails at each row in turn, once or for 3 s, alone or with the order journal. Before: at 9 of 25 rows no hedge, at 4 of them for good, no alarm."""
+        for which, once in (("ledger", True), ("ledger", False), ("both", False)):
+            k = 0
+            while True:
+                k += 1
+                self.begin(True)
+                paper, state = self.files()
+                state.update(n=0, fail_at=k, once=once)
+                self.addCleanup(state.update, down=False, fail_at=None)
+                write = self.store._write
+
+                def journal(rows, write=write, state=state):
+                    if state["down"]:
+                        raise __import__("sqlite3").OperationalError("database or disk is full")
+                    return write(rows)
+                if which == "both":
+                    self.store._write = journal
+                self.maker_fills()                                                                   # nothing is raised into the stream
+                self.settle()
+                if not state["failed"]:
+                    break
+                with self.subTest(which=which, once=once, row=k):
+                    self.assertEqual(len(self.events("LEDGER_FILE_FAILED")), 1)
+                    self.assertEqual(self.oms.journal_hold(self.now) is not None, True)              # no new entry
+                    self.assertEqual(self.quote(f"new-{k}")[0].state, PlanState.CLOSED)
+                    self.run_with_files(paper, 3_000 if not once else 100)
+                    if which == "ledger":
+                        self.assertEqual(self.hedges_at_the_venue(), [Decimal("0.01")])              # the hedge does not wait for this file
+                    state["down"] = False
+                    self.run_with_files(paper, 3_000)
+                    self.assertEqual(self.hedges_at_the_venue(), [Decimal("0.01")])
+                    self.sound()
+                    self.assertEqual((self.plan.state, self.oms.risk.kill_switch, self.oms.journal_hold(self.now)), (PlanState.CLOSED, False, None))
+                    self.assertEqual(len(self.events("LEDGER_FILE_RECOVERED")), 1)
+                    self.file_is_the_ledger(paper)
+            self.assertGreater(k, 20)
+
+    def test_an_entry_whose_own_rows_cannot_be_written_is_not_sent(self):
+        """1 Jan, F17: the hold was asked before the entry's own rows were written, so the entry that found the failure still went out. Each row of an entry in turn; the ledger file alone, the same with a
+        full disk and the reserve, and the order journal finding the disk full."""
+        import sqlite3
+        for which in ("ledger", "ledger, full disk", "journal, full disk"):
+            k = refused = 0
+            while True:
+                k += 1
+                self.begin(True)
+                paper, state = self.files()
+                if "full" in which:
+                    self.assertTrue(self.store.make_reserve(1.0))
+                if which.startswith("ledger"):
+                    state.update(n=0, fail_at=k, once="full" in which)
+                self.addCleanup(state.update, down=False, fail_at=None)
+                write, route, tries, sent = self.store._write, self.oms.route_strategy_order, [0], []
+
+                def journal(rows):
+                    tries[0] += 1
+                    if which.startswith("journal") and tries[0] == k:
+                        state["failed"] += 1
+                        raise sqlite3.OperationalError("database or disk is full")
+                    return write(rows)
+                self.store._write = journal
+                self.oms.route_strategy_order = lambda *a, **kw: (sent.append(state["failed"]), route(*a, **kw))[1]
+                plan, order = self.quote("new")
+                if not state["failed"]:
+                    break
+                with self.subTest(which=which, step=k):
+                    self.assertNotIn(1, sent)                                                        # handed over only before the failure
+                    self.assertIsNotNone(self.oms.journal_hold(self.now))
+                    if not sent:
+                        refused += 1
+                        self.assertEqual((plan.state, order.state in (OrderState.REJECTED, OrderState.CREATED), order.order_id in self.world.orders), (PlanState.CLOSED, True, False))
+                    state["down"] = False
+                    self.run_with_files(paper, 300)
+                    self.file_is_the_ledger(paper)
+                    if "full" not in which:
+                        self.assertIsNone(self.oms.journal_hold(self.now))
+                        self.assertIn(self.quote("next")[1].state, (OrderState.SENT, OrderState.ACKNOWLEDGED))      # the refusal leaves nothing behind
+            self.assertGreater(refused, 2 if which.startswith("ledger") else 0)                      # one save per message: the journal has one step before the hand-over
+
+    def test_a_full_disk_uses_the_reserve_and_the_hedge_leaves_during_the_outage(self):
+        """31 Dec, F17: a file made at the start and given back when a save finds the disk full. New risk stays refused for the rest of the session."""
+        import errno
+        import sqlite3
+        for first in ("ledger", "journal"):
+            with self.subTest(first=first):
+                self.begin(True)
+                paper, state = self.files()
+                self.assertTrue(self.store.make_reserve(1.0))
+                reserve = self.store.reserve_path
+                self.assertGreaterEqual(reserve.stat().st_blocks * 512, 1_000_000)                   # real bytes, not a hole
+                real, write = paper._ledger_stream.write, self.store._write
+
+                def journal(rows):
+                    if reserve.exists():
+                        raise sqlite3.OperationalError("database or disk is full")
+                    return write(rows)
+
+                def ledger(data):
+                    if reserve.exists() and first == "ledger":
+                        raise OSError(errno.ENOSPC, "No space left on device")
+                    return real(data)
+                self.store._write, paper._ledger_stream.write = journal, ledger
+                self.maker_fills()
+                self.settle()
+                self.run_with_files(paper, 300)
+                self.assertEqual((self.hedges_at_the_venue(), reserve.exists(), len(self.events("DISK_RESERVE_USED"))), ([Decimal("0.01")], False, 1))
+                self.assertEqual(self.oms.journal_hold(self.now), "disk_reserve_used")
+                self.assertIsNone(self.oms.journal_hold(self.now, closing=True))                     # a closing quote takes risk away
+                self.run_with_files(paper, 3_000)
+                self.sound()
+                self.file_is_the_ledger(paper)
+
+    def test_a_broken_disk_that_is_not_full_does_not_use_the_reserve(self):
+        self.begin(True)
+        self.assertTrue(self.store.make_reserve(1.0))
+        disk = self.disk(1)
+        self.maker_fills()
+        self.run_for(500)
+        self.assertEqual((self.store.reserve_path.exists(), self.events("DISK_RESERVE_USED")), (True, []))
+        disk["down"] = False
+        self.run_for(500)
+        self.sound()
+
     def test_no_new_risk_while_the_journal_is_behind(self):
         self.begin(True)
         disk = self.disk(1)

@@ -7,6 +7,7 @@ import tempfile
 import unittest
 from decimal import Decimal
 from pathlib import Path
+from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -220,6 +221,7 @@ class PaperRecordsTradeProcessingTimes(unittest.TestCase):
             for n, (recv, lag) in enumerate(((1_000_000_000, 5_000_000), (1_000_100_000, 91_000_000)), start=1):
                 clock["now"] = recv + lag                                  # paper handles the print `lag` after it arrived (a processing backlog)
                 paper._on_trade(self._trade(recv, n))
+            paper._flush_for_incident()                                          # the market rows wait for the bounded flush
             paper._timestamps.close()
             rows = [json.loads(x) for x in (paper.output_dir / "paper_timestamps.jsonl").read_text().splitlines() if x.strip()]
         trades = [r for r in rows if r.get("record_type") == "TRADE"]
@@ -247,6 +249,7 @@ class PaperRecordsTradeProcessingTimes(unittest.TestCase):
                 paper.service.stop_event.set()
                 await asyncio.wait_for(task, 2)
             asyncio.run(run())
+            paper._flush_for_incident()                                          # the market rows wait for the bounded flush
             paper._timestamps.close()
             rows = [json.loads(x) for x in (paper.output_dir / "paper_timestamps.jsonl").read_text().splitlines() if x.strip()]
         ticks = [r for r in rows if r.get("record_type") == "TICK"]
@@ -863,6 +866,166 @@ class LivePaperRunsTheProfileStrategy(unittest.TestCase):
                 self.assertEqual(sealed["counts"]["intent_records"], len(rows("session_intent_journal.jsonl")))
                 self.assertEqual(len(rows("paper_timestamps.jsonl")), 2)
                 self.assertIsNone(paper.session.ledger.event_sink)
+            finally:
+                self.close(paper)
+
+    def test_a_file_that_cannot_be_written_keeps_its_rows_and_raises_one_alarm_a_minute(self):
+        """31 Dec, F17: every file of the session's own (ledger, intent, timestamps); a fault of the disk itself, not of a stand-in: the file size limit of a process."""
+        import subprocess
+        import sys
+        code = """
+import errno, json, resource, signal, sys, tempfile
+from pathlib import Path
+sys.path[:0] = ["tests", "src"]
+import test_paper_queue_sim as t
+case = next(c for c in vars(t).values() if isinstance(c, type) and "test_a_killed_session_leaves_every_ledger_and_intent_record_on_disk" in vars(c))("test_a_killed_session_leaves_every_ledger_and_intent_record_on_disk")
+signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+with tempfile.TemporaryDirectory() as tmp:
+    paper, _ = case.build(Path(tmp))
+    out, ledger, journal = paper.output_dir, paper.session.ledger, paper.session.intent_observer.layer.journal
+    big = max((out / n).stat().st_size for n in ("ledger_stream.jsonl", "session_intent_journal.jsonl", "paper_timestamps.jsonl"))
+    soft, hard = resource.getrlimit(resource.RLIMIT_FSIZE)
+    resource.setrlimit(resource.RLIMIT_FSIZE, (big + 700, hard))
+    n = {"i": 0}
+    def rows(count):
+        for _ in range(count):
+            i = n["i"] = n["i"] + 1
+            ledger.record("TEST_EVENT", i, note=f"n{i}"); journal.append({"record": "TEST", "n": i}); paper._write_row({"record_type": "DECISION", "n": i}); paper._write_row({"record_type": "EVENT", "n": i})
+    rows(20)
+    failed = [e for e in ledger.events if e["event_type"] == "LEDGER_FILE_FAILED"]
+    held = paper.session.oms.journal_hold(1)
+    whole = all((out / f).read_bytes()[-1:] in (b"", b"\\n") for f in ("ledger_stream.jsonl", "session_intent_journal.jsonl", "paper_timestamps.jsonl"))      # what a kill in the outage leaves
+    now = failed[0]["ts_ns"]
+    for s in range(1, 70): paper._files_step(now + s * 10**9)
+    alarms = sum(e["event_type"] == "LEDGER_FILE_FAILED" for e in ledger.events)
+    resource.setrlimit(resource.RLIMIT_FSIZE, (soft, hard))
+    paper._files_step(now + 80 * 10**9)
+    rows(2)
+    paper._flush_for_incident()
+    lines = lambda f: [json.loads(x) for x in (out / f).read_text().splitlines()]
+    from crypto_stat_arb.models import json_default
+    print(json.dumps({"whole": whole, "failed": len(failed), "alarms": alarms, "held": held, "after": paper.session.oms.journal_hold(1), "reason": failed[0]["reason"],
+        "ledger": [r["ledger_event_id"] for r in lines("ledger_stream.jsonl")] == [r["ledger_event_id"] for r in ledger.events],
+        "intent": [r.get("n") for r in lines("session_intent_journal.jsonl") if r.get("record") == "TEST"] == list(range(1, 23)),
+        "stamps": [(r["record_type"], r["n"]) for r in lines("paper_timestamps.jsonl") if "n" in r] == [(k, i) for i in range(1, 23) for k in ("DECISION", "EVENT")],
+        "recovered": sum(e["event_type"] == "LEDGER_FILE_RECOVERED" for e in ledger.events)}))
+"""
+        run = subprocess.run([sys.executable, "-c", code], cwd=Path(__file__).resolve().parents[1], capture_output=True, text=True, timeout=120)
+        self.assertEqual(run.returncode, 0, run.stderr[-2000:])
+        got = json.loads(run.stdout.splitlines()[-1])
+        self.assertIn("File too large", got.pop("reason"))
+        self.assertEqual(got, {"whole": True, "failed": 1, "alarms": 2, "held": "ledger_file_failed", "after": None, "ledger": True, "intent": True, "stamps": True, "recovered": 1})
+
+    def test_rows_that_never_reached_the_file_leave_the_journal_unsealed(self):
+        """31 Dec, F17: the end of a session with the ledger file still failing: the end is reached, and the manifest says what is missing."""
+        with tempfile.TemporaryDirectory() as tmp:
+            paper, _ = self.build(Path(tmp))
+            try:
+                real = paper._ledger_stream
+                paper._ledger_stream = SimpleNamespace(write=lambda data: (_ for _ in ()).throw(OSError(28, "No space left on device")), truncate=real.truncate, seek=real.seek, flush=real.flush,
+                                                       fileno=real.fileno, close=real.close)
+                paper.session.ledger.record("TEST_EVENT", 1)
+                paper.finalize({"venues": {}})
+                manifest = json.loads((paper.output_dir / "journal_manifest.json").read_text())
+                self.assertFalse(manifest["sealed"])
+                self.assertGreaterEqual(manifest["rows_not_written"], 2)
+            finally:
+                self.close(paper)
+
+    def test_a_disk_that_takes_the_rows_but_cannot_put_them_down_is_down_until_it_can(self):
+        """31 Dec, F17: a broken disk shows itself at fsync, while the write itself still works. One alarm, one hold, and no "recovered" in between."""
+        import dataclasses
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as tmp:
+            paper, _ = self.build(Path(tmp))
+            try:
+                paper.settings = dataclasses.replace(paper.settings, durable=True)
+                paper._journal_interval_ns = 0
+                ledger, oms = paper.session.ledger, paper.session.oms
+                kinds = lambda: [e["event_type"] for e in ledger.events if e["event_type"].startswith("LEDGER_FILE")]
+                with mock.patch("os.fsync", side_effect=OSError(5, "Input/output error")):
+                    ledger.record("TEST_EVENT", 1)
+                    now = next(e["ts_ns"] for e in ledger.events if e["event_type"] == "LEDGER_FILE_FAILED")
+                    for n in range(1, 31):
+                        paper._files_step(now + n * 100_000_000)
+                        self.assertEqual(oms.journal_hold(1), "ledger_file_failed")
+                        ledger.record("TEST_EVENT", 1 + n)
+                    self.assertEqual(kinds(), ["LEDGER_FILE_FAILED"])
+                paper._files_step(now + 4_000_000_000)
+                self.assertEqual((kinds(), oms.journal_hold(1)), (["LEDGER_FILE_FAILED", "LEDGER_FILE_RECOVERED"], None))
+                written = [json.loads(line) for line in (paper.output_dir / "ledger_stream.jsonl").read_text().splitlines()]
+                self.assertEqual([r["ledger_event_id"] for r in written], [r["ledger_event_id"] for r in ledger.events])
+            finally:
+                self.close(paper)
+
+    def test_rows_from_a_second_thread_are_written_once_and_whole(self):
+        """1 Jan, F17: the cancel-on-disconnect heartbeat runs in a worker thread and writes rows (and can set the kill switch) while the loop writes its own."""
+        import threading
+        with tempfile.TemporaryDirectory() as tmp:
+            paper, _ = self.build(Path(tmp))
+            every = sys.getswitchinterval()
+            try:
+                sys.setswitchinterval(1e-6)
+
+                def rows(name):
+                    for n in range(1_500):
+                        paper._row_to_file("ledger_events", {"event_type": "TEST", "who": name, "n": n})
+                        paper._write_row({"record_type": "EVENT" if n % 3 else "DECISION", "who": name, "n": n})
+                threads = [threading.Thread(target=rows, args=(name,)) for name in "ab"]
+                [t.start() for t in threads]
+                [t.join(60) for t in threads]
+                paper._flush_for_incident()
+                for file in ("ledger_stream.jsonl", "paper_timestamps.jsonl"):
+                    got = [json.loads(line) for line in (paper.output_dir / file).read_text().splitlines()]
+                    for name in "ab":
+                        self.assertEqual([r["n"] for r in got if r.get("who") == name], list(range(1_500)), (file, name))
+            finally:
+                sys.setswitchinterval(every)
+                self.close(paper)
+
+    def test_the_recording_ends_when_the_reserve_is_used(self):
+        """31 Dec, F17: the space given back is for the open fills; a recorder that still works would fill it."""
+        with tempfile.TemporaryDirectory() as tmp:
+            paper, _ = self.build(Path(tmp))
+            try:
+                oms, service = paper.session.oms, paper.service
+                oms.file_holds["disk_reserve_used"] = False
+                oms.work_open = lambda now_ns: True
+                paper._files_step(1)
+                self.assertTrue(service.recorder.let_go)
+                self.assertFalse(service.stop_event.is_set())
+                oms.work_open = lambda now_ns: False
+                paper._files_step(2)
+                self.assertTrue(service.stop_event.is_set())
+                self.assertEqual(sum(e["event_type"] == "RECORDING_FAILED" for e in paper.session.ledger.events), 1)
+                service.recorder.wait_for_writes()                                                   # returns at once
+            finally:
+                service.recorder.close = lambda summary: service.recorder.abort()                     # a lost recording is never closed as a whole one
+                self.close(paper)
+
+    def test_a_save_that_blocks_raises_an_alarm_after_it_and_a_memory_clean_up_does_not(self):
+        """31 Dec, F17d. The alarm comes from the session's timer, never between a save and the send that waits for it."""
+        import time
+        with tempfile.TemporaryDirectory() as tmp:
+            paper, _ = self.build(Path(tmp))
+            try:
+                paper.SAVE_BLOCKED_S = 0.05
+                blocked = lambda: [e for e in paper.session.ledger.events if e["event_type"] == "SAVE_BLOCKED"]
+                with paper._save_timer("order journal"):
+                    time.sleep(0.01)
+                paper._files_step(1)
+                self.assertEqual(blocked(), [])
+                with paper._save_timer("order journal"):
+                    time.sleep(0.08)
+                self.assertEqual(blocked(), [])
+                paper._files_step(2)
+                self.assertEqual([(e["what"], e["blocked_ms"] >= 80) for e in blocked()], [("order journal", True)])
+                with paper._save_timer("ledger file"):                                                  # the time a clean-up took is not the disk's
+                    paper._gc_timer("start", {})
+                    time.sleep(0.08)
+                    paper._gc_timer("stop", {})
+                paper._files_step(3)
+                self.assertEqual(len(blocked()), 1)
             finally:
                 self.close(paper)
 
