@@ -5,7 +5,7 @@ from decimal import Decimal
 import asyncio
 from collections import deque
 from collections.abc import Awaitable, Callable
-from contextlib import AbstractAsyncContextManager, suppress
+from contextlib import AbstractAsyncContextManager, nullcontext, suppress
 from functools import wraps
 from dataclasses import asdict, dataclass, fields, is_dataclass, replace
 from datetime import datetime, timezone
@@ -14,6 +14,7 @@ import json
 import re
 import logging
 import os
+import sqlite3
 from pathlib import Path
 import time
 from typing import Any, Protocol
@@ -271,13 +272,18 @@ def _persisting(method):
 
     @wraps(method)
     def wrapper(self, *args, **kwargs):
-        if self.persistence_error:
+        if self.persistence_error and not self.let_go and not self._goes_on():
             raise PersistenceFailure(f"recorder unusable after an earlier failure: {self.persistence_error}")
         try:
             return method(self, *args, **kwargs)
         except OSError as exc:
             self.persistence_error = f"{method.__name__}: {type(exc).__name__}: {exc}"
-            raise PersistenceFailure(self.persistence_error) from exc
+            if not self._goes_on():
+                raise PersistenceFailure(self.persistence_error) from exc
+        except PersistenceFailure:
+            if not self._goes_on():
+                raise
+        return method(self, *args, **kwargs)                 # 31 Dec (order F17): the frame is still needed for the book, its record goes nowhere
 
     return wrapper
 
@@ -676,6 +682,9 @@ class RotatingLiveRecorder:
         self._part_dir: Path | None = None
         self._closed = False
         self.persistence_error = ""
+        # 31 Dec (order F17): asked once when the recording fails. True = something is open (a fill without its hedge, an order at a venue): market data must go on, unrecorded, until it is closed.
+        self.keep_going: Callable[[str], bool] | None = None
+        self.let_go = False
         self.health_provider: Callable[[], dict | None] | None = None      # W1: set by the service when settings.feed_health_block is on
         # Owner 17 Nov (A9 fix a): buffered writes flushed at a BOUNDED interval instead of per record. With flush_every 1 and flush_interval_ns 0 (the old behaviour, still the default of this class) every write is
         # flushed (and fsynced when durable) at once. Otherwise a flush happens when `flush_every` write calls have gathered, or `flush_interval_ns` has passed since the last flush at the next write, or the service's
@@ -703,7 +712,30 @@ class RotatingLiveRecorder:
                 digest.update(block)
         return digest.hexdigest()
 
+    def _goes_on(self) -> bool:
+        return not self.let_go and self.keep_going is not None and self.keep_going(self.persistence_error) and self.let_go
+
+    def give_up(self, reason: str) -> None:
+        """31 Dec (order F17): write nothing any more, without an error at each frame. The files stay as they are; close() still refuses, so nothing claims a whole recording."""
+        if self.let_go:
+            return
+        self.persistence_error = self.persistence_error or reason
+        self.let_go = True
+        for handle in (self._wire_handle, self._canonical_handle, self._trade_handle, self._trace_handle, self._quarantine_handle, self._derivative_handle, getattr(self._raw_writer, "_handle", None)):
+            if handle is not None and not isinstance(handle, _QueuedFile):
+                with suppress(OSError, ValueError):
+                    handle.close()
+        nowhere = open(os.devnull, "w", encoding="utf-8")
+        self._raw_writer = RawCaptureWriter(self.output_dir, f"{self.session_id}/nowhere", durable=False, open_file=False)
+        self._raw_writer.autoflush = False
+        self._raw_writer._handle = nowhere
+        self._wire_handle = self._canonical_handle = self._trade_handle = self._trace_handle = self._quarantine_handle = self._derivative_handle = nowhere
+        self._part_dir, self.durable = None, False
+        self._dirty.clear()
+
     def _flush(self, handle: Any) -> None:
+        if self.let_go:
+            return
         if not self._deferred:
             handle.flush()
             if self.durable:
@@ -723,6 +755,8 @@ class RotatingLiveRecorder:
 
     def flush_now(self) -> None:
         """Flush every handle with unflushed data (fsync when durable), including the raw writer's."""
+        if self.let_go:
+            return
         for handle in self._dirty.values():
             handle.flush()
             if self.durable:
@@ -739,6 +773,8 @@ class RotatingLiveRecorder:
     @_persisting
     def flush_if_due(self) -> None:
         """The monitor tick's call: data that sat longer than the interval with no write after it (a quiet feed) is flushed now."""
+        if self.let_go:
+            return
         if self._deferred and not self._closed and (self._unflushed or self._raw_writer is not None) and time.monotonic_ns() - self._last_flush_mono_ns >= self.flush_interval_ns:
             self.flush_now()
         if self._io is not None and not self._closed:
@@ -806,7 +842,7 @@ class RotatingLiveRecorder:
     def _ensure_part(self, now_ns: int) -> None:
         if self._raw_writer is None:
             self._open_part(now_ns)
-        elif self._should_rotate(now_ns):
+        elif not self.let_go and self._should_rotate(now_ns):
             self._close_part()
             self._open_part(now_ns)
 
@@ -1175,7 +1211,7 @@ class RotatingLiveRecorder:
 
     def io_backlogged(self) -> bool:
         """The soft bound: the writer is more than io_soft_lag_ns behind. The session holds NEW quotes while this is true (hedges, unwinds and cancels never)."""
-        return self._io is not None and self._io.lag_ns() > self.io_soft_lag_ns
+        return self._io is not None and not self.let_go and self._io.lag_ns() > self.io_soft_lag_ns
 
     def open_sizes(self) -> dict[str, tuple[Path, int]]:
         """The open part's files and their sizes once the I/O thread has caught up (what a stat would show after it): the incident marks under the I/O thread."""
@@ -1187,13 +1223,13 @@ class RotatingLiveRecorder:
 
     def after_writes(self, fn: Callable[[], Any]) -> None:
         """Run `fn` (in the I/O thread) once everything handed over so far is written; at once without the thread."""
-        if self._io is None:
+        if self._io is None or self.let_go:
             fn()
         else:
             self._io.call_after_writes(fn)
 
     def wait_for_writes(self, timeout: float = 30.0) -> bool:
-        return True if self._io is None else self._io.wait_for_writes(timeout)
+        return True if self._io is None or self.let_go else self._io.wait_for_writes(timeout)
 
     def io_report(self) -> dict[str, Any] | None:
         if not self.io_thread:
@@ -1295,6 +1331,8 @@ class RotatingLiveRecorder:
     def close(self, service_summary: dict[str, Any]) -> dict[str, Any]:
         if self._closed:
             raise RuntimeError("live recorder already closed")
+        if self.let_go:
+            raise PersistenceFailure(self.persistence_error)
         self._close_part()
         if self._io is not None:
             self._io.stop()                                      # every byte written and every part handed to the close worker before it is drained
@@ -1990,6 +2028,10 @@ class LiveOrderBookService:
         self.stopped_ts_ns: int | None = None
         self.events_seen = 0
         self.persistence_failure = ""
+        self.something_open: Callable[[], bool] | None = None         # 31 Dec (order F17), set by a paper or order session: see _recording_goes_on
+        self.on_recording_lost: Callable[[str], None] | None = None
+        self.recording_lost = ""
+        self.save_timer: Callable[[str], Any] | None = None           # order F17d, set by the same session
         # One processing order across book and trade streams (both run on this
         # event loop), so replay can reproduce the live interleaving exactly.
         self.arrival_ordinal = 0
@@ -2024,6 +2066,7 @@ class LiveOrderBookService:
             io_hard_bytes=int(self.settings.recorder_io_hard_mb * (1 << 20)),
             io_hard_lag_ns=int(self.settings.recorder_io_hard_lag_seconds * 1_000_000_000),
         )
+        self.recorder.keep_going = self._recording_goes_on
         if self.settings.feed_health_block:
             if self.recorder.close_worker:                                         # the percentile windows are copied on the feed path, sorted in the close worker (also under the I/O thread)
                 self.recorder.health_provider = lambda: self.feed_health_snapshot(capture=True)
@@ -2076,21 +2119,53 @@ class LiveOrderBookService:
         payload: dict[str, Any] | None = None,
     ) -> None:
         try:
-            self.structured_logs.append(StructuredLogStore.connector_record(
-                session_id=self.recorder.session_id,
-                ts_ns=(self.clock_ns() if ts_ns is None else ts_ns),
-                event_type=event_type, level=level, message=message,
-                venue=venue, host=host, instrument_id=self.config.instrument_id,
-                source_event_id=source_event_id, raw_ref=raw_ref, payload=payload,
-            ))
-        except OSError as exc:
-            raise PersistenceFailure(f"structured log: {type(exc).__name__}: {exc}") from exc
+            with self.save_timer("service log") if self.save_timer is not None else nullcontext():
+                self.structured_logs.append(StructuredLogStore.connector_record(
+                    session_id=self.recorder.session_id,
+                    ts_ns=(self.clock_ns() if ts_ns is None else ts_ns),
+                    event_type=event_type, level=level, message=message,
+                    venue=venue, host=host, instrument_id=self.config.instrument_id,
+                    source_event_id=source_event_id, raw_ref=raw_ref, payload=payload,
+                ))
+        except (OSError, sqlite3.Error) as exc:
+            self._write_failed(f"structured log: {type(exc).__name__}: {exc}", exc)
+
+    def _write_failed(self, reason: str, exc: BaseException) -> None:
+        """One of the service's own files (log, bars, monitor). Nothing open: PersistenceFailure, which stops the session, as before."""
+        if not self._recording_goes_on(reason):
+            raise PersistenceFailure(reason) from exc
+
+    def _recording_goes_on(self, reason: str) -> bool:
+        """31 Dec (order F17). The recording failed. A session that stops at once leaves a fill without its hedge and quotes at the venues, so while something is open the market data goes on, unrecorded;
+        stop_when_closed() does the stop later. False (also without a session, and once the stop has begun): stop now."""
+        if self.stop_event.is_set() or self.something_open is None:
+            return False
+        if not self.recording_lost:
+            if not self.something_open():
+                return False
+            self.recording_lost = reason
+            LOGGER.critical("recording failed with something open, going on without it until it is closed: %s", reason)
+            self.recorder.give_up(reason)
+            if self.on_recording_lost is not None:
+                self.on_recording_lost(reason)
+        return True
+
+    def stop_when_closed(self) -> None:
+        if self.recording_lost and not self.stop_event.is_set() and not self.something_open():
+            self._fail_closed_on_persistence("", PersistenceFailure(self.recording_lost))
+
+    def _recorder_thread_failed(self, message: str) -> None:
+        if not self._recording_goes_on(message):
+            self._fail_closed_on_persistence("", PersistenceFailure(message))
 
     def _fail_closed_on_persistence(self, venue: str, exc: BaseException) -> None:
         """Recording is broken: invalidate every book (gate suspends, cancels) and stop."""
         if not self.persistence_failure:
             self.persistence_failure = str(exc)
             LOGGER.critical("recording failed, stopping fail-closed: %s", exc)
+            if self.on_recording_lost is not None and not self.recording_lost:
+                self.recording_lost = self.persistence_failure
+                self.on_recording_lost(self.persistence_failure)      # 31 Dec (order F17): the session's alarm, also when nothing is open
             for book in self.books.values():
                 book.start_resync("persistence_failure")
             self.book_gate.allow(tuple(self.books.values()), self.clock_ns(), self._book_ages())
@@ -2147,7 +2222,7 @@ class LiveOrderBookService:
         self.started_ts_ns = self.clock_ns()
         if self.recorder.io_thread:                              # a dead I/O thread fails the session closed on the loop at once (quiet feed included), not at the next write
             loop = asyncio.get_running_loop()
-            self.recorder.on_io_failure = lambda message: loop.call_soon_threadsafe(self._fail_closed_on_persistence, "", PersistenceFailure(message))
+            self.recorder.on_io_failure = lambda message: loop.call_soon_threadsafe(self._recorder_thread_failed, message)
         self._connector_log(
             "SESSION_STARTED", StructuredLogLevel.INFO,
             "live market-data session started", ts_ns=self.started_ts_ns,
@@ -2310,7 +2385,10 @@ class LiveOrderBookService:
 
     async def _monitoring_clock(self) -> None:
         while not self.stop_event.is_set():
-            self._write_monitoring(self.clock_ns(), final=False)
+            try:
+                self._write_monitoring(self.clock_ns(), final=False)
+            except OSError as exc:
+                self._write_failed(f"monitor: {type(exc).__name__}: {exc}", exc)
             self._check_runtime_watchdog()
             if self.incidents is not None:              # W2b: a quiet feed still gets its marks and its pending cut, and the manual trigger file is looked for
                 now = self.clock_ns()
@@ -4033,12 +4111,18 @@ class LiveOrderBookService:
             self.publisher.publish_orderbook(book, event, self.clock_ns())
 
     def _emit_ohlc(self, bar: OhlcBar) -> None:
-        self.ohlc_writer.append(bar)
+        try:
+            self.ohlc_writer.append(bar)
+        except OSError as exc:
+            self._write_failed(f"bars: {type(exc).__name__}: {exc}", exc)
         if self.publisher is not None:
             self.publisher.publish_ohlc(bar, self.clock_ns())
 
     def _emit_ltp_ohlc(self, bar: LtpOhlcBar) -> None:
-        self.ltp_writer.append(bar)
+        try:
+            self.ltp_writer.append(bar)
+        except OSError as exc:
+            self._write_failed(f"bars: {type(exc).__name__}: {exc}", exc)
         if self.publisher is not None:
             self.publisher.publish_ltp_ohlc(bar, self.clock_ns())
 

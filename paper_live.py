@@ -24,13 +24,16 @@ from __future__ import annotations
 from array import array
 import asyncio
 from collections import deque
-from contextlib import suppress
+from contextlib import contextmanager, suppress
 import hashlib
 from dataclasses import asdict, replace as _dc_replace
 import gc
 import json
+import logging
 from pathlib import Path
+import threading
 import time
+import weakref
 from typing import Any, Callable
 
 from .config import load_config
@@ -357,9 +360,6 @@ class LivePaperSession:
         if ops.get("monitor_session_state"):
             self.service.monitor_state_provider = self.session.monitor_state
         self.output_dir.mkdir(parents=True, exist_ok=True)
-        self._timestamps = (self.output_dir / "paper_timestamps.jsonl").open(
-            "w", encoding="utf-8"
-        )
         self.session.timestamp_sink = self._write_row
         self.session.feed_lag_provider = self.service.book_feed_lag            # C1 (12 Dec): read only by operations.hedge_contention_record, the own_lag actions on the hedge venue and oms.hedge_lag_cap
         self.service.private_first = bool(private_first)                     # 12 Dec C4a (OFF by default)
@@ -373,6 +373,7 @@ class LivePaperSession:
         self.session.wire_request_hook()                                      # after oms.hedge_lag_cap is set
         self.settings = settings
         self._open_journals(journal_stream)
+        self._guard_the_disk()
         self.events: list[MarketEvent] = []
         self.dropped_from_memory = 0
         self.max_events_in_memory = max_events_in_memory
@@ -392,14 +393,20 @@ class LivePaperSession:
         self.flatten_started = False
 
     def _write_row(self, row: dict[str, Any]) -> None:
-        self._timestamps.write(json.dumps(row, sort_keys=True, default=json_default) + "\n")
-        if row.get("record_type") not in ("EVENT", "TRADE", "TICK"):
-            self._timestamps.flush()                      # a decision, a status change, a failed probe: on disk (OS) at once. EVENT rows (one per market frame) follow the recorder's bounded flush
+        market = row.get("record_type") in ("EVENT", "TRADE", "TICK")
+        if market and self._file_down is not None and len(self._stamp_lines) >= self.STAMP_ROWS_KEPT:
+            self._stamps_dropped += 1                     # 31 Dec (order F17): a long outage must not fill the memory with market rows; the count is in the alarm's end and the journal manifest
+            return
+        line = json.dumps(row, sort_keys=True, default=json_default) + "\n"
+        with self._files_lock:
+            self._stamp_lines.append(line)
+        if not market:
+            self._stamps_to_file()                        # a decision, a status change, a failed probe: on disk (OS) at once. EVENT rows (one per market frame) follow the recorder's bounded flush
             self._journal_sync()
         else:
             self._event_rows_unflushed += 1
             if self._event_rows_unflushed >= self.settings.recorder_flush_writes or time.monotonic_ns() - self._journal_fsync_mono_ns >= self._journal_interval_ns:
-                self._timestamps.flush()
+                self._stamps_to_file()
                 self._event_rows_unflushed = 0
                 self._journal_sync()
 
@@ -411,7 +418,24 @@ class LivePaperSession:
     #     (they are few: one per decision, order update or fill), so a hard kill of the process loses none of them. The EVENT rows of paper_timestamps.jsonl (one per market frame) follow the recorder's bound.
     #   fsync (power loss, not process death): only with `durable`, and for the journals at the same bounded interval, never per record (a per-record fsync costs milliseconds on this Mac).
     # `journal_manifest.json` is written at start with sealed false and rewritten at the normal end with sealed true and the counts: a recording whose manifest says sealed false was killed.
+    # 31 Dec (order F17): a write that fails (a full or broken disk) no longer comes out of whatever was being done, above all not out of the handling of a fill. The row stays in _waiting_rows and goes to
+    # the file later, in order and whole (half a row is cut off first); the alarm is raised, no new risk is taken, and hedges, unwinds and cancels don't wait for these files. No switch (owner, 31 Dec).
+    FILE_RETRY_NS = 100_000_000
+    DISK_RESERVE_MB = 50.0                              # ASSUMED
+    SAVE_BLOCKED_S = 1.0                                # ASSUMED (F17d): a save that took longer raises an alarm afterwards; one that never returns can't
+    STAMP_ROWS_KEPT = 50_000                            # ASSUMED
+
     def _open_journals(self, enabled: bool) -> None:
+        self._files_lock = threading.RLock()             # the cancel-on-disconnect heartbeat writes its rows (and a kill switch) from a worker thread; again from inside: a failure records a ledger row
+        self._file_down: dict[str, Any] | None = None
+        self._files_open = False                         # until then (a start) a failed write is raised, as before
+        self._file_at: dict[str, int] = {}               # the length of each file up to its last whole row
+        self._stamp_lines: list[str] = []
+        self._stamps_dropped = 0
+        self._recording_lost: dict[str, Any] | None = None
+        self._blocked_saves: list[tuple[str, int]] = []
+        self._gc_ns = self._gc_began_ns = 0
+        self._timestamps = self._new_file("timestamps", "paper_timestamps.jsonl")
         self._event_rows_unflushed = 0
         self._journal_fsync_mono_ns = time.monotonic_ns()
         self._journal_interval_ns = int(self.settings.recorder_flush_interval_seconds * 1_000_000_000)
@@ -430,17 +454,30 @@ class LivePaperSession:
         if not enabled:
             if incidents is not None:
                 self.session.ledger.event_sink = incidents.on_ledger_event
+            self._files_open = True
             return
-        self._ledger_stream = (self.output_dir / "ledger_stream.jsonl").open("w", encoding="utf-8")
+        self._ledger_stream = self._new_file("ledger_events", "ledger_stream.jsonl")
         for row in self.session.ledger.events:                # what the session recorded while it was built (opening balances)
             self._ledger_row(row)
         self.session.ledger.event_sink = self._ledger_row
         if self.session.intent_observer is not None:
-            self._intent_stream = (self.output_dir / "session_intent_journal.jsonl").open("w", encoding="utf-8")
+            self._intent_stream = self._new_file("intent_records", "session_intent_journal.jsonl")
             self.session.intent_observer.layer.journal.sink = self._intent_row
         if self.session.oms.residual_policy.hedge_records_after_send:
             self.session.oms.hold_rows = self._hold_rows
         self._write_journal_manifest(sealed=False)
+        self._files_open = True
+
+    def _new_file(self, kind: str, name: str) -> Any:
+        self._file_at[kind] = 0
+        return (self.output_dir / name).open("wb", buffering=0)           # no buffer: what a failed write left behind is known
+
+    def _stamps_to_file(self) -> None:
+        with self._files_lock:
+            if self._stamp_lines and self._file_down is None:             # in an outage they stay together here, and go out with the first try that works
+                self._waiting_rows.append(("timestamps", "".join(self._stamp_lines).encode("utf-8")))
+                self._stamp_lines.clear()
+            self._write_waiting_rows()
 
     def _ledger_row(self, row: dict[str, Any]) -> None:
         self._row_to_file("ledger_events", row)
@@ -453,21 +490,153 @@ class LivePaperSession:
         self._journal_sync()
 
     def _row_to_file(self, kind: str, row: dict[str, Any]) -> None:
-        self._waiting_rows.append((kind, row))
+        self._waiting_rows.append((kind, row if self._file_down is None else self._row_bytes(kind, row)))
         if not self._rows_held:
             self._write_waiting_rows()
 
-    def _write_waiting_rows(self) -> None:
-        """Append and flush, row by row, in the order they were made. More than one only after a hold (31 Dec, oms.hedge_records_after_send)."""
+    @staticmethod
+    def _row_bytes(kind: str, row: dict[str, Any] | bytes) -> bytes:
+        return row if isinstance(row, bytes) else (json.dumps(row, sort_keys=True, default=json_default if kind == "ledger_events" else str) + "\n").encode("utf-8")
+
+    def _write_waiting_rows(self, retry: bool = False) -> bool:
+        """Append, row by row, in the order they were made. More than one only after a hold (31 Dec, oms.hedge_records_after_send) or an outage. False: rows are left."""
+        with self._files_lock:
+            return self._write_in_order(retry)
+
+    def _write_in_order(self, retry: bool) -> bool:
+        if self._file_down is not None and not retry:
+            return False
         while self._waiting_rows:
-            kind, row = self._waiting_rows.popleft()
-            stream, plain = (self._ledger_stream, json_default) if kind == "ledger_events" else (self._intent_stream, str)
-            stream.write(json.dumps(row, sort_keys=True, default=plain) + "\n")
-            stream.flush()
+            kind, row = self._waiting_rows[0]
+            try:
+                with self._save_timer("session files"):
+                    self._append(kind, self._row_bytes(kind, row))
+            except OSError as exc:
+                self._file_failed(exc)
+                return False
+            self._waiting_rows.popleft()                          # only now
+            if kind == "timestamps":
+                continue
             self._journal_counts[kind] += 1
-            ts = row.get("ts_ns") if kind == "ledger_events" else None
+            ts = row.get("ts_ns") if kind == "ledger_events" and isinstance(row, dict) else None
             if isinstance(ts, int) and ts > 10 ** 18:             # a wall-clock stamp: how long after the event the row reached the file
                 self.journal_max_lag_ns = max(self.journal_max_lag_ns, self.clock_ns() - ts)
+        return True
+
+    def _append(self, kind: str, data: bytes) -> None:
+        stream, at = {"ledger_events": self._ledger_stream, "intent_records": self._intent_stream, "timestamps": self._timestamps}[kind], self._file_at[kind]
+
+        def cut() -> None:
+            stream.truncate(at)
+            stream.seek(at)
+        if self._file_down is not None:
+            cut()
+        try:
+            left = memoryview(data)
+            while left:
+                left = left[stream.write(left):]                  # a full disk may take a part of it first
+        except OSError:
+            with suppress(OSError):
+                cut()                                             # a process that is killed now leaves whole rows; tried again before the next write
+            raise
+        self._file_at[kind] = at + len(data)
+
+    def _file_failed(self, exc: OSError) -> None:
+        if not self._files_open:
+            raise exc
+        with self._files_lock:
+            oms, now, first = self.session.oms, self.clock_ns(), self._file_down is None
+            if first:
+                self._file_down = {"since_ns": now, "tried_ns": now, "alarm_ns": now, "reason": f"{type(exc).__name__}: {exc}"}
+                oms.file_holds["ledger_file_failed"] = False
+            room = oms.disk_full(exc, now)
+            if first:
+                self.session.ledger.record("LEDGER_FILE_FAILED", now, reason=self._file_down["reason"], rows_waiting=len(self._waiting_rows),
+                                           note="the session's own files: the rows wait in memory and a kill now loses them; hedges go on, no new risk")
+            if room:
+                self._retry_files(now)
+
+    def _retry_files(self, now: int) -> None:
+        with self._files_lock:
+            self._file_down["tried_ns"] = now
+            if not self._write_waiting_rows(retry=True) or (self.settings.durable and not self._sync_files()):      # a broken disk may take a row and fail only at the sync
+                return
+            down, self._file_down = self._file_down, None
+            self.session.oms.file_holds.pop("ledger_file_failed", None)
+        self._stamps_to_file()
+        self.session.ledger.record("LEDGER_FILE_RECOVERED", now, outage_ms=(now - down["since_ns"]) / 1e6, market_rows_dropped=self._stamps_dropped)
+
+    def _files_step(self, now: int, at_end: bool = False) -> None:
+        """31 Dec (order F17), from the ticker: the rows that wait, the alarms, the stop after a lost recording."""
+        ledger = self.session.ledger
+        blocked, self._blocked_saves = self._blocked_saves, []
+        for what, took_ns in blocked:
+            ledger.record("SAVE_BLOCKED", now, what=what, blocked_ms=took_ns / 1e6, limit_ms=self.SAVE_BLOCKED_S * 1e3, note="everything waited for this save, hedges included")
+        repeat = self.session.oms.JOURNAL_ALARM_REPEAT_NS
+        with self._files_lock:
+            if self._file_down is not None and now - self._file_down["tried_ns"] >= self.FILE_RETRY_NS:
+                self._retry_files(now)
+            if self._file_down is not None and now - self._file_down["alarm_ns"] >= repeat:
+                self._file_down["alarm_ns"] = now
+                ledger.record("LEDGER_FILE_FAILED", now, reason=self._file_down["reason"], rows_waiting=len(self._waiting_rows), outage_ms=(now - self._file_down["since_ns"]) / 1e6)
+        if at_end:
+            return
+        if "disk_reserve_used" in self.session.oms.file_holds and self._recording_lost is None:
+            self.service._recorder_thread_failed("the disk is full: the space kept for open fills is used, and the recording would fill it")
+        if self._recording_lost is not None:
+            if not self._recording_lost["cancelled"]:
+                self._recording_lost["cancelled"] = True
+                self.session.oms.cancel_quotes_for_shutdown("recording_lost", now)
+            if now - self._recording_lost["alarm_ns"] >= repeat:
+                self._recording_lost["alarm_ns"] = now
+                ledger.record("RECORDING_FAILED", now, reason=self._recording_lost["reason"], note="something is still open: the session goes on without a recording")
+            self.service.stop_when_closed()
+
+    def _on_recording_lost(self, reason: str) -> None:
+        """The recorder failed while something is open (LiveOrderBookService.something_open): no new order of any kind but what closes it; the ticker cancels the quotes and stops the session when nothing is left."""
+        now = self.clock_ns()
+        self._recording_lost = {"reason": reason, "alarm_ns": now, "cancelled": False}
+        self.session.oms.file_holds["recording_failed"] = True
+        self.session.ledger.record("RECORDING_FAILED", now, reason=reason, note="the session stops; with a fill unhedged or an order out it first goes on, without a recording, until that is closed")
+
+    @contextmanager
+    def _save_timer(self, what: str):
+        began, cleaning = time.monotonic_ns(), self._gc_ns
+        try:
+            yield
+        finally:
+            took = time.monotonic_ns() - began - (self._gc_ns - cleaning)      # without Python's memory clean-ups: they are another fault (F14)
+            if took > self.SAVE_BLOCKED_S * 1e9:
+                self._blocked_saves.append((what, took))
+
+    def _gc_timer(self, phase: str, info: dict[str, Any]) -> None:
+        if phase == "start":
+            self._gc_began_ns = time.monotonic_ns()
+        elif self._gc_began_ns:
+            self._gc_ns += time.monotonic_ns() - self._gc_began_ns
+            self._gc_began_ns = 0
+
+    def _guard_the_disk(self) -> None:
+        """31 Dec (order F17), once the session is built: the space kept for open fills, the timers, and what the feed asks when its recording fails."""
+        oms, me = self.session.oms, weakref.ref(self)
+
+        def clean_up(phase, info):
+            paper = me()
+            if paper is None:
+                with suppress(ValueError):
+                    gc.callbacks.remove(clean_up)
+            else:
+                paper._gc_timer(phase, info)
+        self._gc_hook = clean_up
+        gc.callbacks.append(clean_up)
+        if oms.plan_store is not None:
+            oms.plan_store.save_timer = self._save_timer
+            if not oms.plan_store.make_reserve(self.DISK_RESERVE_MB):
+                oms.file_holds["disk_reserve_missing"] = False
+                self.session.ledger.record("DISK_RESERVE_MISSING", self.clock_ns(), reserve_mb=self.DISK_RESERVE_MB, note="the disk has no room for the space kept for open fills: no new risk in this session")
+        self.service.save_timer = self._save_timer
+        self.service.something_open = lambda: oms.work_open(self.clock_ns())
+        self.service.on_recording_lost = self._on_recording_lost
 
     def _hold_rows(self, on: bool) -> None:
         """31 Dec (oms.hedge_records_after_send, OFF): the order manager's hook. True = a report with a fill begins: its rows wait, so that the hedge leaves first; False = it is done: they are written."""
@@ -478,28 +647,35 @@ class LivePaperSession:
 
     def _flush_for_incident(self) -> None:
         """What an incident's mark cuts must be in the files: also rows that wait."""
-        self._write_waiting_rows()
-        self._timestamps.flush()
+        self._stamps_to_file()
 
     def _journal_sync(self) -> None:
-        if not self.settings.durable or self._rows_held:
+        if not self.settings.durable or self._rows_held or self._file_down is not None:
             return
         now = time.monotonic_ns()
         if now - self._journal_fsync_mono_ns < self._journal_interval_ns:
             return
         self._journal_fsync_mono_ns = now
+        self._sync_files()
+
+    def _sync_files(self) -> bool:
         import os
         for handle in (self._timestamps, self._ledger_stream, self._intent_stream):
             if handle is not None and not handle.closed:
-                handle.flush()
-                os.fsync(handle.fileno())
+                try:
+                    with self._save_timer("session files"):
+                        os.fsync(handle.fileno())
+                except OSError as exc:
+                    self._file_failed(exc)
+                    return False
+        return True
 
-    def _write_journal_manifest(self, sealed: bool) -> None:
+    def _write_journal_manifest(self, sealed: bool, **more: Any) -> None:
         doc = {"sealed": sealed, "label": "sealed false = the process ended without finalize (killed): the journal files hold every record up to that moment",
                "policy": {"journals": "append and flush per record", "paper_timestamps EVENT rows": "the recorder's bounded flush", "fsync": "bounded interval, only with durable",
                           "recorder_flush_writes": self.settings.recorder_flush_writes, "recorder_flush_interval_seconds": self.settings.recorder_flush_interval_seconds, "durable": self.settings.durable},
                "files": ["paper_timestamps.jsonl", "ledger_stream.jsonl"] + (["session_intent_journal.jsonl"] if self._intent_stream is not None else []),
-               "counts": dict(self._journal_counts), "journal_max_lag_ns": self.journal_max_lag_ns}
+               "counts": dict(self._journal_counts), "journal_max_lag_ns": self.journal_max_lag_ns, **more}
         (self.output_dir / "journal_manifest.json").write_text(json.dumps(doc, indent=2, sort_keys=True), encoding="utf-8")
 
     def _cancel(self, reason: str, now_ns: int) -> int:
@@ -698,6 +874,7 @@ class LivePaperSession:
             now = self.clock_ns()
             self.session.tick(now)
             self._write_row({"record_type": "TICK", "ts_ns": now})     # owner 4 Dec: when the idle ticker ran the session's timers on the wall clock (a replay of this recording can run them then)
+            self._files_step(now)
             self._heartbeat_owner_lease(now)                     # A1 (OFF by default)
             if self.cancel_on_disconnect is not None and now >= self._cod_next_ns:
                 await asyncio.to_thread(self._heartbeat_cancel_on_disconnect, now)       # 15 Oct item 1 (OFF by default): the venue calls run off the event loop
@@ -951,16 +1128,32 @@ class LivePaperSession:
             max(stopped, self.session.last_event_ts_ns) + self.cfg.drain_horizon_ns
         )
         self.session.finalize_funding()
-        self._timestamps.close()
+        with suppress(ValueError):
+            gc.callbacks.remove(self._gc_hook)
+        oms = self.session.oms
+        if oms.plan_store is not None:                            # 31 Dec (order F17): the last try of every file, with the reserve's space for the end of the session
+            oms.plan_store.free_reserve()
+            if oms.financing_journal is not None and oms.financing_journal.waiting:
+                oms._financing_tried_ns = 0
+                oms._financing_step(stopped)
+        self._files_step(stopped, at_end=True)
+        self._stamps_to_file()
+        if self._file_down is not None:
+            self._retry_files(stopped)
         if self.journal_stream:
-            self.session.ledger.event_sink = self.session.oms.hold_rows = None
-            self._write_waiting_rows()                            # only what a failed write left behind
-            for handle in (self._ledger_stream, self._intent_stream):
-                if handle is not None:
-                    handle.close()
+            self.session.ledger.event_sink = oms.hold_rows = None
             if self.session.intent_observer is not None:
                 self.session.intent_observer.layer.journal.sink = None
-            self._write_journal_manifest(sealed=True)
+        for handle in (self._timestamps, self._ledger_stream, self._intent_stream):
+            if handle is not None:
+                with suppress(OSError):
+                    handle.close()
+        if self.journal_stream:
+            left = len(self._waiting_rows) + len(self._stamp_lines)
+            try:
+                self._write_journal_manifest(sealed=not left, **({"rows_not_written": left} if left else {}), **({"market_rows_dropped": self._stamps_dropped} if self._stamps_dropped else {}))
+            except OSError as exc:                                # the one written at the start stays: sealed false
+                logging.getLogger(__name__).critical("the journal manifest could not be written: %s: %s (%d rows not written)", type(exc).__name__, exc, left)
         if self.events_from_recording:
             failed = service_summary.get("persistence_failure") or (service_summary.get("service") or {}).get("persistence_failure")
             # Owner 5 Dec: "freeze garbage collection during the rebuild, unfreeze after. Nothing else." The rebuild runs after trading, the flatten, the cancels and the feeds' stop;

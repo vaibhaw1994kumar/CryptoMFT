@@ -739,7 +739,10 @@ class TradingSession:
         self.account_facts: dict[str, dict] | None = None      # Step 1b (7 Dec, sor.route_checks): venue -> the start-up account verification row a paper or testnet session hands in; None in a replay
         self._margin_last = None                    # Step 1b: the margin report of the last evaluation, kept only with sor.route_checks (route_inputs reads each venue's free margin from it)
         self.account_tier_readers = None            # SOR part 4: the account readers a paper or testnet session hands in (the parent re-reads the leverage brackets through them); None in a replay
-        self.ledger.journal = self.financing_journal
+        self.ledger.journal = self.oms.financing_journal = self.financing_journal
+        if self.financing_journal is not None:              # 31 Dec (order F17c): from here on a failed write waits in memory
+            self.financing_journal.on_failure = self.oms.financing_failed
+            self.financing_journal.trying = lambda: "financing_journal_failed" not in self.oms.file_holds
         # Margin is evaluated during the session, not only at the end (ECO04):
         # on market-data time every ``evaluate_interval_ms`` and after any fill
         # on a margin venue; only where margin applies, so spot runs are unchanged.

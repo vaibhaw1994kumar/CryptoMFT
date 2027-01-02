@@ -8,6 +8,7 @@ from collections import Counter, deque
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 import math
+import errno
 import sqlite3
 import time
 from dataclasses import replace
@@ -566,6 +567,9 @@ class OMS:
         self._cancel_attempts: dict[str, int] = {}
         self.alignment_rejections = 0
         self._journal_back_ns = 0                                             # 23 Dec: when the journal could last be written again: a timer that fell due in the outage runs, and is stamped, no earlier
+        self.file_holds: dict[str, bool] = {}                             # 31 Dec (order F17): why no new risk is taken although the order journal works: another file can't be written. True = also no closing quote
+        self.financing_journal: Any = None                                # 31 Dec (F17c), set by the session: its rows wait for a disk that refused them and are tried again here
+        self._financing_tried_ns = self._financing_alarm_ns = 0
         self._journal_down: dict[str, Any] | None = None                  # 18 Dec: set while rows wait for a disk that refused them: {since_ns, tried_ns, error}
         self.disk_space: dict[str, float] | None = None                   # 23 Dec (operations.disk_space, OFF; set by paper and order sessions only): {warn_mb, hold_mb, every_s}
         self._disk_space_next_ns = 0
@@ -762,8 +766,40 @@ class OMS:
                 self.plan_store.flush()
             except sqlite3.Error as exc:
                 self._journal_failed(exc, self._last_execution_ts_ns)
-                return cancel
+                return cancel or (self._journal_down["tried_ns"] is None and self.journal_ready(self._last_execution_ts_ns))      # the reserve was given back: at once
         return True
+
+    def disk_full(self, exc: BaseException, ts_ns: int) -> bool:
+        """31 Dec (order F17): a write failed. When the disk is full and the reserve (ParentPlanStore.make_reserve) is still there, give it back: True = try again at once. The space is for the fills that are
+        open, so no new risk is taken for the rest of the session; the next start makes a new reserve."""
+        full = getattr(exc, "sqlite_errorcode", None) == sqlite3.SQLITE_FULL or getattr(exc, "errno", None) in (errno.ENOSPC, errno.EDQUOT) or "disk is full" in str(exc)
+        if not full or self.plan_store is None or not self.plan_store.free_reserve():
+            return False
+        self.file_holds["disk_reserve_used"] = False
+        self.ledger.record("DISK_RESERVE_USED", max(ts_ns, self._last_tick_ns), reason=f"{type(exc).__name__}: {exc}", note="the disk is full: the space kept for open fills is used; no new risk until a restart")
+        return True
+
+    def financing_failed(self, exc: BaseException) -> None:
+        """31 Dec (order F17c): funding, a loan or a forced fill could not be written: kept in memory, no new risk, one alarm until it works again."""
+        now = max(self._last_execution_ts_ns, self._last_tick_ns)
+        self._financing_tried_ns = 0 if self.disk_full(exc, now) else now
+        new = "financing_journal_failed" not in self.file_holds
+        if new or now - self._financing_alarm_ns >= self.JOURNAL_ALARM_REPEAT_NS:
+            self.file_holds["financing_journal_failed"], self._financing_alarm_ns = False, now
+            self.ledger.record("FINANCING_JOURNAL_FAILED", now, reason=f"{type(exc).__name__}: {exc}", note="the rows wait in memory; a stop before they are written loses them, and the restart works out the funding again")
+
+    def _financing_step(self, now_ns: int) -> None:
+        journal = self.financing_journal
+        if "financing_journal_failed" not in self.file_holds or now_ns - self._financing_tried_ns < self.JOURNAL_RETRY_NS:
+            return
+        self._financing_tried_ns = now_ns
+        try:
+            journal.flush()
+        except sqlite3.Error as exc:
+            self.financing_failed(exc)
+            return
+        del self.file_holds["financing_journal_failed"]
+        self.ledger.record("FINANCING_JOURNAL_RECOVERED", now_ns)
 
     def _journal_failed(self, exc: BaseException, ts_ns: int) -> None:
         """The order journal could not be written: the alarm, once until it works again."""
@@ -773,6 +809,8 @@ class OMS:
         self._journal_down = {"since_ns": ts_ns, "tried_ns": ts_ns, "error": f"{type(exc).__name__}: {exc}"}
         self.plan_store.waiting = True
         self.realism_counters["journal_save_failures"] = self.realism_counters.get("journal_save_failures", 0) + 1
+        if self.disk_full(exc, ts_ns):
+            self._journal_down["tried_ns"] = None                   # the next question tries at once
         self.ledger.record("JOURNAL_SAVE_FAILED", ts_ns, reason=self._journal_down["error"], note="no order is sent and no new risk is taken until the rows are written; cancels are sent")
 
     JOURNAL_RETRY_NS = 100_000_000              # ASSUMED, the interval of the residual check: one try can block for seconds, so not at every event
@@ -781,12 +819,15 @@ class OMS:
         """False while the order journal can't be written. Tries again every JOURNAL_RETRY_NS."""
         if self._journal_down is None:
             return True
-        if now_ns - self._journal_down["tried_ns"] < self.JOURNAL_RETRY_NS:
+        tried = self._journal_down["tried_ns"]
+        if tried is not None and now_ns - tried < self.JOURNAL_RETRY_NS:
             return False
         self._journal_down["tried_ns"] = now_ns
         try:
             self.plan_store.flush()
-        except sqlite3.Error:
+        except sqlite3.Error as exc:
+            if self.disk_full(exc, now_ns):
+                self._journal_down["tried_ns"] = None
             return False
         since, self._journal_down, self.plan_store.waiting = self._journal_down["since_ns"], None, False
         self._journal_back_ns = now_ns
@@ -794,9 +835,13 @@ class OMS:
         return True
 
     def journal_hold(self, now_ns: int, *, closing: bool = False) -> str | None:
-        """Why the order journal allows no new risk now: it can't be written, or its volume is nearly full (operations.disk_space; a `closing` quote takes risk away and still goes). None = it does."""
+        """Why the order journal allows no new risk now: it can't be written, or its volume is nearly full (operations.disk_space; a `closing` quote takes risk away and still goes). None = it does.
+        31 Dec (order F17): or another file of the session can't be written (file_holds). Those never stop a hedge, an unwind or a cancel: they don't ask here."""
         if not self.journal_ready(now_ns):
             return "journal_save_failed"
+        for why, closing_too in list(self.file_holds.items()):      # a worker thread can add one (the cancel-on-disconnect heartbeat)
+            if closing_too or not closing:
+                return why
         return "disk_space_low" if self._disk_space_state == "HOLD" and not closing else None
 
     JOURNAL_ALARM_REPEAT_NS = 61_000_000_000    # ASSUMED: just past alerting.ALERT_REPEAT_S, within which a repeat does not leave the process
@@ -950,6 +995,11 @@ class OMS:
         """Post-only orders that may still be live at a venue (a cancel in flight counts until confirmed). A CREATED child of a CLOSED plan was never sent and never will be (an arb plan refused
         before sending keeps its child CREATED for identity): not live (testnet run 2, 3 Dec: it held the graceful stop's drain to its deadline)."""
         return sum(1 for plan in self.live_plans() for order in plan.children if order.post_only and order_may_be_live(plan, order))
+
+    def work_open(self, now_ns: int) -> bool:
+        """31 Dec (order F17): something that a stop would leave behind: an order that may be live, a cancel or a request still out, a fill without its whole hedge."""
+        return bool(self._cancel_owed) or not self.router.gateway_idle() or any(order_may_be_live(plan, order) for plan in self.live_plans() for order in plan.children) \
+            or self.alert_context(now_ns)["oldest_exposure_age_s"] is not None
 
     def cancel_open_orders(self, reason: str, now_ns: int) -> int:
         return self._cancel_orders(
@@ -2652,6 +2702,8 @@ class OMS:
                     why = "price_moved_past_limit"
             if why is None and req.post_only and self.quote_retest is not None and self.router.gateway is not None:
                 why = self.quote_retest(req, now_ns)                        # 12 Dec C3: a quote that waited for its lane goes out only if the strategy would still rest it
+            if why is None and self.file_holds and req.action == OrderAction.SUBMIT and req.post_only and not req.reduce_only:
+                why = self.journal_hold(now_ns, closing=req.parent_order_id in self._close_pair_plans)      # 1 Jan (F17): a file failed while the quote waited
         if why is not None:
             self.realism_counters["expired_at_release"] = self.realism_counters.get("expired_at_release", 0) + 1
             self.expired_at_release.append({"order_id": req.order_id, "venue": req.venue, "reason": why, "queued_ns": now_ns - pending.enqueued_ts_ns, "ts_ns": now_ns})
@@ -3240,6 +3292,8 @@ class OMS:
             self._books.update(books)
         self._last_tick_ns = max(self._last_tick_ns, now_ns)
         self._disk_space_step(now_ns)
+        if self.file_holds:
+            self._financing_step(now_ns)
         if not self.journal_ready(now_ns):                            # 23 Dec (F4a): what can wait stays due, so this is one pass and not the loop below: cancels, reports and questions to the venues go on
             self.process_throttled_routes(now_ns)
             self.check_order_deadlines(now_ns)
@@ -4784,11 +4838,15 @@ class OMS:
             purpose=purpose,
             risk_class=risk_class,
         )
-        if not self._save_held():                                     # outside the try: a save that fails is not a send that may have happened. 18 Dec: ended as never sent; a hedge is tried again (HELD until it can be)
+        hold = None if self._save_held() else "journal_save_failed"   # outside the try: a save that fails is not a send that may have happened. 18 Dec: ended as never sent; a hedge is tried again (HELD until it can be)
+        if (hold is None and order.order_role == "PRIMARY" and not (risk_reducing or order.reduce_only or opportunity.strategy_id == self.FLATTEN_STRATEGY_ID)
+                and not any(o is not order and (o.filled_quantity or o.state in LIVE_ORDER_STATES - {OrderState.CREATED}) for o in plan.children)):
+            hold = self.journal_hold(now, closing=parent_id in self._close_pair_plans)       # 1 Jan (F17): asked again after the entry's own rows: one of them may be the write that failed
+        if hold is not None:
             self.ingest_order_update(CanonicalOrderUpdate(
                 update_id=stable_id("journal-save-failed", order.order_id), source=OrderUpdateSource.INTERNAL, parent_order_id=parent_id, order_id=order.order_id,
                 venue=order.venue, instrument_id=order.instrument_id, state=ExecutionEventType.REJECTED, event_ts_ns=dispatch_started_ts,
-                observed_ts_ns=dispatch_started_ts, reason="journal_save_failed: not sent"))
+                observed_ts_ns=dispatch_started_ts, reason=f"{hold}: not sent"))
             return False
         try:
             routing = self.route_strategy_order(instruction, books)

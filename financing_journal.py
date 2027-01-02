@@ -20,6 +20,7 @@ same idempotency key and payload and is ignored, never booked twice.
 
 from __future__ import annotations
 
+from contextlib import nullcontext
 from dataclasses import asdict
 import json
 import sqlite3
@@ -56,14 +57,46 @@ class FinancingJournal:
         """)
         self.connection.commit()
         self.replayed = 0
+        # 31 Dec (order F17c): a failed write used to come out of the funding engine, and the row was gone at the next restart. Now the rows wait here and are written later in ONE step, the events
+        # before the checkpoints: a checkpoint ahead of its event would tell the restart that a settlement is done which nobody has.
+        self.store = store
+        self._events: list[tuple[str, str, str]] = []
+        self._states: dict[str, str] = {}
+        self.on_failure: Any = None                    # set by the order manager's owner once it exists; before that (a start) the error is raised
+        self.trying = lambda: True                     # False = between two tries of an outage: a row is only kept
 
     # -- writing -----------------------------------------------------------------------
-    def append_event(self, event: EconomicEvent) -> None:
-        with self.connection:
-            self.connection.execute(
-                "INSERT OR IGNORE INTO financing_events(kind, event_key, payload_json) VALUES (?, ?, ?)",
-                ("event", event.idempotency_key, json.dumps(event.to_dict(), sort_keys=True)),
+    @property
+    def waiting(self) -> int:
+        return len(self._events) + len(self._states)
+
+    def _write(self, events: list[tuple[str, str, str]], states: dict[str, str]) -> None:
+        with self.store.save_timer("financing journal") if self.store.save_timer is not None else nullcontext(), self.connection:
+            self.connection.executemany("INSERT OR IGNORE INTO financing_events(kind, event_key, payload_json) VALUES (?, ?, ?)", events)
+            self.connection.executemany(
+                "INSERT INTO financing_state(engine, state_json) VALUES (?, ?) "
+                "ON CONFLICT(engine) DO UPDATE SET state_json=excluded.state_json", list(states.items()),
             )
+
+    def flush(self) -> None:
+        """Write what waits, in one step. A failed step changes nothing in the database and keeps the rows."""
+        if self.waiting:
+            self._write(self._events, self._states)
+            self._events, self._states = [], {}
+
+    def _put(self) -> None:
+        if not self.trying():
+            return
+        try:
+            self.flush()
+        except sqlite3.Error as exc:
+            if self.on_failure is None:
+                raise
+            self.on_failure(exc)
+
+    def append_event(self, event: EconomicEvent) -> None:
+        self._events.append(("event", event.idempotency_key, json.dumps(event.to_dict(), sort_keys=True)))
+        self._put()
 
     def append_forced_fill(self, order: ChildOrder, ts_ns: int, economic_type: EconomicEventType) -> None:
         """A fill outside every plan (borrow buy-in, venue liquidation), with its economic type."""
@@ -71,19 +104,12 @@ class FinancingJournal:
             {"order": asdict(order), "ts_ns": ts_ns, "economic_type": economic_type.value},
             default=json_default, sort_keys=True,
         )
-        with self.connection:
-            self.connection.execute(
-                "INSERT OR IGNORE INTO financing_events(kind, event_key, payload_json) VALUES (?, ?, ?)",
-                ("forced_fill", f"forced-fill|{order.order_id}|{order.filled_quantity}", payload),
-            )
+        self._events.append(("forced_fill", f"forced-fill|{order.order_id}|{order.filled_quantity}", payload))
+        self._put()
 
     def save_state(self, engine: str, state: dict[str, Any]) -> None:
-        with self.connection:
-            self.connection.execute(
-                "INSERT INTO financing_state(engine, state_json) VALUES (?, ?) "
-                "ON CONFLICT(engine) DO UPDATE SET state_json=excluded.state_json",
-                (engine, json.dumps(state, default=json_default, sort_keys=True)),
-            )
+        self._states[engine] = json.dumps(state, default=json_default, sort_keys=True)
+        self._put()
 
     def load_state(self, engine: str) -> dict[str, Any] | None:
         row = self.connection.execute(

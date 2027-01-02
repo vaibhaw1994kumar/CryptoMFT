@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import asdict, dataclass
 from decimal import Decimal
 import json
+import os
 from pathlib import Path
 import shutil
 import sqlite3
@@ -183,6 +184,7 @@ class ParentPlanStore:
         self._holding = 0
         self._flush_failed = False
         self._held_stops: dict[str, tuple[bool, int, dict[str, Any]]] = {}      # 18 Dec: a stop whose save failed, the last one per name
+        self.save_timer: Any = None                                # 31 Dec (F17d; set by a paper or order session only): a context manager around each step to the disk
         self.waiting = False                                       # 18 Dec: the caller knows that saves fail and tries again by calling flush: a save only adds its row meanwhile (one try can block for seconds)
 
     @contextmanager
@@ -200,6 +202,35 @@ class ParentPlanStore:
         self._holding -= 1
         if not self._holding and not self.waiting:
             self.flush()
+
+    # 31 Dec (order F17): a file of real bytes beside the store, made at the start of a paper or order session and given back when a save finds the disk full, so that open fills can still be hedged and saved
+    @property
+    def reserve_path(self) -> Path:
+        return self.path.with_name(self.path.name + ".reserve")
+
+    def make_reserve(self, megabytes: float) -> bool:
+        """False when the disk has no room for it. One left by a killed session is used again."""
+        size = int(megabytes * 1e6)
+        try:
+            if self.reserve_path.exists() and self.reserve_path.stat().st_size == size:
+                return True
+            with self.reserve_path.open("wb") as handle:
+                for at in range(0, size, 1 << 20):
+                    handle.write(os.urandom(min(1 << 20, size - at)))      # not zeros: some file systems store those as a hole or compressed
+                handle.flush()
+                os.fsync(handle.fileno())
+            return True
+        except OSError:
+            self.free_reserve()
+            return False
+
+    def free_reserve(self) -> bool:
+        """Give the space back. False: there was none."""
+        try:
+            self.reserve_path.unlink()
+            return True
+        except OSError:
+            return False
 
     def free_bytes(self) -> int:
         """Free space on the volume this store is on."""
@@ -247,7 +278,7 @@ class ParentPlanStore:
         last = {plan.parent_id: (plan, ts_ns) for plan, ts_ns, _, _ in rows}
         snapshots = {parent_id: _plan_json(plan) for parent_id, (plan, _) in last.items()}
         version = 0
-        with self.connection:
+        with self.save_timer("order journal") if self.save_timer is not None else nullcontext(), self.connection:
             versions = {}
             for parent_id in last:
                 current = self.connection.execute(

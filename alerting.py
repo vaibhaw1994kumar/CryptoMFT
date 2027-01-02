@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import logging
+
 from dataclasses import asdict, dataclass
 from enum import StrEnum
 from typing import Any, Iterable
@@ -173,6 +175,7 @@ ALARM_EVENT_TYPES = frozenset({
     "RECONCILIATION_DISAGREEMENT", "RESTART_GAP_EXCEEDS_LOOKBACK", "RECOVERY_RISK_RESERVATION_FAILED", "ORPHAN_ORDER_UPDATE_REJECTED", "LATE_REPORT_FOR_CLOSED_PLAN",
     "REAL_ORDER_AUDIT_ALARM", "OPERATOR_ACTION", "STOP_RESTORED_AFTER_RESTART", "JOURNAL_SAVE_FAILED", "JOURNAL_SAVE_RECOVERED", "JOURNAL_OUTAGE_ALARM",
     "DISK_SPACE_LOW", "DISK_SPACE_RECOVERED",
+    "LEDGER_FILE_FAILED", "LEDGER_FILE_RECOVERED", "FINANCING_JOURNAL_FAILED", "FINANCING_JOURNAL_RECOVERED", "DISK_RESERVE_USED", "DISK_RESERVE_MISSING", "RECORDING_FAILED", "SAVE_BLOCKED",      # 31 Dec (order F17)
 })
 ALERT_REASON_FIELDS = ("reason", "cause", "source", "alarm", "state", "action", "result", "why", "raised_by")
 ALERT_REPEAT_S = 60.0                     # ASSUMED (owner order: one message per alarm name per 60 s)
@@ -280,8 +283,9 @@ class OutboundAlerts:
         for sink in self.sinks:
             try:
                 sink.send(rec)
-            except Exception:                                      # noqa: BLE001
+            except Exception as exc:                               # noqa: BLE001
                 self.sink_errors += 1
+                logging.getLogger(__name__).critical("ALARM not delivered by the %s sink (%s): %s %s %s", sink.name, type(exc).__name__, rec["event"], rec["ts_utc"], rec["reason"])      # 31 Dec (F17): a full disk refuses the alert file too
 
     def stats(self) -> dict[str, Any]:
         return {"sinks": [s.name for s in self.sinks], "alarms_seen": self.alarms_seen, "sink_errors": self.sink_errors, **{s.name: s.stats() for s in self.sinks}}

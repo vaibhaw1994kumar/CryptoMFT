@@ -96,6 +96,7 @@ class PeriodicSettlement:
     def begin(self, ts_ns: int) -> None:
         if self.start_ns is None:
             self.start_ns = ts_ns
+            self._dirty = True              # 31 Dec (order F17c): the start goes to the journal with the next checkpoint, not only with the first settlement: a stop before that lost what was booked in between
 
     def settle_until(self, now_ns: int, *, final: bool = False) -> None:
         if self.start_ns is None:
