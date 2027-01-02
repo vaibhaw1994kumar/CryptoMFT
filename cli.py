@@ -104,6 +104,9 @@ def _print_live_result(result: dict) -> None:
     failure = _persistence_failure(result)
     if failure:
         print(f"recording failed; the session stopped fail-closed: {failure}", file=sys.stderr)
+    for problem in result.get("end_of_session_incomplete", ()):
+        print(f"the end of the session is not complete: {problem['what']}: {problem['reason']}", file=sys.stderr)
+    if failure or result.get("end_of_session_incomplete"):
         raise SystemExit(2)
 
 
@@ -278,7 +281,7 @@ async def _run_live_paper(args: argparse.Namespace) -> dict:
     return result
 
 
-TESTNET_PRINTED_KEYS = ("status", "execution_mode", "profile_lifecycle", "flatten_started", "real_order_audit", "operator_open_items", "events_dropped_from_memory", "session_common_set", "restart_reconciliation", "shutdown")
+TESTNET_PRINTED_KEYS = ("status", "end_of_session_incomplete", "execution_mode", "profile_lifecycle", "flatten_started", "real_order_audit", "operator_open_items", "events_dropped_from_memory", "session_common_set", "restart_reconciliation", "shutdown")
 
 
 def testnet_printed_summary(result: dict, output_dir: Path) -> dict:

@@ -31,6 +31,8 @@ import gc
 import json
 import logging
 from pathlib import Path
+import shutil
+import sqlite3
 import threading
 import time
 import weakref
@@ -51,7 +53,7 @@ from .live_feed import (
 )
 from .models import BookState, MarketEvent, json_default
 from .orderbook import OrderBook
-from .runner import file_sha256, write_session_artifacts
+from .runner import file_sha256, plan_total, write_session_artifacts
 from .session import ExecutionMode, TradingSession
 
 
@@ -124,6 +126,9 @@ class LivePaperSession:
         # those files at the end, for canonical_events.jsonl and the session artifacts. In memory the events grew the GC's gen-2 pauses with the session (25 -> 231 ms in 64 s on the Mac
         # stress harness, up to 2,000,000 events kept): a stall on the trading loop. The recorder writes every applied book event to canonical.jsonl just before the session sees it.
         self.events_from_recording = bool(events_from_recording)
+        self.events_missing_from_recording = 0
+        self._end_problems: list[dict[str, Any]] = []                      # 2 Jan (F20 repairs): what the end of the session could not read or write
+        self._end_large: list[Path] = []                                   # the large files it wrote that a full disk may take back
         self._delivered_rows = array("q")                                  # with the switch: the delivered events' 1-based row numbers across the recorder's canonical.jsonl parts
         # A1 / SDK05 (owner 3 Dec: "Wire the lease"). None (the default): OFF, nothing changes. {"path", "account", "owner_id"?, "lease_seconds"?}: before the first order the
         # session takes resilience.RestartCoordinator's lease on that per-ACCOUNT file (refused -> the session does not start), renews it from the ticker, trips the kill switch
@@ -693,33 +698,88 @@ class LivePaperSession:
             self._operator_next_poll_ns = now + 1_000_000_000
             self.operator_results += poll_operator_requests(self.output_dir, self.session, now_ns=now)
 
-    def _events_from_recording(self, strict: bool = True) -> list[MarketEvent]:
-        """The delivered events, rebuilt from the recorder's canonical.jsonl parts by their row numbers (switch events_from_recording), in delivery order. A row number the files do
-        not reach is an error: the end-of-session files would otherwise silently miss events. Not `strict` (the recording failed: the session already stopped fail-closed, and that failure
-        is what it reports): the events the files hold are returned and the rest counted in `events_missing_from_recording`, so the rebuild never hides the persistence failure."""
-        self.events_missing_from_recording = 0
+    def _events_from_recording(self) -> list[MarketEvent]:
+        """The delivered events, rebuilt from the recorder's canonical.jsonl parts by their row numbers (switch events_from_recording), in delivery order. 2 Jan (F20 repair 1): it stops at the first line,
+        file or part that is missing or can't be read, since the rows after it can't be numbered; the rest is counted in `events_missing_from_recording`, and an alarm says so. It never ends the session's end."""
         rows = self._delivered_rows
-        if not rows:
-            return []
-        recorder = self.service.recorder
-        parts = sorted(recorder.session_dir.glob("part-*/canonical.jsonl"))
+        self.events_missing_from_recording = 0
         out: list[MarketEvent] = []
-        want, row = 0, 0
-        for path in parts:
-            with path.open("r", encoding="utf-8") as handle:
-                for line in handle:
-                    if not line.strip():
-                        continue
-                    row += 1
-                    while want < len(rows) and rows[want] == row:
-                        out.append(MarketEvent.from_dict(json.loads(line)))
-                        want += 1
-                    if want == len(rows):
-                        return out
-        if not strict:
-            self.events_missing_from_recording = len(rows) - want
+        if not rows:
             return out
-        raise RuntimeError(f"events_from_recording: {len(rows) - want} delivered event(s) not found in the recorder's canonical files (rows up to {rows[-1]}, files end at {row})")
+        recorder = self.service.recorder
+        recorded = {part["part"]: part["stage_counts"]["canonical"]["recorded"] for part in recorder.parts}      # the parts that were closed
+        want, row = 0, 0
+        try:
+            for number, path in enumerate(sorted(recorder.session_dir.glob("part-*/canonical.jsonl")), start=1):
+                if path.parent.name != f"part-{number:06d}":
+                    raise ValueError(f"part {number} is missing")
+                before = row
+                with path.open("r", encoding="utf-8") as handle:
+                    for line in handle:
+                        if not line.strip():
+                            continue
+                        row += 1
+                        while want < len(rows) and rows[want] == row:
+                            out.append(MarketEvent.from_dict(json.loads(line)))
+                            want += 1
+                        if want == len(rows):
+                            return out
+                if row - before != recorded.get(number, row - before):
+                    raise ValueError(f"part {number} holds {row - before} of {recorded[number]} rows")
+            reason = "the files end before it"
+        except (OSError, ValueError, KeyError, TypeError) as exc:                # a cut line is a ValueError
+            reason = f"{type(exc).__name__}: {exc}"
+        self.events_missing_from_recording = len(rows) - want
+        self._end_problem("recorded messages", f"{reason} (read up to row {row}, wanted up to {rows[-1]})", missing=len(rows) - want)
+        return out
+
+    # ---- 2 Jan (F20 repair 2): the end of the session never loses its summary
+    def _end_problem(self, what: str, reason: str, **more: Any) -> None:
+        self._end_problems.append({"what": what, "reason": reason, **more})
+        self.session.ledger.record("END_OF_SESSION_INCOMPLETE", self.clock_ns(), what=what, reason=reason, **more)
+
+    END_ROOM_MB = 1.0                                   # ASSUMED, beside twice the ledger's size: in 18 sessions of 0.5 s to 23 min the small files took at most the ledger's size and 0.25 MB
+
+    def _end_file(self, what: str, write: Callable[[], Any], *paths: Path, again: bool = False) -> Any:
+        """One step of the session's end. A disk that fails costs this step, not the steps after it: None then. `paths`: the LARGE files it makes. They go when it fails, and also when it works but leaves
+        too little for the ledger and the small files: the recording and the ledger stream hold the same. A step without `paths` that fails on a full disk takes the large files away, and is tried `again`."""
+        need = self.END_ROOM_MB * 1e6 + 2 * self._file_at.get("ledger_events", 0)
+        little = lambda: shutil.disk_usage(self.output_dir).free < need      # noqa: E731
+
+        def remove(files) -> None:
+            for path in files:
+                for made in path.parent.glob(path.name + "*"):                 # with SQLite's journal and the .tmp a writer left
+                    with suppress(OSError):
+                        made.unlink()
+        try:
+            result = write()
+            if not paths or not little():
+                self._end_large += paths
+                return result
+            reason = f"removed again: less than {need / 1e6:.1f} MB would be left for the small files and the summary"
+        except (OSError, sqlite3.OperationalError) as exc:
+            reason = f"{type(exc).__name__}: {exc}"
+        remove(paths)
+        with suppress(OSError):
+            if not paths and self._end_large and little():
+                remove(self._end_large)
+                reason += f"; removed to make room: {', '.join(path.name for path in self._end_large)}"
+                self._end_large = []
+        self._end_problem(what, reason)
+        result = self._end_file(what, write) if again else None
+        if result is not None:
+            self._end_problems[-1]["second_try"] = "written"
+        return result
+
+    def _write_summary(self, summary: dict[str, Any]) -> dict[str, Any]:
+        def write() -> bool:
+            if self._end_problems:
+                summary["end_of_session_incomplete"] = list(self._end_problems)
+            (self.output_dir / "paper_summary.json").write_text(json.dumps(summary, indent=2, sort_keys=True, default=str), encoding="utf-8")
+            return True
+        if not self._end_file("paper_summary.json", write):
+            write()                                                             # once more, with the large files gone; a disk that refuses this too ends the session with that error
+        return summary
 
     def _on_event(
         self, event: MarketEvent, book: OrderBook, state: BookState, accepted: bool
@@ -1148,6 +1208,7 @@ class LivePaperSession:
             if handle is not None:
                 with suppress(OSError):
                     handle.close()
+        stream_whole = self.journal_stream and not self._waiting_rows
         if self.journal_stream:
             left = len(self._waiting_rows) + len(self._stamp_lines)
             try:
@@ -1155,32 +1216,36 @@ class LivePaperSession:
             except OSError as exc:                                # the one written at the start stays: sealed false
                 logging.getLogger(__name__).critical("the journal manifest could not be written: %s: %s (%d rows not written)", type(exc).__name__, exc, left)
         if self.events_from_recording:
-            failed = service_summary.get("persistence_failure") or (service_summary.get("service") or {}).get("persistence_failure")
             # Owner 5 Dec: "freeze garbage collection during the rebuild, unfreeze after. Nothing else." The rebuild runs after trading, the flatten, the cancels and the feeds' stop;
             # its full collections rescanned the whole session heap (Singapore VM: 12 pauses 53 -> 688 ms). gc.freeze moves every object alive now out of the collector's scans
-            # for the rebuild only; unfreeze (also when the strict rebuild raises) returns them to the oldest generation. No other code freezes (unfreeze thaws everything).
+            # for the rebuild only; unfreeze (also when the rebuild raises) returns them to the oldest generation. No other code freezes (unfreeze thaws everything).
             gc.freeze()
             try:
-                self.events = self._events_from_recording(strict=not failed)
+                self.events = self._events_from_recording()
             finally:
                 gc.unfreeze()
         canonical = self.output_dir / "canonical_events.jsonl"
-        with canonical.open("w", encoding="utf-8") as handle:
-            # processing_ordinal: the order this session applied its events, which a
-            # replay reproduces (replay.replay_order); receive time alone can differ.
-            for ordinal, event in enumerate(self.events, start=1):
-                row = {**asdict(event), "processing_ordinal": ordinal}
-                handle.write(json.dumps(row, default=json_default, sort_keys=True) + "\n")
+
+        def write_canonical() -> str:
+            with canonical.open("w", encoding="utf-8") as handle:
+                # processing_ordinal: the order this session applied its events, which a
+                # replay reproduces (replay.replay_order); receive time alone can differ.
+                for ordinal, event in enumerate(self.events, start=1):
+                    row = {**asdict(event), "processing_ordinal": ordinal}
+                    handle.write(json.dumps(row, default=json_default, sort_keys=True) + "\n")
+            return file_sha256(canonical)
+        canonical_sha256 = self._end_file("canonical_events.jsonl", write_canonical, canonical) or "NOT_WRITTEN"
         timings = [
             row for adapter in self.session.router.adapters.values()
             for row in getattr(adapter, "timings", ())
         ]
         if timings:
-            (self.output_dir / "testnet_order_timestamps.jsonl").write_text(
+            self._end_file("testnet_order_timestamps.jsonl", lambda: (self.output_dir / "testnet_order_timestamps.jsonl").write_text(
                 "".join(json.dumps(row, sort_keys=True) + "\n" for row in timings),
                 encoding="utf-8",
-            )
-        if not self.events:
+            ), again=True)
+        missing = self.events_missing_from_recording
+        if not self.events and not missing:
             result = {
                 "status": "NO_MARKET_DATA",
                 "execution_mode": self.session.execution_mode.value,
@@ -1188,16 +1253,13 @@ class LivePaperSession:
             }
             if self.profile_lifecycle is not None:
                 result["profile_lifecycle"] = self.profile_lifecycle
-            (self.output_dir / "paper_summary.json").write_text(
-                json.dumps(result, indent=2, sort_keys=True, default=str), encoding="utf-8"
-            )
-            return result
+            return self._write_summary(result)
         stats = list(self.service.stats.values())
         internal = self.session.execution_mode == ExecutionMode.INTERNAL_PAPER
-        summary = write_session_artifacts(
+        summary = self._end_file("reports", lambda: write_session_artifacts(
             self.session, events=self.events, output_dir=self.output_dir,
             correlation_id=self.service.recorder.session_id,
-            source_path=str(canonical), source_sha256=file_sha256(canonical),
+            source_path=str(canonical), source_sha256=canonical_sha256,
             replay_duration_ns=max(1, stopped - (self.started_ts_ns or stopped)),
             canonical_events_delivered=len(self.events),
             scope="LIVE_PAPER_SESSION", monitor_mode="LIVE",
@@ -1217,8 +1279,17 @@ class LivePaperSession:
                     "liquidity and matching differ from production."
                 ),
                 "Receive latency is measured on the host clock after offset correction.",
+                *((f"{missing} of {missing + len(self.events)} messages could not be read back from the recording: every count and time taken from the messages is short of them.",) if missing else ()),
             ),
-        )
+            large_file=lambda what, write, *paths: self._end_file(what, lambda: write() or True, again=True) if what == "ledger.jsonl" and not stream_whole else self._end_file(what, write, *paths),      # without a whole ledger_stream.jsonl it is the only copy: it stays, and is tried again
+            period_ns=(self.started_ts_ns or 0, self.session.last_event_ts_ns) if missing else None,
+        ))
+        if summary is None:                                       # the files of this step may be cut off or absent; what the session itself knows is in the summary in any case
+            plans = list(oms.plans.values())
+            summary = {"status": "REPORTS_NOT_WRITTEN", "execution_mode": self.session.execution_mode.value, "opportunities": len(plans), "closed_plans": sum(x.state.value == "CLOSED" for x in plans),
+                       **{name: str(plan_total(plans, name)) for name in ("net_pnl", "gross_pnl", "fees")},
+                       "positions": {f"{venue}:{instrument}": str(q) for (venue, instrument), q in self.session.ledger.positions.items()},
+                       "cash_by_venue": {venue: str(cash) for venue, cash in self.session.ledger.cash_deltas.items()}, "kill_switch": oms.kill_switch_snapshot()}
         summary["live_feed"] = service_summary
         if self.restart_reconcile:
             summary["restart_reconciliation"] = self.restart_summary()
@@ -1266,21 +1337,22 @@ class LivePaperSession:
         if self.maker_simulator is not None:
             self.maker_simulator.finish()  # end at the last event, as a replay does
             maker = self.maker_simulator.report()
-            maker["fills_path"] = self.maker_simulator.write_fills(
-                self.output_dir / "maker_dry_run_fills.jsonl"
-            ).name
             summary["maker_dry_run"] = maker
-            (self.output_dir / "maker_dry_run.json").write_text(
-                json.dumps(maker, indent=2, sort_keys=True), encoding="utf-8"
-            )
+
+            def write_maker() -> bool:
+                maker["fills_path"] = self.maker_simulator.write_fills(
+                    self.output_dir / "maker_dry_run_fills.jsonl"
+                ).name
+                (self.output_dir / "maker_dry_run.json").write_text(
+                    json.dumps(maker, indent=2, sort_keys=True), encoding="utf-8"
+                )
+                return True
+            self._end_file("maker_dry_run.json", write_maker, again=True)
         if self.profile_lifecycle is not None:
             summary["profile_lifecycle"] = self.profile_lifecycle
         if self.session_writer is not None:
-            summary["session_common_set"] = self.session_writer(self)          # item 6 b: aggregates only (file names and counts)
-        (self.output_dir / "paper_summary.json").write_text(
-            json.dumps(summary, indent=2, sort_keys=True, default=str), encoding="utf-8"
-        )
-        return summary
+            summary["session_common_set"] = self._end_file("the session's own files", lambda: self.session_writer(self), again=True)          # item 6 b: aggregates only (file names and counts)
+        return self._write_summary(summary)
 
 
 # ---- P10 fix 2 (owner 3 Dec): the operator control path --------------------------------------------------------------------------------------------------------------------------

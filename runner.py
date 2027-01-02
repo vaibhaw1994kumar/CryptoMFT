@@ -6,6 +6,7 @@ from hashlib import sha256
 import json
 from pathlib import Path
 import time
+from typing import Callable
 
 from .funding import is_perpetual
 from .config import load_config
@@ -287,12 +288,18 @@ def write_session_artifacts(
         "Host clock state is not sampled during recorded-time replay.",
         "Approval covers the supplied canonical event file and configured instruments only.",
     ),
+    large_file: Callable | None = None,
+    period_ns: tuple[int, int] | None = None,
 ) -> dict:
     """Write every run artifact for a completed (already drained) session.
 
     Shared by backtest replay and live paper so both produce identical,
-    comparable reports.
+    comparable reports. 2 Jan (F20 repair 2), live paper only: `large_file(what,
+    write, *paths)` writes the large files and may return None (not written);
+    `period_ns` is the session's start and end when `events` is not complete.
     """
+    large_file = large_file or (lambda what, write, *paths: write())
+    start_ns, end_ns = period_ns or ((events[0].receive_ts_ns, events[-1].receive_ts_ns) if events else (0, 0))
     output_dir.mkdir(parents=True, exist_ok=True)
     cfg = session.cfg
     ledger = session.ledger
@@ -332,7 +339,7 @@ def write_session_artifacts(
     economics = write_economic_artifacts(session, mark_prices, account_state, output_dir)
     exposure_utilization = risk.update_exposure_state(
         plans=oms.plans, ledger=ledger,
-        now_ns=(events[-1].receive_ts_ns if events else 0),
+        now_ns=end_ns,
         mark_prices=mark_prices,
     )
     (output_dir / "exposure_utilization.json").write_text(
@@ -341,7 +348,7 @@ def write_session_artifacts(
     )
     margin_status = oms.write_margin_status(
         output_dir / "margin_status.json",
-        now_ns=(events[-1].receive_ts_ns if events else 0),
+        now_ns=end_ns,
         mark_prices=mark_prices,
         initial_capital_by_venue=cfg.initial_capital_by_venue,
     )
@@ -360,7 +367,7 @@ def write_session_artifacts(
             output_dir / "pretrade_validation.json"
         )
     reconciliation_report = oms.reconcile_risk_state(
-        now_ns=(events[-1].receive_ts_ns if events else 0),
+        now_ns=end_ns,
         require_venue_orders=False,
         require_complete_opportunities=True,
         report_path=output_dir / "rms_reconciliation_report.json",
@@ -370,7 +377,7 @@ def write_session_artifacts(
         json.dumps(kill_switch_status, indent=2, sort_keys=True),
         encoding="utf-8",
     )
-    ledger.write_jsonl(output_dir / "ledger.jsonl")
+    large_file("ledger.jsonl", lambda: ledger.write_jsonl(output_dir / "ledger.jsonl"), output_dir / "ledger.jsonl")
     execution_trace = oms.write_execution_trace(output_dir / "order_trace.jsonl")
     data_quality.update({
         "gaps": sum(book.stats.gaps for book in books.values()),
@@ -424,20 +431,19 @@ def write_session_artifacts(
         correlation_id=correlation_id, source_path=source_path,
         source_sha256=source_sha256,
     )
-    structured_store = StructuredLogStore(
-        output_dir / "structured_logs.jsonl",
-        output_dir / "structured_logs.sqlite",
-    )
-    structured_log_stats = structured_store.replace(BacktestLogBuilder.build(
-        correlation_id=correlation_id, events=events, ledger=ledger,
-        router=oms.router, plans=oms.plans.values(),
-    ))
-    failed_trace_count = structured_store.write_failed_opportunity_traces(
-        oms.plans.values(), output_dir / "failed_opportunity_traces.jsonl"
-    )
-    structured_log_stats["failed_trace_count"] = failed_trace_count
-    structured_log_stats["failed_traces"] = "failed_opportunity_traces.jsonl"
-    monitor_now_ns = events[-1].receive_ts_ns if events else 0
+    log_files = [output_dir / name for name in ("structured_logs.jsonl", "structured_logs.sqlite", "failed_opportunity_traces.jsonl")]
+
+    def write_structured_logs() -> dict:
+        store = StructuredLogStore(*log_files[:2])
+        stats = store.replace(BacktestLogBuilder.build(
+            correlation_id=correlation_id, events=events, ledger=ledger,
+            router=oms.router, plans=oms.plans.values(),
+        ))
+        stats["failed_trace_count"] = store.write_failed_opportunity_traces(oms.plans.values(), log_files[2])
+        stats["failed_traces"] = log_files[2].name
+        return stats
+    structured_log_stats = large_file("structured logs", write_structured_logs, *log_files) or {"not_written": True}
+    monitor_now_ns = end_ns
     monitor = PipelineMonitor(cfg.monitoring_thresholds)
     strategy_execution = monitor.strategy_execution_snapshot(
         oms, account_state=account_state, margin_status=margin_status,
@@ -494,7 +500,7 @@ def write_session_artifacts(
     # Outside summary.json, so deterministic_result_sha256 is unchanged.
     (output_dir / "metrics_report.json").write_text(json.dumps(metrics_report(
         plans=plans, ledger_events=ledger.events,
-        start_ns=events[0].receive_ts_ns if events else 0, end_ns=monitor_now_ns,
+        start_ns=start_ns, end_ns=monitor_now_ns,
         initial_capital=sum((Decimal(str(value)) for value in (cfg.initial_capital_by_venue or {}).values()),
                             Decimal("0")),
     ), indent=2, sort_keys=True), encoding="utf-8")

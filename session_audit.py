@@ -633,6 +633,9 @@ def audit_session(
     def errors(c: Component) -> None:
         levels = summary.get("structured_logs", {}).get("levels", {})
         c.metrics["structured_log_levels"] = levels
+        incomplete = summary.get("end_of_session_incomplete")                  # 2 Jan (F20 repairs): files may be absent, and absent logs hold no errors
+        if incomplete:
+            c.check("end_of_session_complete", False, "; ".join(f"{row['what']}: {row['reason']}" for row in incomplete)[:500])
         error_rows = [
             row for row in _read_jsonl(paper_dir / "structured_logs.jsonl")
             if row.get("level") == "ERROR"
