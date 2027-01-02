@@ -509,19 +509,19 @@ class PriceMovesOfAPaperSession(unittest.TestCase):
         self.assertEqual((row["mid_at_fill"], row["at_end"]), (101.0, True))
         self.assertEqual(self.walk([], [late])[1], {"fills_skipped_no_mid_before": 1, "fills_skipped_no_venue_time": 0})
 
-    def test_the_switch_is_off_in_every_profile_and_takes_only_true_or_false(self):
+    def test_the_switch_is_on_in_v1_20_alone_and_takes_only_true_or_false(self):
         import functools
         from crypto_stat_arb.config_schema import SCHEMA
         from new_backtest import session_replay as sr
         name = "perp_perp_maker_taker_v1_20"
         for f in (Path(__file__).resolve().parents[1] / "profiles").glob("*.yaml"):
-            self.assertNotIn("paper_markouts", f.read_text(), f.name)
+            self.assertIs((load_profile(f.stem).get("operations") or {}).get("paper_markouts", False), f.stem == name, f.name)      # owner 2 Jan 2027: "Yes, turn it on"
         self.assertIn("paper_markouts", SCHEMA["operations"])
-        off = sr.live_paper_setup(name)
+        off = sr.live_paper_setup(name, overrides=["operations.paper_markouts=false"], case_label="paper_markouts")
         self.assertIs(off["session_writer"], sr.paper_session_writer)
         self.assertEqual(off["session_kwargs"]["markout_resolve"], "exact")
         self.assertIn("markout_resolve", off["profile_lifecycle"]["replay_only_settings_not_applied_in_paper"])
-        on = sr.live_paper_setup(name, overrides=["operations.paper_markouts=true"], case_label="paper_markouts")
+        on = sr.live_paper_setup(name)
         self.assertIsInstance(on["session_writer"], functools.partial)
         self.assertEqual(set(off["session_kwargs"]) - set(on["session_kwargs"]), {"markout_horizons_s", "markout_resolve"})          # the session's own tracker, which nobody reads in a paper session
         self.assertNotIn("markout_resolve", on["profile_lifecycle"]["replay_only_settings_not_applied_in_paper"])

@@ -266,7 +266,8 @@ class GuardB(unittest.TestCase):
                 self.assertEqual(sr.common_set_problems(paper.output_dir), [])
                 manifest = json.loads((paper.output_dir / "session_manifest.json").read_text())
                 self.assertEqual((manifest["runtime"], manifest["profile"], manifest["intent_journal"]), ("paper", CANDIDATE, "streamed per record (W2a)"))
-                self.assertEqual(set(manifest) & {"manifest", "events", "markout_decomposed", "grid_snaps", "fills_by_source"}, set())     # no replay-only section
+                self.assertEqual(set(manifest) & {"manifest", "events", "grid_snaps", "fills_by_source"}, set())     # no replay-only section
+                self.assertEqual((manifest["markout_decomposed"]["rows"], manifest["markout_decomposed"]["messages"]), (0, 10))                # owner 2 Jan 2027: operations.paper_markouts; no fill here
                 self.assertEqual(summary["session_common_set"]["orders"], len((paper.output_dir / "session_orders.jsonl").read_text().splitlines()))
                 self.assertIn("session_orders.jsonl", summary["session_common_set"]["files"])
             finally:
@@ -277,7 +278,7 @@ class GuardB(unittest.TestCase):
     def _price_moves(self, tmp, on=True, patch=None, missing=0):
         """A paper session of twenty messages, 1 ms apart, and one fill after the fifth; (its manifest, its files, its summary)."""
         from unittest import mock
-        helper, paper = self._paper(Path(tmp), **({"overrides": ["operations.paper_markouts=true", "markout_horizons_s=[0.002, 30.0]"], "case_label": "paper_markouts"} if on else {}))
+        helper, paper = self._paper(Path(tmp), overrides=["markout_horizons_s=[0.002, 30.0]"] + ([] if on else ["operations.paper_markouts=false"]), case_label="paper_markouts")
         try:
             self.assertEqual(paper.session.markouts is None, on)
             helper.feed(paper, 10)
@@ -295,7 +296,7 @@ class GuardB(unittest.TestCase):
             helper.close(paper)
 
     def test_a_paper_session_writes_the_price_moves_only_with_the_switch(self):
-        """2 Jan 2027 (operations.paper_markouts, OFF)."""
+        """2 Jan 2027 (operations.paper_markouts, on in v1_20)."""
         with tempfile.TemporaryDirectory() as tmp:
             off, files_off, summary_off = self._price_moves(Path(tmp) / "off", on=False)
             on, files, summary = self._price_moves(Path(tmp) / "on")
@@ -391,7 +392,7 @@ class PaperAcceptsReplayFidelitySwitches(unittest.TestCase):
                          [True, True, True, True, "exact", 2.0])
         # owner 7 Dec ("Turn it on"): v1_20 also carries session_monotonic_clock, a replay-only clock; paper still starts the candidate and lists it as not applied
         # owner 9 Dec ("yes put measured processing time in v1_20"): also timing.processing_ms, replay only (a paper session's own processing time is real)
-        self.assertEqual(sr.live_paper_setup(CANDIDATE)["profile_lifecycle"]["replay_only_settings_not_applied_in_paper"], self.NAMES + ["session_monotonic_clock", "timing.processing_ms"])
+        self.assertEqual(sr.live_paper_setup(CANDIDATE)["profile_lifecycle"]["replay_only_settings_not_applied_in_paper"], [n for n in self.NAMES if n != "markout_resolve"] + ["session_monotonic_clock", "timing.processing_ms"])     # owner 2 Jan 2027: operations.paper_markouts applies it at the session's end
         self.assertIs(cfg.session_monotonic_clock, True)
 
     def test_the_candidates_four_observe_switches_reach_a_paper_session(self):

@@ -9,7 +9,7 @@
 | F19 Tokyo disk | Done before this order: reported, and 17 folders deleted on 31 December with the owner's yes |
 | F21 (= F15) | Done, both days: "95% within 50 ms" NOT DECIDED (outer `3c7def9`). See `../hedge_delay_23dec/RESULTS.md` |
 | **F20** Evidence for `paper_events_from_recording` | **Done (2 January 2027), section "F20".** Same files. Not ready for v1_20 then: a half-written last line in the recording lost the end-of-session files. **Both repairs built and committed the same day (core `c16c16c`). On in v1_20 since 2 January on the owner's yes, pinned again at `4312eb20`, section "The recording switch on in v1_20"** |
-| **F22** Two reports | **Done (2 January 2027), section "F22".** Messages already received: keep the book, but the hedge must then wait. Price moves after fills: never worked out in a paper session; best done at its end. **Built the same day on the owner's yes, switch OFF, last section** |
+| **F22** Two reports | **Done (2 January 2027), section "F22".** Messages already received: keep the book, but the hedge must then wait. Price moves after fills: never worked out in a paper session; best done at its end. **Built the same day on the owner's yes, and on in v1_20 since, pinned again at `1f55410c`, last section** |
 | F16 | Reports a, b, c done. Built and OFF: b step 1 (fee read), a (records after the send). The fee read switch timed on Tokyo: shorter reply, no measurable change of the 95% level |
 
 ---
@@ -627,3 +627,37 @@ The same tests as in F22: the Mac, recorded Tokyo market at live speed, settings
 - Functions in `session_replay.py`, new: `walk_markouts` (the messages and the fills into the tracker), `_paper_markouts` (the section and the file; keeps a failure away from the rest).
 - Functions there, taken out of the replay's code so that both kinds of session use them: `_decomposed_tracker`, `_markout_age_kw`, `_record_markout_fill`, `_markout_section`, `_write_markout_rows`.
 - Tests: 10 in `test_session_replay.py` and `test_single_candidate.py`.
+
+---
+
+# The price moves on in v1_20 (2 January 2027)
+
+Owner, 2 January, in this session, to "Turn it on in v1_20 and pin the profile again?": "Yes, turn it on". An approved exception to the pin.
+
+**Reuse note (written before the change).** EXISTS: the switch `operations.paper_markouts` (built the same day, core `eccaa6b`, outer `614f860`), its schema entry and tests; the pin block in `GATES.md` and the G0 check. CHANGE: one line in `profiles/perp_perp_maker_taker_v1_20.yaml`; the pin; the switch's note in `new_backtest/profiles.py`; the tests that say where the switch is on. NEW: nothing. No core code changes.
+
+**On in v1_20, pinned again: `4312eb20` -> `1f55410c`** (`1f55410c56c4d13d4b635fc828287ab1a414db28c0807403129146b0be143278`). One setting was added; every other value of the profile is the same. No other profile and no core code changed.
+
+- **No trading decision reads it.** The work is done after trading has stopped. v1_20's earlier replay results stay valid: a replay writes its own values as before, and its manifest now names this switch as not applied.
+- **The end of a session takes longer:** about 17 s after two hours (estimate, see the build section).
+
+## Checks
+
+| Check | Result |
+|---|---|
+| A live-speed session with the switch from the profile file (recorded market, simulated venues, the Mac, settings that make it trade often), 60 s | 84 fills, 588 values, none different from the separate calculation; 3,059 messages, none missing; equal and opposite positions |
+| The 56 test files that read a profile or touch this code | 3,788 passed, 3 skipped, 13 expected failures |
+| v1_18, three hours | 26 of 26 files equal |
+| G0 | before the commit one row fails, because the last commit still holds the old pin; run again after the commit and before the push |
+| Full suite, G1, G3 | not run |
+
+**Changed tests:** five that name what v1_20 sets or switch it off and on.
+
+## Limits
+
+1. Measured on the Mac with simulated venues, not on Tokyo.
+2. The VMs don't have this pin until the next sync.
+
+## Added in this order (price moves on in v1_20)
+
+None: no new file, class or function.
